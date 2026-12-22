@@ -1,0 +1,55 @@
+{
+  "name": "sprintflare",
+  "version": "0.1.0",
+  "description": "An evidence-based career campaign engine for agents. Read public boards, review exceptions, build a one-page resume and rehearse locally.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.14.0"
+  },
+  "bin": {
+    "sprintflare": "bin/sprintflare.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "files": [
+    "bin",
+    "scripts/compare.mjs",
+    "src",
+    "vendor",
+    "skills",
+    "public",
+    "examples",
+    "fixtures",
+    "docs",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "scripts": {
+    "test": "node --test --test-concurrency=3 test/*.test.mjs",
+    "check": "node scripts/verify.mjs all",
+    "demo": "node bin/sprintflare.mjs demo",
+    "setup": "node bin/sprintflare.mjs setup",
+    "studio": "node bin/sprintflare.mjs studio",
+    "mcp": "node bin/sprintflare.mjs mcp",
+    "bench": "node scripts/bench.mjs",
+    "preview": "node bin/sprintflare.mjs preview",
+    "compare": "node scripts/compare.mjs",
+    "practice": "node scripts/rehearsal.mjs",
+    "parallel": "node scripts/parallel.mjs"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans": "5.3.1",
+    "@fontsource/source-serif-4": "5.3.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@napi-rs/canvas": "1.2.1",
+    "csv-parse": "7.0.3",
+    "pdfjs-dist": "6.5.438",
+    "pdfkit": "0.21.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

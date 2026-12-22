@@ -1,0 +1,193 @@
+[
+  [
+    {
+      "provider": "greenhouse",
+      "board": "example",
+      "company": "Fictional Firm"
+    },
+    {
+      "jobs": [
+        {
+          "id": 101,
+          "title": "Backend Engineer Intern",
+          "location": {
+            "name": "Austin, TX"
+          },
+          "absolute_url": "https://job-boards.greenhouse.io/example/jobs/101",
+          "content": "&lt;p&gt;Required: Python, SQL. Salary $38 per hour.&lt;/p&gt;"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "provider": "ashby",
+      "board": "example",
+      "company": "Fictional Firm"
+    },
+    {
+      "jobs": [
+        {
+          "id": "eng-002",
+          "isListed": true,
+          "title": "Research Engineer",
+          "location": "Toronto, Canada",
+          "jobUrl": "https://jobs.ashbyhq.com/example/eng-002",
+          "descriptionPlain": "Build research workflows with Python."
+        },
+        {
+          "id": "hidden",
+          "isListed": false,
+          "title": "Private",
+          "jobUrl": "https://jobs.ashbyhq.com/example/hidden"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "provider": "lever",
+      "board": "example",
+      "company": "Fictional Firm"
+    },
+    [
+      {
+        "id": "eng-003",
+        "text": "Mobile Developer",
+        "categories": {
+          "location": "London, United Kingdom",
+          "commitment": "Internship"
+        },
+        "hostedUrl": "https://jobs.lever.co/example/eng-003",
+        "descriptionPlain": "Required: Dart and Flutter. Create mobile applications for travel teams.",
+        "salaryRange": {
+          "currency": "GBP",
+          "min": 24,
+          "max": 33,
+          "interval": "per-hour-wage"
+        }
+      }
+    ]
+  ],
+  [
+    {
+      "provider": "workday",
+      "board": "fiction",
+      "site": "Students",
+      "company": "Fictional Firm"
+    },
+    {
+      "jobPostings": [
+        {
+          "title": "Infrastructure Intern",
+          "externalPath": "/job/Texas/Infrastructure-Intern_JR157700",
+          "locationsText": "Texas, United States",
+          "postedOn": "Posted Today"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "provider": "smartrecruiters",
+      "board": "Example",
+      "company": "Fictional Firm"
+    },
+    {
+      "content": [
+        {
+          "id": "545",
+          "name": "Graduate Researcher",
+          "location": {
+            "city": "Paris",
+            "country": "FR"
+          },
+          "refNumber": "R123"
+        }
+      ],
+      "totalFound": 1
+    }
+  ],
+  [
+    {
+      "provider": "icims",
+      "board": "fiction",
+      "company": "Fictional Firm"
+    },
+    "<div class=\"iCIMS_JobCardItem\"><a href=\"/jobs/999/developer/job\"><h3>AI Research Intern</h3></a><span class=\"field-label\">Location</span><span>Toronto, Canada</span></div>"
+  ],
+  [
+    {
+      "provider": "bamboohr",
+      "board": "fiction",
+      "company": "Fictional Firm"
+    },
+    {
+      "result": [
+        {
+          "id": 777,
+          "jobOpeningName": "Civil Engineer",
+          "location": {
+            "city": "San Antonio",
+            "state": "TX"
+          }
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "provider": "workable",
+      "board": "fiction",
+      "company": "Fictional Firm"
+    },
+    {
+      "jobs": [
+        {
+          "title": "Finance Analyst",
+          "shortlink": "https://apply.workable.com/fiction/j/FIN",
+          "shortcode": "FIN",
+          "city": "London",
+          "country": "United Kingdom"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "provider": "ukg",
+      "board": "fiction",
+      "site": "TEST",
+      "origin": "https://recruiting.ultipro.com",
+      "company": "Fictional Firm"
+    },
+    {
+      "opportunities": [
+        {
+          "Id": "A998",
+          "Title": "Marketing Associate",
+          "Locations": []
+        }
+      ],
+      "totalCount": 1
+    }
+  ],
+  [
+    {
+      "provider": "successfactors",
+      "board": "fiction",
+      "company": "Fictional Firm"
+    },
+    {
+      "jobSearchResult": [
+        {
+          "response": {
+            "id": "999",
+            "unifiedStandardTitle": "Data Analyst",
+            "jobLocationShort": "New York, NY"
+          }
+        }
+      ]
+    }
+  ]
+]

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sprintflare"
+  short_description: "Review roles, reuse answers and tailor a one-page CV"
+  default_prompt: "Use $sprintflare to prepare a shortlist and a one-page resume for my best match, without applying."

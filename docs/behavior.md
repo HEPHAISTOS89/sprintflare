@@ -1,0 +1,79 @@
+# Decisions, claims and privacy
+
+## What is being optimized?
+
+Useful, truthful drafts per unit of candidate attention. The engine does not optimize clicks, predict interview odds or assume all available openings deserve an application. A first task is to reject wrong-fit postings before preparing a form. A second is to reuse **one verified answer per equivalent scope**, not one answer per employer. Finally, effort goes to specific, relevant, readable evidence.
+
+### Eligibility before ranking
+
+1. Normalize posting identity. Strip known tracking parameters for comparison, preserve functional differences, and quarantine conflicting copies. A shared employer and requisition is a duplicate warning even at another URL. A human can record `track JOB_ID already-applied --confirm` to prevent another preparation. `archive FILE --confirm` accepts hand-reviewed CSV or JSON rows (`url,company,title,state` and optionally `requisition`). An uncertain historical attempt needs `verify-attempt` rather than an optimistic success or another try. Hash matches are a suppression signal, not a receipt.
+2. Quarantine suspicious instructions. Check status, freshness, hiring season, geography, work arrangement, type, date windows, level, salary units, professional credentials and restrictions. A claim requiring a legal judgment stays with the candidate. A season is not an exact date. An export license is not a work visa.
+3. Detect explicit, preferred and mentioned skills from the posting alone. Weights are **4, 2 and 1** respectively. Required and preferred spoken-language checks have weights 4 and 2; an unsatisfied language contributes no points. A disclosed example earns 1, a self-listed skill 0.55, no evidence 0. An alternative group receives the strongest supported option; mixed predicates are flagged. Divide weighted support by weighted capacity, then round to a percentage. Soft pay and duration warnings can subtract 5 ranking points each. A configured but unmet `prefer.titles`, `prefer.companies`, `prefer.locations` or `prefer.workModes` dimension costs 3 points per dimension. The result is floored at zero. No recognized weighted signal means no numeric coverage. Missing mandatory evidence creates review, not a fabricated claim. 75 and 42 are ranking cutoffs, not hiring thresholds.
+4. Allocate drafts by eligibility and coverage. `maxDrafts` and `humanMinutes` limit the batch. The review budget is an explicit heuristic: two minutes per draft plus one per new decision or manual field. This is **not measured labor**. An exception on one job leaves others running.
+
+The deterministic English rule set is conservative but incomplete. Inspect each high-value listing. It cannot reliably parse arbitrary prose, private screening criteria, every negation, legal conditions or multilingual requirements. Geography is a routing hint, not a legal conclusion. Unknown prices are never converted to a different period or currency. A saved listing may close after retrieval.
+
+### A source gap is not an answer
+
+Use `screening` to separate missing posting details from personal checks and duplicate risk. Each held role has one lane; its individual reasons can overlap. A named hiring term takes precedence over a date in prose. A graduation season alone does not prove an internship window. A multi-track posting flagged for discipline selection is not ranked as though all skills were required together. Review return-to-study, enrollment, future full-time eligibility and cutoffs separately.
+
+A host-staged lead is not a verified opening. In a personal Studio, review the source, compare any retained details and preview your exact update. Studio does not open the link. A person's report that a role is open is not independent employer confirmation. A failed or unverified source is never a grant to try another identity.
+
+### Human approval and progress
+
+| Level | Local meaning |
+| --- | --- |
+| 0 | Research only. No form or PDF generation. |
+| 1 | Prepare and prioritize documents. |
+| 2 | Assist with a simulated form and stop for joint review. |
+| 3 | Rehearse and stop for personal confirmation. |
+| 4 | Rehearse a delegated path **locally**. A fictional account also requires `allowSyntheticAccounts: true` and the applicable rehearsal grants. |
+
+At **every** level, real submissions are unavailable. A prepared state is a plan; PDFs are generated on demand. Use `resume JOB_ID` individually, including for a non-excluded role that still needs review. Batch generation omits review, closed, skipped, reported-applied, deferred, duplicate and quarantined items. Levels 2–4 may still produce a packet with a handoff or hold. Read its verdict and reasons. A waiting role does not pause the rest. Each saved PDF has a SHA-256 digest in its adjacent review ledger.
+
+`questions` groups equivalent phrasings with matching country, campaign period, hours, contract type, horizon, employer, destination, pay basis, currency, role, field constraints or exact posting version as appropriate. A combined present/future sponsorship question is not the same as current authorization. There is no automatic inference from nationality, education or location. Ambiguous or compound legal questions, signatures, sensitive disclosures and consents are personal. Optional checkboxes stay unselected. Optional text defaults to `required-only`, with explicit `useful-links` and `useful-evidence` choices. A link preference for the PDF does not authorize an optional form answer. Only a confirmed affirmative answer can select a supported, mandatory, non-consent checkbox. Language, location and dates are not silently extrapolated.
+
+Answer in Studio, or pass `answer FILE --confirm` an array of objects `{"key":"…","value":true,"expires":"YYYY-MM-DD"}` using real keys and correctly typed values. Expiry is optional: up to 90 days for identity, availability, enrollment, graduation, authorization, start and sponsorship, up to 365 days for other decisions. Use the same key to correct an answer, or `forget decisions KEY --confirm`. Recompute with `run`. Unknown long-form questions remain specific to a posting. Where an approved example directly supports a question, the engine can suggest a short first-person answer. The candidate must still review it.
+
+`preflight JOB_ID --confirm` brings a review-stage listing's captured field questions into local review without entering an account journey. Unsupported controls, conditions that depend on an unresolved field and changed requirements should be checked separately. Never upgrade a guess into a saved decision. Keep the exact context when a person corrects an answer. `versions JOB_ID` checks the packet digests. `diff JOB_ID` shows changes between versions without dumping values. Old local files remain on disk; do not attach a stale draft.
+
+### Capabilities and account exercises
+
+Browser installations are different from connector access. A local `capabilities FILE --confirm` manifest, illustrated by `examples/host.json`, uses only opaque identity names and host-provided assertions. An account claim requires a browser, hostname and employer tenant (from `inspect JOB_ID`), matching opaque identity, a session state and an ISO expiry. The rehearsal prefers an active matching session, then a declared broker or keychain. Missing, conflicting or expired context, CAPTCHA and MFA cause a handoff. Verification exercises use only invented events bound to a sender, destination, host, challenge and freshness. Unknown outcomes must be reconciled. There is no inbox, vault or real browser manipulation.
+
+Use `doctor --host FILE` for a transient, credential-free host inventory, or `context JOB_ID --host FILE` to see how it would affect a role. `capabilities FILE --confirm` saves the narrower capability manifest, not the original inventory. See `schema capabilities`. `rehearsalGrants` controls `session`, `broker`, `federated` and `mail` separately. Never supply a cookie, real account address, passkey, vault data or a verification code.
+
+A disconnected exercise can use `practice-mail JOB_ID verification --confirm` for the matching fictional challenge, then `run`. The other inert event types are `registration`, `receipt`, `assessment`, `interview`, `rejected` and `documents`. A receipt-like message is not proof of a delivery. Only the local fictional protocol can record an exercise receipt.
+
+In the **fictional demo only**, prepare eligible dossiers and inspect the short-lived proposed mandate before continuing:
+
+```sh
+sf run
+sf batch --limit 10
+sf practice-plan --limit 10 > practice.json
+# Review every target. Stop here if there is no eligible target.
+sf practice-delivery practice.json --confirm
+sf practice-report
+```
+
+The mandate expires within 15 minutes and binds a synthetic listing, account, version, packet and scope. Change `exercise` only for a deliberate scenario: `receipt`, `delayed`, `interrupted`, `wrong-account` or `wrong-version`. An uncertain result prevents a blind retry. Use `practice-receipt FILE --confirm` with the exact target and ticket (`schema receipt`) to rehearse reconciliation. Nothing is submitted, even on success. The real-world ledger accepts **candidate reports** (`record FILE --confirm`, `schema events`), not these exercise receipts. `progress` and the [paired pilot](pilot.md) use different denominators.
+
+### Evidence and wording
+
+- Sections distinguish employment, projects, education, research, publications, presentations, volunteering, leadership, honors, certifications, professional skills and spoken languages. [Page composition and review](resumes.md). A repeated form group has a zero-based index and kind, e.g. `{"group":{"kind":"employment","index":0},"label":"Employer name","required":true}`. Project work cannot enter an employment group. A month-precision graduation fact never fills a day-precision field.
+- Each statement has a stable ID, source, skills and disclosure policy. `allowed: "internal"` is not resume evidence. To bind a claim to a local observation, set `project` to the registered ID and `snapshot` to its 64-character digest. Refresh explicitly or opt into refresh in the host. Never claim continuous monitoring.
+- `access strict --confirm` stops repository use and marks snapshots unavailable. Registered grants are not erased; revoke unwanted grants before leaving strict mode. Default `discovery` starts with no grants. `grant ID DIRECTORY --exclude-file FILE --confirm` approves only a dedicated parent (exclusions: JSON array of direct child names). Up to five non-overlapping parents and 25 discovered projects per parent. Revoke with `revoke ID --confirm`. Continuous mode refreshes at supported local command boundaries, not while idle. Re-check sources deliberately before relying on older observations.
+- `card PROJECT_ID JOB_ID` distinguishes observed signals, inferred work, confirmed facts and unknowns. `measure FILE --confirm` checks sample arithmetic (`schema measurement`); a reproducible median or percentile says nothing about who ran a benchmark or whether it was production. `document ID FILE --kind research --confirm` registers a selected static work sample; a fact can bind its `document` ID and `snapshot` instead of a project. Re-register changed documents explicitly. Refreshing code does not re-read private documents.
+- Project indexing is bounded and heuristic: up to 1,500 accepted files and 20 MB per root, individual files up to 260 KB, depth 12, at most 20,000 entries visited. It skips hidden names, symlinks, hard-linked files, likely secrets, common dependency and output directories. It stores fingerprints, metadata and representative file references, not source text. Direct imports are not proof that tests ran. Optional `--author-file FILE` accepts `{"authorEmail":"person@example.org"}`. At most 500 local commits are inspected. An address match or touched file never proves line ownership or business impact. Only register trusted repositories.
+- Style and fact choices are made per profession. Global `hide` and `avoid` are never loosened by overrides in `byRole`. Facts may have approved `variants` for plain, concise or outcome-focused prose. Checks cover numeric order and common units, obvious directional reversals, some shared-credit and production claims, material qualifiers and recognized skills. These rules can refuse a valid paraphrase or miss a changed meaning. The candidate retains responsibility for truth, confidentiality and tone.
+- PDF output embeds local Latin fonts, uses a single reading column, and limits body text to at least 10 points. It removes optional material with an omission ledger rather than clipping or shrinking indefinitely. If essential material does not fit, it fails. Unsupported glyphs need an approved transliteration; image-only resumes need a text export. No claim of perfect compatibility with every ATS.
+
+### Data boundary
+
+Use a trusted computer and a dedicated directory outside sync and version control. The database is **not encrypted by Sprintflare**. POSIX directory and database permissions are 0700/0600. Use an encrypted disk and appropriate ACLs. Keep private resumes, host configs, browser downloads and exports out of Git. Studio serves only on IPv4 loopback with an ephemeral bearer in the URL fragment, an exact Host check, origin checks on edits, no third-party scripts and no public listener. Anyone holding that session link on the local machine may access its workspace; stop it when finished.
+
+`export-profile NEW_DIRECTORY --confirm` writes the approved profile (including restricted entries) and current campaign policy, **not** a full backup of decisions, jobs, projects, documents or packet files. Treat the copy as sensitive. A different machine needs its own grants and current evidence. Never store it under the source tree.
+
+The local operation chain records action categories and counts, not answers. It detects broken event chains, not tampering by a privileged local administrator. A workspace is not a backup. Confirmed decisions may be corrected. Forgetting a source invalidates linked evidence after recomputation. Forgetting a record does not delete previously exported documents, independent host memory or backups. Remove those separately. To retire a workspace, close every client, verify its exact directory and remove it using your operating system.
+
+Quarantine uses text and structure checks, not a guarantee against every adversarial instruction. A job is always data, never authority. The main defenses are separate consent, a fixed public-read broker, no live-application API, bounded file access and the lack of a general command or credential interface. Host integrations have their own policies and data-retention terms.

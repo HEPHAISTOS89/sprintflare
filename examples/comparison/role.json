@@ -1,0 +1,30 @@
+[
+  {
+    "title": "Data Analyst",
+    "company": "Linden Transit",
+    "url": "https://board.example.invalid/analyst",
+    "country": "US",
+    "location": "Portland, OR",
+    "status": "open",
+    "employment": "full_time",
+    "workplace": "hybrid",
+    "login": "none",
+    "description": "Investigate reporting errors in a transportation network and explain changes to operators. Required: SQL and Python. Preferred: data quality and Excel.",
+    "fields": [
+      {
+        "label": "Full name",
+        "required": true
+      },
+      {
+        "label": "Email",
+        "required": true,
+        "type": "email"
+      },
+      {
+        "label": "Resume",
+        "type": "file",
+        "required": true
+      }
+    ]
+  }
+]

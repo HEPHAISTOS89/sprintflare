@@ -1,0 +1,22 @@
+[
+  {
+    "provider": "greenhouse",
+    "board": "cloudflare",
+    "company": "Cloudflare"
+  },
+  {
+    "provider": "ashby",
+    "board": "notion",
+    "company": "Notion"
+  },
+  {
+    "provider": "lever",
+    "board": "palantir",
+    "company": "Palantir"
+  },
+  {
+    "provider": "smartrecruiters",
+    "board": "BoschGroup",
+    "company": "Bosch Group"
+  }
+]

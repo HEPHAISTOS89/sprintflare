@@ -1,0 +1,161 @@
+{
+  "name": "Connie Brooks",
+  "email": "connie@example.org",
+  "city": "Portland, OR",
+  "headline": "Data analysis for public services",
+  "links": {
+    "portfolio": "https://portfolio.example.org/fieldwork/transport"
+  },
+  "experienceYears": 5,
+  "skills": [
+    "SQL",
+    "Python",
+    "pandas",
+    "Data quality",
+    "Visualization",
+    "Marketing",
+    "Campaigns",
+    "Excel",
+    "Copywriting",
+    "SEO",
+    "Analytics"
+  ],
+  "preferences": {
+    "includeOptionalLinks": true,
+    "inspiration": "profession"
+  },
+  "byRole": {
+    "data": {
+      "style": "editorial",
+      "color": "plum",
+      "voice": "concise"
+    },
+    "marketing": {
+      "headline": "Public services marketing and community outreach",
+      "style": "classic"
+    }
+  },
+  "languages": [
+    {
+      "id": "french",
+      "name": "French",
+      "speaking": "professional",
+      "reading": "advanced",
+      "source": "Applicant statement"
+    }
+  ],
+  "entries": [
+    {
+      "id": "outreach",
+      "kind": "employment",
+      "title": "Marketing Coordinator",
+      "organization": "Parkside Access Network",
+      "dates": "2021 – Present",
+      "facts": [
+        {
+          "id": "outreach1",
+          "text": "Planned public information campaigns for a weekend shuttle service and coordinated the release of printed schedules with community organizers.",
+          "skills": [
+            "Campaigns",
+            "Marketing"
+          ],
+          "source": "Fictional example: outreach"
+        },
+        {
+          "id": "outreach2",
+          "text": "Wrote service notices for riders, including the alternate route to use when a stop was temporarily closed.",
+          "skills": [
+            "Copywriting"
+          ],
+          "source": "Fictional example: outreach"
+        },
+        {
+          "id": "outreach3",
+          "text": "Interviewed volunteers after route changes to learn which instructions visitors found hard to follow.",
+          "skills": [
+            "User research"
+          ],
+          "source": "Fictional example: outreach"
+        }
+      ]
+    },
+    {
+      "id": "stops",
+      "kind": "project",
+      "title": "Access to evening services",
+      "organization": "Independent analysis",
+      "dates": "2026",
+      "facts": [
+        {
+          "id": "stops1",
+          "text": "Wrote SQL queries to identify stops where the final outbound bus left before nearby public services closed.",
+          "skills": [
+            "SQL"
+          ],
+          "source": "Fictional example: stops"
+        },
+        {
+          "id": "stops2",
+          "text": "Used Python to standardize stop names and removed duplicate entries before calculating walking distances.",
+          "skills": [
+            "Python",
+            "Data quality"
+          ],
+          "source": "Fictional example: stops"
+        },
+        {
+          "id": "stops3",
+          "text": "Compared the results against 40 printed schedules and published the mismatches alongside the analysis.",
+          "skills": [
+            "Data quality"
+          ],
+          "source": "Fictional example: stops"
+        }
+      ],
+      "url": "https://portfolio.example.org/analysis/evening-service/city-bus/stop-access"
+    },
+    {
+      "id": "data",
+      "kind": "project",
+      "title": "Volunteer trip log",
+      "organization": "Community data workshop",
+      "dates": "2025",
+      "facts": [
+        {
+          "id": "data1",
+          "text": "Built an Excel template that separated return trips from new requests, keeping each rider’s outbound and return journeys together.",
+          "skills": [
+            "Excel"
+          ],
+          "source": "Fictional example: data"
+        },
+        {
+          "id": "data2",
+          "text": "Used a Python script to flag impossible timestamps and return the affected records to volunteer coordinators.",
+          "skills": [
+            "Python",
+            "Data quality"
+          ],
+          "source": "Fictional example: data"
+        }
+      ]
+    },
+    {
+      "id": "school",
+      "kind": "education",
+      "title": "B.A. in Communication",
+      "organization": "Cedar College",
+      "dates": "2021",
+      "facts": [
+        {
+          "id": "school1",
+          "text": "Studied public information design and interviewed residents about how they use printed notices to plan local journeys.",
+          "skills": [
+            "Communication"
+          ],
+          "source": "Fictional example: school"
+        }
+      ]
+    }
+  ]
+}

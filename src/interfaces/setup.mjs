@@ -1,0 +1,301 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { assert, root, within, privateDir, readSmall, atomicSave, hash } from '../common/safety.mjs';
+import { Workspace } from '../campaign/workspace.mjs';
+import { beginOnboarding } from '../profile/onboarding.mjs';
+import { clientConfig, clientTargets, targetFor, bindWorkspace, validateFlags } from './config.mjs';
+
+// Parse only the value just generated in this process. Never take an
+// arbitrary executable, snippet, environment or user-supplied config file.
+function generatedProcess(client, source) {
+  if (client === 'codex') {
+    const lines = source.split('\n');
+    assert(
+      lines.length === 3 &&
+        lines[0] === '[mcp_servers.sprintflare]' &&
+        lines[1].startsWith('command = ') &&
+        lines[2].startsWith('args = '),
+      'Invalid Codex snippet.'
+    );
+    return { command: JSON.parse(lines[1].slice(10)), args: JSON.parse(lines[2].slice(7)) };
+  }
+  const parsed = JSON.parse(source);
+  if (client === 'opencode') {
+    const [command, ...args] = parsed.mcp.servers.sprintflare.command;
+    return { command, args };
+  }
+  const { command, args } = (client === 'vscode' ? parsed.servers : parsed.mcpServers).sprintflare;
+  return { command, args };
+}
+async function probe(client, source, workspace, readOnly) {
+  const { command, args } = generatedProcess(client, source);
+  assert(
+    command === process.execPath &&
+      args[0] === join(root, 'bin', 'sprintflare.mjs') &&
+      args[1] === 'mcp' &&
+      args[4] === '--workspace-id' &&
+      args[5] === workspace.id,
+    'Bad generated server binding.'
+  );
+  const connection = new Client({ name: 'sprintflare-installer', version: '0.1.0' });
+  const transport = new StdioClientTransport({
+    command,
+    args,
+    stderr: 'pipe',
+    env: { NODE_NO_WARNINGS: '1' },
+  });
+  transport.stderr?.resume();
+  try {
+    await connection.connect(transport);
+    const { tools } = await connection.listTools();
+    const { resources } = await connection.listResources();
+    const { prompts } = await connection.listPrompts();
+    const first = await connection.callTool({ name: 'career_capabilities', arguments: {} });
+    assert(!first.isError, 'Could not inspect local server.');
+    const caps = JSON.parse(first.content[0].text);
+    const names = tools.map((t) => t.name);
+    assert(
+      connection.getServerVersion().name === 'sprintflare' &&
+        caps.bound &&
+        caps.initialized === workspace.initialized &&
+        caps.onboarding.enabled === !workspace.initialized &&
+        caps.workspaceTag === workspace.id.slice(0, 12) &&
+        caps.example === workspace.example &&
+        caps.mode === 'simulation-only' &&
+        caps.readOnly === readOnly,
+      'Wrong connection context.'
+    );
+    assert(
+      prompts.some((p) => p.name === 'sprintflare_start') &&
+        resources.some((r) => r.uri === 'sprintflare://schema/profile') &&
+        names.includes('career_queue') &&
+        names.includes('career_onboard') === !workspace.initialized,
+      'Incomplete protocol discovery.'
+    );
+    assert(
+      readOnly
+        ? tools.every((t) => t.annotations?.readOnlyHint === true)
+        : names.includes('career_prepare'),
+      'Unexpected bridge permissions.'
+    );
+    return {
+      protocol: 'stdio',
+      onboarding: caps.onboarding.enabled,
+      tools: tools.length,
+      resources: resources.length,
+      prompts: prompts.length,
+      localWrites: tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name),
+      publicReaders: tools.filter((t) => t.annotations.openWorldHint).map((t) => t.name),
+      shareEvidence: caps.shareEvidence,
+      sharePostings: caps.sharePostings,
+      mode: caps.mode,
+      readOnly,
+      example: workspace.example,
+      workspaceTag: caps.workspaceTag,
+    };
+  } catch {
+    throw new Error(
+      'Connection check failed. Verify Node, the workspace binding, dependencies and any approved board settings.'
+    );
+  } finally {
+    await connection.close();
+  }
+}
+
+// Optional local command for the person operating the workspace.
+// Only for display. Server launches always use command + argv, never a shell.
+function studioCommand({ command, args }) {
+  const windows = process.platform === 'win32';
+  const quote = (part) => "'" + part.replaceAll("'", windows ? "''" : "'\"'\"'") + "'";
+  return (windows ? '& ' : '') + [command, args[0], 'studio', '--home', args[3]].map(quote).join(' ');
+}
+function guide(target, check, launch) {
+  const skill = target.skill + '/sprintflare';
+  return [
+    '# Sprintflare for ' + target.name,
+    '',
+    'This private folder contains a launch configuration and operating instructions, not a copy of the candidate database. Keep it off Git, shared storage and unapproved remote hosts.',
+    '',
+    '## Connect',
+    '',
+    '1. Inspect ' +
+      target.config +
+      ' and ' +
+      skill +
+      '/SKILL.md. The absolute paths point at the checked Node installation, program and workspace. Regenerate the kit if you move them.',
+    target.manual
+      ? '2. Merge the sprintflare server entry into your local client configuration. Preserve all other settings. Restart the client. The skill is a reference unless this client has a compatible skill loader.'
+      : '2. Open this folder as a dedicated local project. Review its configuration and approve the server only if you recognize it. If the host does not read project settings, merge only the sprintflare entry in its private settings. Do not replace your settings file.',
+    '3. Check for career_capabilities and career_queue. Ask which workspace is connected. Expect ' +
+      (check.onboarding
+        ? 'a first-use workspace'
+        : check.example
+          ? 'fictional data'
+          : 'a personal workspace') +
+      ', tag ' +
+      check.workspaceTag +
+      ' and ' +
+      (check.readOnly ? 'read-only access.' : 'local preparation access.'),
+    ...(check.onboarding
+      ? [
+          '4. Ask: “Help me set up my first private Sprintflare profile. Ask for the minimum missing context and stage one draft for me to review. Do not approve it or send anything.”',
+          '5. Review all personal details, disclosure choices and campaign limits in Studio or a trusted terminal. Only a person can accept or discard the draft. To revise it, discard it and ask the agent to suggest a corrected version.',
+          '6. After approval, ask the agent to check career_capabilities again. The original connection can work locally, but cannot replace your profile. Make a new kit for any extra permissions.',
+        ]
+      : [
+          '4. Try: “Use Sprintflare to compare two suitable roles, explain unresolved requirements and group questions. Do not send anything.”',
+        ]),
+    '',
+    ...(!check.readOnly
+      ? [
+          check.onboarding ? '## Review the draft yourself' : '## Open Studio (optional)',
+          '',
+          'Run this in your own ' +
+            (process.platform === 'win32' ? 'PowerShell' : 'shell') +
+            ' window, not an agent session. Open the private link it prints. ' +
+            (check.onboarding
+              ? 'Check all three sections and accept or discard. '
+              : 'Use Activity for work in progress and Decisions for questions. ') +
+            'Do not share the link. Press Ctrl+C to close Studio.',
+          '',
+          '~~~',
+          studioCommand(launch),
+          '~~~',
+          '',
+        ]
+      : []),
+    '## What was checked',
+    '',
+    'The supplied command started a local MCP server. A protocol client saw ' +
+      check.tools +
+      ' tools, ' +
+      check.resources +
+      ' schemas and ' +
+      check.prompts +
+      ' prompts. No model turn, employer request, user permission or client install was performed by this check.',
+    'The server cannot submit applications. Neither this kit nor a read-only MCP grant limits a host’s independent terminal, browser or file permissions.',
+    'No automatic approval. Do not grant a model direct access to private data folders, authentication or confirmation commands.',
+    '',
+    'To disconnect, close the client and remove just this server and skill from any settings you merged. Removing this kit does not delete the underlying workspace. Never disclose personal information to a new host without permission.',
+    '',
+  ].join('\n');
+}
+export async function setupClient(client = 'all', destination, home, options = {}) {
+  if (client !== 'all') targetFor(client);
+  validateFlags(options);
+  if (options.onboard) beginOnboarding(home);
+  const path = resolve(home || '.sprintflare/example');
+  if (!home) {
+    assert(
+      !options['allow-public'] && !options['allow-import'],
+      'Use an initialized private workspace for discovery.'
+    );
+    const demo = new Workspace(path);
+    try {
+      demo.demo();
+    } finally {
+      demo.close();
+    }
+  }
+  const workspace = bindWorkspace(path, !!options.onboard);
+  assert(
+    !workspace.example || (!options['allow-public'] && !options['allow-import']),
+    'Use a private workspace for discovery.'
+  );
+  const targets = client === 'all' ? Object.keys(clientTargets) : [client];
+  const verified = [];
+  for (const name of targets) {
+    const source = clientConfig(name, path, { ...options, bind: true });
+    verified.push({ name, source, check: await probe(name, source, workspace, !!options['read-only']) });
+  }
+  // Only create a new directory. A pre-existing folder, config or symlink
+  // is never merged, cleaned up or replaced on the caller's behalf.
+  const data = realpathSync(path);
+  if (!destination)
+    assert(!within(data, realpathSync('.')), 'Choose a destination outside the private workspace.');
+  const parent = destination
+    ? realpathSync(dirname(resolve(destination)))
+    : privateDir(resolve('.sprintflare-kits'));
+  assert(!within(data, parent), 'Keep connection files outside the private data directory.');
+  let folder;
+  if (destination) {
+    folder = resolve(destination);
+    mkdirSync(folder, { mode: 0o700 });
+  } else folder = mkdtempSync(join(parent, client + '-'));
+  try {
+    if (client !== 'all') return writeKit(folder, verified[0]);
+    atomicSave(join(folder, '.gitignore'), '*\n');
+    const kits = verified.map((entry) => {
+      const sub = join(folder, entry.name);
+      mkdirSync(sub, { mode: 0o700 });
+      return writeKit(sub, entry);
+    });
+    atomicSave(
+      join(folder, 'CONNECT.md'),
+      [
+        '# Choose one host',
+        '',
+        'Open only the folder for your chosen host. Start with its CONNECT.md. For Claude Desktop and generic JSON clients, merge the server entry manually. Do not publish these machine-specific files.',
+        '',
+        ...kits.map((k) => '- [' + targetFor(k.client).name + '](' + k.client + '/CONNECT.md)'),
+        '',
+      ].join('\n')
+    );
+    return {
+      folder,
+      kits: kits.map((k) => ({ client: k.client, configuration: k.configuration, tools: k.checked.tools })),
+      instructions: 'CONNECT.md',
+      example: workspace.example,
+      readOnly: !!options['read-only'],
+      protocolChecked: kits.length,
+      onboarding: !workspace.initialized,
+      hostSettingsChanged: false,
+      hostRuntimeVerified: false,
+    };
+  } catch (e) {
+    rmSync(folder, { recursive: true, force: true });
+    throw e;
+  }
+}
+function writeKit(folder, { name: client, source, check }) {
+  const target = targetFor(client);
+  const manifest = {};
+  const put = (relative, bytes) => {
+    const file = join(folder, relative);
+    atomicSave(file, bytes);
+    manifest[relative] = hash(bytes);
+    assert(hash(readSmall(file)) === manifest[relative], 'Connection kit read-back failed.');
+  };
+  put('.gitignore', '*\n');
+  put(target.config, source + '\n');
+  for (const relative of [
+    'SKILL.md',
+    'agents/openai.yaml',
+    'references/onboarding.md',
+    'references/campaign.md',
+    'references/writing.md',
+    'references/exceptions.md',
+  ]) {
+    put(
+      target.skill + '/sprintflare/' + relative,
+      readSmall(join(root, 'skills', 'sprintflare', relative))
+    );
+  }
+  put('CONNECT.md', guide(target, check, generatedProcess(client, source)));
+  atomicSave(join(folder, 'check.json'), JSON.stringify({ client, check, manifest }, null, 2) + '\n');
+  return {
+    client,
+    folder,
+    configuration: target.config,
+    skill: target.skill + '/sprintflare/SKILL.md',
+    instructions: 'CONNECT.md',
+    action: target.manual
+      ? 'Merge just the server entry after review.'
+      : 'Open the new folder as a local project and review the trust prompt.',
+    checked: check,
+    hostSettingsChanged: false,
+    hostRuntimeVerified: false,
+  };
+}

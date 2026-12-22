@@ -1,0 +1,146 @@
+{
+  "name": "David Mercer",
+  "email": "david@example.org",
+  "city": "Portland, OR",
+  "headline": "Operations analytics · Fleet planning and reporting",
+  "experienceYears": 8,
+  "skills": [
+    "SQL",
+    "Python",
+    "Excel",
+    "Data quality",
+    "Tableau",
+    "Data pipelines",
+    "PostgreSQL",
+    "Forecasting",
+    "Statistics",
+    "Visualization"
+  ],
+  "preferences": {
+    "voice": "outcomes",
+    "list": "dash",
+    "inspiration": "employer"
+  },
+  "themes": [
+    {
+      "scope": "employer",
+      "company": "Linden Transit",
+      "accent": "#276349",
+      "style": "classic"
+    }
+  ],
+  "entries": [
+    {
+      "id": "north",
+      "kind": "employment",
+      "title": "Senior Operations Analyst",
+      "organization": "North Channel Freight",
+      "dates": "2022 – Present",
+      "facts": [
+        {
+          "id": "north1",
+          "text": "Rebuilt the dispatch report in SQL to distinguish cancelled loads from late ones, correcting the weekly totals used by six depots.",
+          "skills": [
+            "SQL",
+            "Data quality"
+          ],
+          "source": "Fictional example: north"
+        },
+        {
+          "id": "north2",
+          "text": "Automated checks for duplicate vehicle records in Python and reduced the time spent preparing the monthly fleet report from two days to four hours.",
+          "skills": [
+            "Python",
+            "Data quality"
+          ],
+          "source": "Fictional example: north"
+        },
+        {
+          "id": "north3",
+          "text": "Worked with dispatchers to document why a truck could appear at two depots on the same day and added a separate category for transfers.",
+          "skills": [
+            "Data quality"
+          ],
+          "source": "Fictional example: north"
+        }
+      ]
+    },
+    {
+      "id": "lake",
+      "kind": "employment",
+      "title": "Planning Analyst",
+      "organization": "Lakewood Coach Lines",
+      "dates": "2020 – 2022",
+      "facts": [
+        {
+          "id": "lake1",
+          "text": "Compared actual departure times with published schedules using SQL and identified recurring delays on the first trip after each shift change.",
+          "skills": [
+            "SQL"
+          ],
+          "source": "Fictional example: lake"
+        },
+        {
+          "id": "lake2",
+          "text": "Built an Excel model that showed planners how adding a spare vehicle would affect service intervals on four routes.",
+          "skills": [
+            "Excel",
+            "Forecasting"
+          ],
+          "source": "Fictional example: lake"
+        },
+        {
+          "id": "lake3",
+          "text": "Presented monthly service reviews to depot managers and highlighted route changes that made year-over-year comparisons unreliable.",
+          "skills": [
+            "Communication",
+            "Data quality"
+          ],
+          "source": "Fictional example: lake"
+        }
+      ]
+    },
+    {
+      "id": "parks",
+      "kind": "employment",
+      "title": "Reporting Associate",
+      "organization": "Five Rivers Couriers",
+      "dates": "2018 – 2020",
+      "facts": [
+        {
+          "id": "parks1",
+          "text": "Used Python to reconcile delivery scans with billing records before invoices went to customers.",
+          "skills": [
+            "Python"
+          ],
+          "source": "Fictional example: parks"
+        },
+        {
+          "id": "parks2",
+          "text": "Introduced a review queue for packages with conflicting timestamps so warehouse staff could correct the original record.",
+          "skills": [
+            "Data quality"
+          ],
+          "source": "Fictional example: parks"
+        }
+      ]
+    },
+    {
+      "id": "college",
+      "kind": "education",
+      "title": "B.A. in Economics",
+      "organization": "Portside University",
+      "dates": "2018",
+      "facts": [
+        {
+          "id": "college1",
+          "text": "Completed an applied statistics project that compared service costs across urban and rural districts.",
+          "skills": [
+            "Statistics"
+          ],
+          "source": "Fictional example: college"
+        }
+      ]
+    }
+  ]
+}

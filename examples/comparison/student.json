@@ -1,0 +1,172 @@
+{
+  "name": "Nora Diaz",
+  "headline": "Applied statistics student · Transportation data",
+  "email": "nora@example.org",
+  "city": "Portland, OR",
+  "links": {
+    "portfolio": "https://nora.example.org/portfolio/transportation-research"
+  },
+  "experienceYears": 0,
+  "currentStudy": {
+    "level": "bachelor",
+    "enrolled": true,
+    "through": "2027-05-31"
+  },
+  "primaryEducation": "studies",
+  "skills": [
+    "SQL",
+    "Python",
+    "Data quality",
+    "Excel",
+    "Statistics",
+    "pandas",
+    "Visualization"
+  ],
+  "preferences": {
+    "includeOptionalLinks": true
+  },
+  "themes": [
+    {
+      "scope": "school",
+      "entry": "studies",
+      "accent": "#B93A22"
+    }
+  ],
+  "languages": [
+    {
+      "id": "spanish",
+      "name": "Spanish",
+      "level": "fluent",
+      "source": "Applicant statement"
+    },
+    {
+      "id": "english",
+      "name": "English",
+      "level": "fluent",
+      "source": "Applicant statement"
+    }
+  ],
+  "entries": [
+    {
+      "id": "studies",
+      "kind": "education",
+      "title": "B.S. in Applied Statistics",
+      "organization": "Stonebridge College",
+      "dates": "Expected May 2027",
+      "facts": [
+        {
+          "id": "studies1",
+          "text": "Studied sampling, probability and regression, with a focus on collecting reliable observations from small groups.",
+          "skills": [
+            "Statistics"
+          ],
+          "source": "Fictional example: studies"
+        },
+        {
+          "id": "studies2",
+          "text": "Compared two ways of estimating wait times when several buses shared a stop but only one route appeared in the posted schedule.",
+          "skills": [
+            "Statistics",
+            "Analysis"
+          ],
+          "source": "Fictional example: studies"
+        }
+      ]
+    },
+    {
+      "id": "poster",
+      "kind": "award",
+      "title": "Student research poster prize",
+      "organization": "Stonebridge College",
+      "dates": "2026",
+      "facts": [],
+      "recognition": {
+        "category": "prize",
+        "status": "received",
+        "source": "Fictional award notice",
+        "roles": [
+          "data",
+          "research"
+        ]
+      }
+    },
+    {
+      "id": "transfers",
+      "kind": "project",
+      "title": "Missed connections",
+      "organization": "Senior capstone",
+      "dates": "2026",
+      "facts": [
+        {
+          "id": "transfers1",
+          "text": "Wrote SQL queries to join bus arrival records with the next scheduled departure on intersecting routes.",
+          "skills": [
+            "SQL"
+          ],
+          "source": "Fictional example: transfers"
+        },
+        {
+          "id": "transfers2",
+          "text": "Used Python to separate missed connections from trips where a vehicle identifier was missing.",
+          "skills": [
+            "Python",
+            "Data quality"
+          ],
+          "source": "Fictional example: transfers"
+        },
+        {
+          "id": "transfers3",
+          "text": "Reviewed the ten largest discrepancies with a classmate and found that several stops had changed names during the study.",
+          "skills": [
+            "Data quality"
+          ],
+          "source": "Fictional example: transfers"
+        }
+      ],
+      "url": "https://nora.example.org/research/transportation/publications/portland/capstone"
+    },
+    {
+      "id": "walks",
+      "kind": "research",
+      "title": "Student Research Assistant",
+      "organization": "Stonebridge Travel Lab",
+      "dates": "2025 – 2026",
+      "facts": [
+        {
+          "id": "walks1",
+          "text": "Checked pedestrian counts in Excel against paper survey sheets and logged the rows that needed a second count.",
+          "skills": [
+            "Excel",
+            "Data quality"
+          ],
+          "source": "Fictional example: walks"
+        },
+        {
+          "id": "walks2",
+          "text": "Mapped gaps in the sample by weekday and showed the research team which morning shifts had no observations.",
+          "skills": [
+            "Visualization"
+          ],
+          "source": "Fictional example: walks"
+        }
+      ]
+    },
+    {
+      "id": "club",
+      "kind": "leadership",
+      "title": "Peer Tutor",
+      "organization": "Campus Statistics Circle",
+      "dates": "2025 – Present",
+      "facts": [
+        {
+          "id": "club1",
+          "text": "Run weekly sessions where students bring a chart, explain the underlying question and revise the chart based on feedback.",
+          "skills": [
+            "Communication"
+          ],
+          "source": "Fictional example: club"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "label": "Early career · North America & Europe",
+  "level": 4,
+  "countries": [
+    "US",
+    "CA",
+    "GB",
+    "FR"
+  ],
+  "maxDrafts": 30,
+  "humanMinutes": 90,
+  "allowSyntheticAccounts": true,
+  "rehearsalGrants": ["session", "broker", "mail", "federated"]
+}

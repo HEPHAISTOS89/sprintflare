@@ -1,0 +1,188 @@
+{
+  "name": "Maya Chen",
+  "headline": "Backend engineer · Developer tools and data systems",
+  "city": "Austin, TX",
+  "phone": "+1 512 555 0148",
+  "email": "maya@example.org",
+  "links": {
+    "github": "https://code.example.org/maya",
+    "portfolio": "https://maya.example.org/"
+  },
+  "skills": [
+    "Python",
+    "TypeScript",
+    "PostgreSQL",
+    "SQL",
+    "FastAPI",
+    "Redis",
+    "Docker",
+    "Linux",
+    "AWS",
+    "Terraform",
+    "GitHub Actions",
+    "Testing",
+    "REST APIs",
+    "React",
+    "Monitoring"
+  ],
+  "educationDate": "2027-05-20",
+  "experienceYears": 1,
+  "preferences": {
+    "includeOptionalLinks": false,
+    "voice": "plain",
+    "order": "experience"
+  },
+  "entries": [
+    {
+      "id": "lumen",
+      "kind": "employment",
+      "title": "Software Engineering Intern",
+      "organization": "Lumen Ferry",
+      "location": "Austin, TX",
+      "dates": "May 2026 – Aug 2026",
+      "facts": [
+        {
+          "id": "queue",
+          "text": "Built a Python service that grouped duplicate shipment updates before they reached dispatchers, cutting repeat alerts by 31%.",
+          "skills": [
+            "Python",
+            "REST APIs",
+            "FastAPI"
+          ],
+          "source": "Internship review, alert sample"
+        },
+        {
+          "id": "query",
+          "text": "Reduced median lookup time from 440 ms to 130 ms by indexing the PostgreSQL fields dispatchers searched most often.",
+          "skills": [
+            "PostgreSQL",
+            "SQL",
+            "Performance"
+          ],
+          "source": "Query timing report"
+        },
+        {
+          "id": "replay",
+          "text": "Wrote 36 integration tests for out-of-order events and added them to the GitHub Actions release check.",
+          "skills": [
+            "Testing",
+            "GitHub Actions",
+            "CI/CD"
+          ],
+          "source": "Release checks, handover notes"
+        }
+      ]
+    },
+    {
+      "id": "desk",
+      "kind": "employment",
+      "title": "Student Developer",
+      "organization": "Hill County Computing Center",
+      "location": "Austin, TX",
+      "dates": "Sep 2024 – May 2026",
+      "facts": [
+        {
+          "id": "lab",
+          "text": "Replaced a shared spreadsheet with a FastAPI booking service for 12 computer labs. Staff could see cancellations as they happened.",
+          "skills": [
+            "FastAPI",
+            "Python",
+            "REST APIs",
+            "SQL"
+          ],
+          "source": "Lab coordinator review"
+        },
+        {
+          "id": "cache",
+          "text": "Added a Redis lock to prevent overlapping reservations and tested simultaneous requests against a local Docker setup.",
+          "skills": [
+            "Redis",
+            "Docker",
+            "Concurrency",
+            "Testing"
+          ],
+          "source": "Booking service change log"
+        },
+        {
+          "id": "data",
+          "text": "Reconciled weekly CSV exports in Python and SQL so the lab team could track repeat equipment failures.",
+          "skills": [
+            "Data quality",
+            "SQL",
+            "Python"
+          ],
+          "source": "Facilities report"
+        }
+      ]
+    },
+    {
+      "id": "switchyard",
+      "kind": "project",
+      "title": "Switchyard",
+      "organization": "Local queue debugger",
+      "dates": "2026",
+      "facts": [
+        {
+          "id": "debug",
+          "text": "Built a TypeScript console that replays failed requests against a local API and highlights the first change in each response.",
+          "skills": [
+            "TypeScript",
+            "REST APIs",
+            "React",
+            "Testing"
+          ],
+          "source": "Project demo and README"
+        },
+        {
+          "id": "privacy",
+          "text": "Masked tokens and customer identifiers before writing a trace, then checked the redaction rules against 80 synthetic events.",
+          "skills": [
+            "Testing",
+            "Data quality"
+          ],
+          "source": "Synthetic replay suite"
+        }
+      ]
+    },
+    {
+      "id": "trail",
+      "kind": "project",
+      "title": "Trailwatch",
+      "organization": "Infrastructure monitor",
+      "dates": "2025",
+      "facts": [
+        {
+          "id": "notify",
+          "text": "Used Terraform to provision a small AWS test environment and wrote a Linux health check that reports missed backups.",
+          "skills": [
+            "Terraform",
+            "AWS",
+            "Linux",
+            "Monitoring"
+          ],
+          "source": "Course project and demo"
+        }
+      ]
+    },
+    {
+      "id": "edu",
+      "kind": "education",
+      "title": "B.S. in Computer Science",
+      "organization": "Hill County University",
+      "location": "Austin, TX",
+      "dates": "Expected May 2027",
+      "facts": [
+        {
+          "id": "subjects",
+          "text": "Coursework: distributed systems, database design, operating systems and computer networks.",
+          "skills": [
+            "Distributed systems",
+            "Databases",
+            "Networking"
+          ],
+          "source": "Course record"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+import { trace } from './readiness.mjs';
+import { root } from '../src/common/safety.mjs';
+
+const checks = {
+  sources: ['sources', 'history'],
+  knowledge: ['knowledge', 'questions', 'access', 'background'],
+  campaign: ['evaluation', 'journey', 'environment', 'delivery', 'pilot'],
+  resume: ['resume', 'links', 'adaptation', 'composition'],
+  interfaces: ['cli', 'mcp', 'studio'],
+  harness: ['harness', 'hosts', 'onboarding'],
+  simulation: ['adversarial', 'browser-forms', 'scale'],
+  verification: ['integration'],
+};
+const chosen = process.argv[2] || 'all';
+const json = process.argv[3] === '--json';
+assert(process.argv.length < 5 && (!process.argv[3] || json), 'Expected GROUP [--json].');
+assert(chosen === 'all' || Object.hasOwn(checks, chosen), 'Choose all or a documented check group.');
+const files = Object.values(checks)
+  .flat()
+  .map((x) => x + '.test.mjs');
+assert.deepEqual(
+  [...files].sort(),
+  readdirSync(join(root, 'test'))
+    .filter((f) => f.endsWith('.test.mjs'))
+    .sort(),
+  'The release matrix must cover every test suite exactly once.'
+);
+function run(args) {
+  const r = spawnSync(process.execPath, args, {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 8_000_000,
+    timeout: 480000,
+  });
+  if (r.error) throw r.error;
+  if (!json && r.status === 0) process.stdout.write(r.stdout);
+  if (r.stderr) process.stderr.write(r.stderr);
+  if (r.status !== 0) {
+    process.stderr.write(r.stdout);
+    throw new Error('Verification process failed. Resolve every failure before release.');
+  }
+  return r.stdout.trim();
+}
+const tests = chosen === 'all' ? files : checks[chosen].map((x) => x + '.test.mjs');
+const temp = mkdtempSync(join(tmpdir(), 'Sprintflare release checks '));
+const report = join(temp, 'receipts.jsonl');
+try {
+  run([
+    '--test',
+    '--test-concurrency=3',
+    '--test-reporter=spec',
+    '--test-reporter-destination=stdout',
+    '--test-reporter=./scripts/receipts.mjs',
+    '--test-reporter-destination=' + report,
+    ...tests.map((f) => join('test', f)),
+  ]);
+  const cases = readFileSync(report, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(
+    [...new Set(cases.map((t) => t.file))].sort(),
+    tests.sort(),
+    'Every suite must report actual tests.'
+  );
+  for (const test of cases) {
+    assert(
+      test.name && !test.name.endsWith('.test.mjs') && test.state === 'passed',
+      'No empty, cancelled, skipped, failed or pending tests: ' + test.name
+    );
+    test.group = Object.keys(checks).find((g) => checks[g].includes(test.file.replace(/\.test\.mjs$/, '')));
+  }
+  const requirements = chosen === 'all' ? trace(cases) : undefined;
+  const release =
+    chosen === 'all' || chosen === 'verification' ? run(['scripts/check-release.mjs']) : undefined;
+  const scope =
+    'Local tests and synthetic form exercises. No live application, account action or email sent.';
+  if (json)
+    console.log(
+      JSON.stringify(
+        { chosen, scope, release, files: tests.length, passed: cases.length, requirements, cases },
+        null,
+        2
+      )
+    );
+  else {
+    if (requirements)
+      console.log(
+        'Release map: ' +
+          requirements.length +
+          ' rows linked to passing checks within their stated boundaries.'
+      );
+    console.log(
+      'Verified: ' + chosen + ' · ' + cases.length + ' checks across ' + tests.length + ' files. ' + scope
+    );
+  }
+} finally {
+  rmSync(temp, { recursive: true, force: true });
+}

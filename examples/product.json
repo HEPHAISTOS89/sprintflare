@@ -1,0 +1,141 @@
+{
+  "name": "Elliot Reed",
+  "headline": "Product manager for scheduling and accessibility",
+  "email": "elliot@example.org",
+  "city": "London, UK",
+  "links": {
+    "portfolio": "https://elliot.example.org/work"
+  },
+  "preferences": {
+    "includeOptionalLinks": true
+  },
+  "skills": [
+    "User research",
+    "Product strategy",
+    "Roadmap",
+    "Prototyping",
+    "Accessibility",
+    "Analytics",
+    "SQL",
+    "Prioritization",
+    "A/B testing",
+    "Writing"
+  ],
+  "entries": [
+    {
+      "id": "room",
+      "kind": "employment",
+      "title": "Product Manager",
+      "organization": "Room & Roster",
+      "location": "London",
+      "dates": "Apr 2024 – Present",
+      "facts": [
+        {
+          "id": "search",
+          "text": "Interviewed 17 shift supervisors and learned that locating a qualified replacement took longer than approving the swap.",
+          "skills": [
+            "User research",
+            "Product strategy"
+          ],
+          "source": "Interview synthesis"
+        },
+        {
+          "id": "swap",
+          "text": "Prioritised a skills filter over a new chat feature. In a six-week pilot, teams filled 73% of open shifts, up from 61%.",
+          "skills": [
+            "Prioritization",
+            "Roadmap",
+            "Analytics"
+          ],
+          "source": "Team pilot review"
+        },
+        {
+          "id": "access",
+          "text": "Redesigned the shift calendar with two screen reader users, adding keyboard navigation and clearer date labels.",
+          "skills": [
+            "Accessibility",
+            "Prototyping",
+            "User research"
+          ],
+          "source": "Accessibility review"
+        }
+      ]
+    },
+    {
+      "id": "mid",
+      "kind": "employment",
+      "title": "Associate Product Manager",
+      "organization": "Midday Clinics",
+      "location": "Bristol",
+      "dates": "Oct 2021 – Mar 2024",
+      "facts": [
+        {
+          "id": "reschedule",
+          "text": "Used SQL to trace appointment cancellations and found that patients on mobile devices often missed the reschedule link.",
+          "skills": [
+            "SQL",
+            "Analytics"
+          ],
+          "source": "Funnel analysis"
+        },
+        {
+          "id": "test",
+          "text": "Ran an A/B test of two reminder messages with the care team. The shorter message led to 12% more online rescheduling.",
+          "skills": [
+            "A/B testing",
+            "Writing",
+            "Analytics"
+          ],
+          "source": "Experiment readout"
+        },
+        {
+          "id": "launch",
+          "text": "Wrote the launch plan for a self-service booking tool and trained the support leads at nine clinics.",
+          "skills": [
+            "Roadmap",
+            "Writing",
+            "Training"
+          ],
+          "source": "Rollout report"
+        }
+      ]
+    },
+    {
+      "id": "door",
+      "kind": "project",
+      "title": "Open Door",
+      "organization": "Community venue directory",
+      "dates": "2023 – 2025",
+      "facts": [
+        {
+          "id": "guides",
+          "text": "Designed a venue checklist with wheelchair users so visitors could check entrance widths and step-free routes before travelling.",
+          "skills": [
+            "User research",
+            "Prototyping",
+            "Accessibility"
+          ],
+          "source": "Directory guide"
+        },
+        {
+          "id": "guidework",
+          "text": "Tested the checklist at 24 venues and published a guide for volunteers who maintain the listings.",
+          "skills": [
+            "Writing",
+            "Testing"
+          ],
+          "source": "Volunteer handbook"
+        }
+      ]
+    },
+    {
+      "id": "school",
+      "kind": "education",
+      "title": "B.A. in Human Geography",
+      "organization": "West Avon University",
+      "location": "Bristol",
+      "dates": "Jul 2021",
+      "facts": []
+    }
+  ]
+}

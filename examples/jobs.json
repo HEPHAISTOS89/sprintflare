@@ -1,0 +1,282 @@
+[
+  {
+    "url": "https://board.example.invalid/job/0",
+    "title": "Backend Engineer",
+    "company": "Juniper Freight",
+    "location": "Austin, TX",
+    "description": "Build shipment services, prevent duplicate events and verify recovery after a retry. Required: Python, PostgreSQL and REST APIs. Preferred: Docker and Testing.",
+    "country": "US",
+    "workplace": "hybrid",
+    "employment": "full_time",
+    "fields": [
+      {
+        "label": "Full name",
+        "required": true,
+        "type": "text",
+        "options": []
+      },
+      {
+        "label": "Email address",
+        "required": true,
+        "type": "email",
+        "options": []
+      },
+      {
+        "label": "Resume",
+        "required": true,
+        "type": "file",
+        "options": []
+      },
+      {
+        "label": "Phone number",
+        "required": false,
+        "type": "text",
+        "options": []
+      },
+      {
+        "label": "Send me job updates",
+        "required": false,
+        "type": "checkbox",
+        "options": []
+      },
+      {
+        "label": "Gender",
+        "required": false,
+        "type": "select",
+        "options": [
+          "Prefer not to answer"
+        ]
+      },
+      {
+        "label": "Are you legally authorized to work in the United States?",
+        "required": true,
+        "type": "radio",
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "label": "Will you now or in the future require visa sponsorship?",
+        "required": true,
+        "type": "select",
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ],
+    "status": "open",
+    "login": "none"
+  },
+  {
+    "url": "https://board.example.invalid/job/1",
+    "title": "Software Engineer",
+    "company": "Northlight Labs",
+    "location": "Toronto, Canada",
+    "description": "Design accessible internal tools for scheduling and explain tradeoffs to teammates. Required: TypeScript and React. Preferred: JavaScript and SQL.",
+    "country": "CA",
+    "workplace": "hybrid",
+    "employment": "full_time",
+    "fields": [
+      {
+        "label": "Full name",
+        "required": true,
+        "type": "text",
+        "options": []
+      },
+      {
+        "label": "Email address",
+        "required": true,
+        "type": "email",
+        "options": []
+      },
+      {
+        "label": "Resume",
+        "required": true,
+        "type": "file",
+        "options": []
+      },
+      {
+        "label": "Phone number",
+        "required": false,
+        "type": "text",
+        "options": []
+      },
+      {
+        "label": "Send me job updates",
+        "required": false,
+        "type": "checkbox",
+        "options": []
+      },
+      {
+        "label": "Gender",
+        "required": false,
+        "type": "select",
+        "options": [
+          "Prefer not to answer"
+        ]
+      },
+      {
+        "label": "Do you have the right to work in Canada?",
+        "required": true,
+        "type": "select",
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "label": "Do you need sponsorship now or in the future?",
+        "required": true,
+        "type": "radio",
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ],
+    "status": "open",
+    "login": "none"
+  },
+  {
+    "url": "https://board.example.invalid/job/4",
+    "title": "Data Analyst",
+    "company": "Canopy Ledger",
+    "location": "Chicago, IL",
+    "description": "Check the accuracy of transit records before publishing a weekly report. Required: SQL and Python. Preferred: Data quality and Excel.",
+    "country": "US",
+    "workplace": "hybrid",
+    "employment": "full_time",
+    "fields": [
+      {
+        "label": "Full name",
+        "required": true,
+        "type": "text",
+        "options": []
+      },
+      {
+        "label": "Email address",
+        "required": true,
+        "type": "email",
+        "options": []
+      },
+      {
+        "label": "Resume",
+        "required": true,
+        "type": "file",
+        "options": []
+      },
+      {
+        "label": "Phone number",
+        "required": false,
+        "type": "text",
+        "options": []
+      },
+      {
+        "label": "Send me job updates",
+        "required": false,
+        "type": "checkbox",
+        "options": []
+      },
+      {
+        "label": "Gender",
+        "required": false,
+        "type": "select",
+        "options": [
+          "Prefer not to answer"
+        ]
+      },
+      {
+        "label": "Do you have the right to work in the United States?",
+        "required": true,
+        "type": "radio",
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "label": "Do you need sponsorship now or in the future?",
+        "required": true,
+        "type": "select",
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ],
+    "status": "open",
+    "login": "none"
+  },
+  {
+    "url": "https://board.example.invalid/job/7",
+    "title": "Financial Analyst",
+    "company": "Quarry & Howe",
+    "location": "Toronto, Canada",
+    "description": "Prepare monthly variance reports and support financial decisions across multiple sites. Required: Excel, Reconciliation and Forecasting. Preferred: SQL and Power BI.",
+    "country": "CA",
+    "workplace": "hybrid",
+    "employment": "full_time",
+    "fields": [
+      {
+        "label": "Full name",
+        "required": true,
+        "type": "text",
+        "options": []
+      },
+      {
+        "label": "Email address",
+        "required": true,
+        "type": "email",
+        "options": []
+      },
+      {
+        "label": "Resume",
+        "required": true,
+        "type": "file",
+        "options": []
+      },
+      {
+        "label": "Phone number",
+        "required": false,
+        "type": "text",
+        "options": []
+      },
+      {
+        "label": "Send me job updates",
+        "required": false,
+        "type": "checkbox",
+        "options": []
+      },
+      {
+        "label": "Gender",
+        "required": false,
+        "type": "select",
+        "options": [
+          "Prefer not to answer"
+        ]
+      },
+      {
+        "label": "Do you have the right to work in Canada?",
+        "required": true,
+        "type": "select",
+        "options": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "label": "Do you need sponsorship now or in the future?",
+        "required": true,
+        "type": "radio",
+        "options": [
+          "Yes",
+          "No"
+        ]
+      }
+    ],
+    "status": "open",
+    "login": "none"
+  }
+]

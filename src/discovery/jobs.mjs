@@ -1,0 +1,289 @@
+import { structuredRows } from './structured.mjs';
+import { z } from 'zod';
+import { parse as parseCsv } from 'csv-parse/sync';
+import { canonicalJobKey, normalizeUrl } from '../../vendor/career-ops/url-key.mjs';
+import { decodeEntities } from '../../vendor/career-ops/providers/_html-entities.mjs';
+import { htmlToText } from '../../vendor/career-ops/providers/_html-to-text.mjs';
+import {
+  assert,
+  cleanPublicUrl,
+  distinct,
+  fold,
+  guardText,
+  hash,
+  isoDate,
+  key,
+  now,
+  parse,
+  readSmall,
+} from '../common/safety.mjs';
+export const money = z
+  .object({
+    min: z.number().nonnegative(),
+    max: z.number().nonnegative(),
+    currency: z.string().regex(/^[A-Z]{3}$/),
+    period: z.enum(['hour', 'month', 'year']),
+  })
+  .strict()
+  .refine((v) => v.min <= v.max && v.max > 0);
+const short = z.string().trim().max(380);
+export const question = z
+  .object({
+    label: z.string().trim().min(1).max(700),
+    required: z.boolean().nullable().default(null),
+    type: z
+      .enum(['text', 'long', 'select', 'radio', 'number', 'date', 'checkbox', 'file', 'email'])
+      .default('text'),
+    options: z.array(short).max(100).default([]),
+    limit: z.number().int().min(1).max(20000).optional(),
+    protection: z.enum(['personal', 'location', 'hidden', 'unsupported', 'instruction']).optional(),
+    when: z
+      .strictObject({
+        field: z.number().int().min(0).max(148),
+        equals: z.union([z.string().min(1).max(380), z.boolean()]),
+      })
+      .optional(),
+    group: z
+      .object({
+        kind: z.enum(['employment', 'education', 'project', 'language', 'award']),
+        index: z.number().int().min(0).max(99),
+      })
+      .strict()
+      .optional(),
+    country: short.optional(),
+    city: short.optional(),
+    unit: short.optional(),
+    currency: short.optional(),
+  })
+  .strict();
+export const jobInput = z
+  .object({
+    url: z.string().max(3072),
+    title: short.min(1),
+    company: short.min(1),
+    location: short.default(''),
+    description: z.string().max(150000).default(''),
+    country: short.default(''),
+    workplace: short.default(''),
+    employment: short.default(''),
+    closes: z.string().refine(isoDate).optional(),
+    posted: z.string().refine(isoDate).optional(),
+    starts: z.string().refine(isoDate).optional(),
+    ends: z.string().refine(isoDate).optional(),
+    weeks: z.number().int().positive().max(520).optional(),
+    pay: money.optional(),
+    fields: z.array(question).max(150).default([]),
+    requisition: short.optional(),
+    status: z.enum(['open', 'unknown', 'closed']).default('unknown'),
+    tenant: z
+      .string()
+      .regex(/^[A-Za-z][A-Za-z0-9_-]{0,71}$/)
+      .optional(),
+    letter: z.enum(['required', 'optional', 'none']).optional(),
+    login: z
+      .enum(['none', 'new', 'existing', 'email', 'captcha', 'mfa', 'google', 'microsoft', 'unknown'])
+      .default('unknown'),
+  })
+  .strict();
+
+const employmentAliases = new Map(
+  Object.entries({
+    fulltime: 'full_time',
+    parttime: 'part_time',
+    contractor: 'contract',
+    contract: 'contract',
+    temporary: 'temporary',
+    internship: 'internship',
+    intern: 'internship',
+    stagiaire: 'internship',
+    stage: 'internship',
+  })
+);
+const workplaceAliases = new Map(
+  Object.entries({ remote: 'remote', telecommute: 'remote', onsite: 'onsite', hybrid: 'hybrid' })
+);
+const normalizedLabel = (field, choices) =>
+  choices.get(key(field).replace(/[\s_\u2010-\u2013-]+/g, '')) || fold(field);
+
+export function normalize(input, { provider = 'import', seenAt = now(), synthetic = false } = {}) {
+  const raw = parse(jobInput, input, 'listing');
+  assert(!raw.starts || !raw.ends || raw.starts <= raw.ends, 'Inconsistent posting dates.');
+  for (const [i, f] of raw.fields.entries())
+    if (f.when) assert(f.when.field < i, 'A conditional field must follow its controlling field.');
+  const url = cleanPublicUrl(raw.url);
+  const separated = decodeEntities(raw.description)
+    .replace(/<li(?=[\s>])/gi, ' • <li')
+    .replace(/<br\s*\/?>/gi, '\n');
+  const visible = htmlToText(separated) || '';
+  const description = fold(visible);
+  const warnings = distinct(
+    [
+      raw.title,
+      raw.company,
+      raw.description,
+      description,
+      raw.location,
+      raw.country,
+      raw.workplace,
+      raw.employment,
+      raw.requisition,
+      raw.tenant,
+      ...raw.fields.flatMap((f) => [
+        f.label,
+        f.country,
+        f.city,
+        f.unit,
+        f.currency,
+        f.when?.equals,
+        ...f.options,
+      ]),
+    ].flatMap((s) => guardText(s || ''))
+  );
+  assert(!warnings.includes('credential-like content'), 'Refusing possible secret in listing.');
+  // Hash the original functional identity: redacting unknown query keys must not merge unrelated jobs.
+  const identity = canonicalJobKey(raw.url) || normalizeUrl(raw.url);
+  assert(identity, 'Listing requires a stable public URL.');
+  const item = {
+    ...raw,
+    employment: normalizedLabel(raw.employment, employmentAliases),
+    workplace: normalizedLabel(raw.workplace, workplaceAliases),
+    title: fold(raw.title),
+    company: fold(raw.company),
+    location: fold(raw.location),
+    url,
+    description,
+  };
+  return {
+    ...item,
+    id: hash(identity).slice(0, 24),
+    version: hash(item).slice(0, 20),
+    provider,
+    seenAt,
+    synthetic,
+    warnings,
+  };
+}
+
+export function importListings(path) {
+  const text = readSmall(path, 40_000_000)
+    .toString('utf8')
+    .replace(/^\uFEFF/, '');
+  let rows;
+  try {
+    rows = path.toLowerCase().endsWith('.txt')
+      ? text
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .map((url) => ({
+            url,
+            company: new URL(cleanPublicUrl(url)).hostname,
+            title: 'Unverified link',
+            status: 'unknown',
+          }))
+      : path.toLowerCase().endsWith('.csv')
+        ? parseCsv(text, {
+            columns: true,
+            skip_empty_lines: true,
+            max_record_size: 200000,
+            trim: true,
+            cast: false,
+          })
+        : JSON.parse(text);
+  } catch {
+    throw new Error('Expected a JSON array, CSV with column headers or a TXT list of public HTTPS links.');
+  }
+  const structured = path.toLowerCase().endsWith('.jsonld');
+  if (structured) rows = structuredRows(rows);
+  assert(
+    Array.isArray(rows) && rows.length > 0 && rows.length <= 10000,
+    'Supply between 1 and 10,000 postings.'
+  );
+  return rows.map((r, i) => {
+    try {
+      return normalize(Object.fromEntries(Object.entries(r).filter(([, v]) => v !== '')), {
+        provider: structured ? 'jsonld' : 'import',
+      });
+    } catch (err) {
+      throw new Error('Posting ' + (i + 1) + ': ' + err.message);
+    }
+  });
+}
+
+// A richer public read must not collide with the identical list item.
+// A thinner follow-up cannot renew the age of fields it did not check.
+export function enrichmentDirection(previous, next) {
+  if (
+    previous.provider !== next.provider ||
+    previous.synthetic ||
+    next.synthetic ||
+    previous.status !== 'open' ||
+    next.status !== 'open' ||
+    previous.warnings.length ||
+    next.warnings.length
+  )
+    return 0;
+  const extra =
+    previous.provider === 'greenhouse'
+      ? 'fields'
+      : previous.provider === 'smartrecruiters'
+        ? 'description'
+        : null;
+  if (!extra || !!previous[extra].length === !!next[extra].length) return 0;
+  const signature = ({ version, seenAt, [extra]: omit, ...rest }) => hash(rest);
+  if (signature(previous) !== signature(next)) return 0;
+  if (previous[extra].length || Date.parse(previous.seenAt) > Date.parse(next.seenAt)) return -1;
+  return 1;
+}
+
+export function uniqueListings(rows) {
+  const jobs = new Map(),
+    repeated = [];
+  for (const item of rows) {
+    const existing = jobs.get(item.id);
+    if (!existing) jobs.set(item.id, item);
+    else {
+      const changed = existing.version !== item.version;
+      repeated.push({ id: item.id, changed });
+      if (changed) {
+        // Never silently choose between conflicting applications that happen to share a URL.
+        const fuller = item.description.length > existing.description.length ? item : existing;
+        jobs.set(item.id, {
+          ...fuller,
+          warnings: distinct([
+            ...existing.warnings,
+            ...item.warnings,
+            'conflicting copies of the same listing',
+          ]),
+        });
+      }
+    }
+  }
+  return { jobs: [...jobs.values()], repeated };
+}
+
+export function titleMatches(title, phrase) {
+  const term = key(phrase);
+  if (!term) return false;
+  const aliases = {
+    intern: /\b(?:interns?|internships?|co[ -]?op|stagiaire|stage|alternance)\b/i,
+    internship: /\b(?:interns?|internships?|co[ -]?op|stagiaire|stage|alternance)\b/i,
+    swe: /\b(?:swe|software engineer(?:ing)?)\b/i,
+    ml: /\b(?:ml|machine learning)\b/i,
+    ai: /\b(?:ai|artificial intelligence)\b/i,
+    backend: /\bback[ -]?end\b/i,
+    frontend: /\bfront[ -]?end\b/i,
+  };
+  if (Object.hasOwn(aliases, term)) return aliases[term].test(title);
+  if (term.length < 4 || term === 'data') {
+    const quoted = term.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
+    return new RegExp('(?<![\\p{L}\\p{N}+#])' + quoted + '(?![\\p{L}\\p{N}+#])', 'iu').test(title);
+  }
+  return key(title).includes(term);
+}
+export function findListings(jobs, { query = '', limit = 100 } = {}) {
+  const phrases = query.split('|').map(key).filter(Boolean);
+  return jobs
+    .filter((j) => !phrases.length || phrases.some((p) => titleMatches(j.title, p)))
+    .slice(0, limit);
+}

@@ -1,0 +1,150 @@
+import { resolve, join } from 'node:path';
+import { root, assert } from '../common/safety.mjs';
+import { openStore } from '../common/store.mjs';
+import { isOnboarding } from '../profile/onboarding.mjs';
+
+// Paths are literal argv entries. Host-side config expansion (even without
+// a shell) would make the generated command differ from the checked one.
+function literal(path) {
+  assert(
+    typeof path === 'string' &&
+      path.length > 0 &&
+      !/[\u0000-\u001f\u007f]|\$\{|\{(?:env|file):/i.test(path),
+    'Use a literal path without control characters or host variables.'
+  );
+  return path;
+}
+export const clientTargets = Object.freeze({
+  codex: { name: 'Codex', config: '.codex/config.toml', skill: '.agents/skills' },
+  claude: { name: 'Claude Code', config: '.mcp.json', skill: '.claude/skills' },
+  'claude-desktop': {
+    name: 'Claude Desktop',
+    config: 'claude_desktop_config.json',
+    skill: 'skills',
+    manual: true,
+  },
+  cursor: { name: 'Cursor', config: '.cursor/mcp.json', skill: '.cursor/skills' },
+  gemini: { name: 'Gemini CLI', config: '.gemini/settings.json', skill: '.gemini/skills' },
+  copilot: { name: 'Copilot', config: '.mcp.json', skill: '.github/skills' },
+  vscode: { name: 'VS Code (editor-managed)', config: '.vscode/mcp.json', skill: '.github/skills' },
+  opencode: { name: 'OpenCode v2', config: 'opencode.json', skill: '.opencode/skills' },
+  json: { name: 'Compatible MCP host', config: 'mcp.json', skill: 'skills', manual: true },
+});
+export function targetFor(client) {
+  assert(Object.hasOwn(clientTargets, client), 'Choose ' + Object.keys(clientTargets).join(', ') + '.');
+  return clientTargets[client];
+}
+export function bindWorkspace(home, onboard = false) {
+  const db = openStore(home, { readOnly: true });
+  try {
+    const initialized = !!db.get('profile');
+    assert(
+      onboard ? isOnboarding(db) : initialized,
+      'Initialize a private workspace before connecting. For a first-use draft, use setup --onboard.'
+    );
+    return { id: db.workspaceId, example: !!db.get('demo'), initialized };
+  } finally {
+    db.close();
+  }
+}
+export function validateFlags(options) {
+  if (options.onboard)
+    assert(
+      ![
+        'read-only',
+        'inline-review',
+        'allow-import',
+        'allow-refresh',
+        'allow-public',
+        'boards',
+        'lead-list',
+        'questions',
+        'share-postings',
+        'share-evidence',
+      ].some((k) => options[k] !== undefined && options[k] !== false),
+      'First-use connections must have no additional grants.'
+    );
+  if (options['read-only'])
+    assert(
+      ![
+        'inline-review',
+        'allow-import',
+        'allow-refresh',
+        'allow-public',
+        'boards',
+        'lead-list',
+        'questions',
+      ].some((k) => options[k] !== undefined && options[k] !== false),
+      'Read-only connections cannot be combined with mutation or discovery grants.'
+    );
+  assert(
+    !options['allow-public'] || options.boards || options['lead-list'],
+    'Select a fixed public source before enabling public reads.'
+  );
+  assert(
+    options.boards === undefined || (typeof options.boards === 'string' && options.boards),
+    'Provide a board file.'
+  );
+}
+
+// Print only. Never edit host configuration, launch a model, register a
+// network service or assume a cloud machine can use desktop paths.
+export function clientConfig(client, home, options = {}) {
+  targetFor(client);
+  validateFlags(options);
+  const command = literal(process.execPath);
+  const args = [literal(join(root, 'bin', 'sprintflare.mjs')), 'mcp', '--home', literal(resolve(home))];
+  if (options.bind === true) args.push('--workspace-id', bindWorkspace(home, !!options.onboard).id);
+  if (options.onboard === true) {
+    assert(options.bind === true, 'First-use connections must bind the workspace.');
+    args.push('--onboard');
+  }
+  if (options['read-only'] === true) args.push('--read-only');
+  for (const flag of [
+    'inline-review',
+    'allow-import',
+    'share-evidence',
+    'share-postings',
+    'allow-refresh',
+  ]) {
+    if (options[flag] === true) args.push('--' + flag);
+  }
+  const list = options['lead-list'];
+  assert(!list || ['internships', 'graduates'].includes(list), 'Choose a supported public list.');
+  if (options.boards || list) {
+    assert(options['allow-public'] === true, 'Use --allow-public to enable public sources.');
+    args.push('--allow-public');
+    if (options.boards) args.push('--boards', literal(resolve(options.boards)));
+    if (list) args.push('--lead-list', list);
+  }
+  if (options.questions !== undefined) {
+    assert(
+      options.boards && /^(?:[0-9]|10)$/.test(options.questions),
+      'Choose a public board and a question read limit from 0 to 10.'
+    );
+    args.push('--questions', String(options.questions));
+  }
+  if (client === 'copilot')
+    return JSON.stringify(
+      { mcpServers: { sprintflare: { type: 'stdio', command, args, tools: ['*'] } } },
+      null,
+      2
+    );
+  if (client === 'vscode')
+    return JSON.stringify({ servers: { sprintflare: { type: 'stdio', command, args } } }, null, 2);
+  if (client === 'opencode')
+    return JSON.stringify(
+      { mcp: { servers: { sprintflare: { type: 'local', command: [command, ...args] } } } },
+      null,
+      2
+    );
+  if (client === 'codex')
+    return (
+      '[mcp_servers.sprintflare]\ncommand = ' + JSON.stringify(command) + '\nargs = ' + JSON.stringify(args)
+    );
+  return JSON.stringify(
+    { mcpServers: { sprintflare: { ...(client === 'claude' ? { type: 'stdio' } : {}), command, args } } },
+    null,
+    2
+  );
+}

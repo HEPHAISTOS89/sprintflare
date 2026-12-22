@@ -1,0 +1,187 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { root } from '../src/common/safety.mjs';
+import { temp, write } from './support.mjs';
+import { exampleJob } from '../src/simulation/fixtures.mjs';
+
+function cli(home, args, { failure = false, text = false } = {}) {
+  const r = spawnSync(process.execPath, [join(root, 'bin/sprintflare.mjs'), ...args, '--home', home], {
+    env: { PATH: process.env.PATH, NODE_NO_WARNINGS: '1' },
+    encoding: 'utf8',
+    timeout: 20000,
+  });
+  if (failure) {
+    assert.ok(r.status !== 0);
+    return r.stderr;
+  }
+  assert.equal(r.status, 0, r.stderr);
+  return text ? r.stdout : JSON.parse(r.stdout);
+}
+test('CLI first run, demo idempotence, no live actions and portable changes in a path with spaces', (t) => {
+  const dir = temp(t),
+    home = join(dir, 'My Example');
+  const call = (...args) => cli(home, args);
+  assert.match(cli(home, ['help'], { text: true }), /never submit/i);
+  const a = call('demo');
+  assert.equal(a.stats.distinct, 18);
+  assert.equal(call('demo').stats.distinct, 18);
+  assert.equal(call('run').submitted, 0);
+  const held = call('screening', '--lane', 'check', '--limit', '1');
+  assert.equal(held.items.length, 1);
+  assert.equal(held.total, held.counts.check);
+  assert.equal(held.nextOffset, 1);
+  assert.match(cli(home, ['screening', '--lane', 'allow-all'], { failure: true }), /Choose check/);
+  const data = call('list', '--status', 'rehearsed', '--limit', '1');
+  assert.equal(data.items.length, 1);
+  const id = data.items[0].id;
+  assert.equal(call('inspect', id).journey.submitted, false);
+  const pdf = call('resume', id);
+  assert.ok(existsSync(pdf.path));
+  assert.equal(pdf.report.pages, 1);
+  assert.match(cli(home, ['scan', '--boards', 'not-a-file'], { failure: true }), /allow-public/);
+  assert.match(cli(home, ['submit', id], { failure: true }), /Unknown/);
+  const trial = call(
+    'designs',
+    id,
+    '--entry-style',
+    'byline',
+    '--spacing',
+    'relaxed',
+    '--style',
+    'editorial',
+    '--paper',
+    'a4',
+    '--list',
+    'numbered'
+  );
+  assert.equal(trial.pages.length, 6);
+  assert.ok(
+    trial.pages.every(
+      (p) =>
+        p.entryStyle === 'byline' &&
+        p.spacing === 'relaxed' &&
+        p.style === 'editorial' &&
+        p.paper === 'a4' &&
+        p.list === 'numbered'
+    )
+  );
+  assert.match(
+    cli(home, ['designs', id, '--style', '/private/image'], { failure: true }),
+    /Invalid design trial/
+  );
+  assert.equal(call('resume', id).reused, true);
+  const observed = call('doctor');
+  assert.ok(observed.readOnly.includes('greenhouse'));
+});
+test('CLI real-mode fixtures: bring your own profile, board export and answers; approve locally and continue', (t) => {
+  const dir = temp(t),
+    home = join(dir, 'Private');
+  const call = (...args) => cli(home, args);
+  const config = [
+    'init',
+    '--profile',
+    join(root, 'examples/candidate.json'),
+    '--policy',
+    join(root, 'examples/campaign.json'),
+  ];
+  assert.match(cli(home, config, { failure: true }), /Confirm/);
+  call(...config, '--confirm');
+  const { id, version, provider, seenAt, synthetic, warnings, ...job } = exampleJob();
+  const file = write(join(dir, 'roles.json'), [job]);
+  assert.equal(call('import', file).added, 1);
+  const pending = call('questions');
+  assert.equal(pending.length, 2);
+  const exp = join(dir, 'Portable copy');
+  assert.match(cli(home, ['export-profile', exp], { failure: true }), /Confirm/);
+  const result = call('export-profile', exp, '--confirm');
+  assert.deepEqual(result.written, ['profile.json', 'policy.json']);
+  assert.ok(!JSON.stringify(result).includes('maya@'));
+  assert.match(cli(home, ['export-profile', exp, '--confirm'], { failure: true }), /Never overwrite/);
+  const copy = join(dir, 'Independent');
+  cli(copy, [
+    'init',
+    '--profile',
+    join(exp, 'profile.json'),
+    '--policy',
+    join(exp, 'policy.json'),
+    '--confirm',
+  ]);
+  assert.deepEqual(cli(copy, ['memory']).entries, call('memory').entries);
+  assert.equal(cli(copy, ['list']).stats.distinct, 0);
+  const answers = write(
+    join(dir, 'answers.json'),
+    pending.map((q) => ({ key: q.key, value: q.kind === 'authorization' }))
+  );
+  const preview = call('impact', answers);
+  assert.deepEqual(preview.pending, { before: 2, after: 0 });
+  assert.equal(preview.affected, 1);
+  assert.equal(call('questions').length, 2);
+  const confirm = ['answer', answers, '--confirm', '--revision', String(preview.revision)];
+  call(...confirm);
+  assert.match(cli(home, confirm, { failure: true }), /Refresh/);
+  assert.equal(call('questions').length, 0);
+  assert.equal(call('memory').answers.length, 2);
+  assert.equal(call('run').byStatus.rehearsed, 1);
+  const entry = call('list').items[0];
+  call('track', entry.id, 'skip', '--confirm');
+  assert.equal(call('list').items[0].status, 'skip');
+  call('forget', 'decisions', pending[0].key, '--confirm');
+  assert.equal(call('memory').answers.length, 1);
+  assert.equal(call('history').verified, true);
+  assert.match(cli(home, ['demo'], { failure: true }), /profile exists/);
+});
+test('the Agent Skill names only real tools and keeps protocol metadata portable', () => {
+  const doc = readFileSync(join(root, 'skills/sprintflare/SKILL.md'), 'utf8');
+  assert.match(doc, /^---\nname: sprintflare\ndescription:/);
+  assert.doesNotMatch(doc, /TODO|FIXME|\/Users\/|\/Volumes\//);
+  const tools = readFileSync(join(root, 'src/interfaces/mcp.mjs'), 'utf8');
+  const names = [...tools.matchAll(/\btool\(\s*['"]([a-z_]+)['"]/g)].map((m) => m[1]);
+  for (const [, name] of doc.matchAll(/\bcareer_([a-z_]+)\b/g)) assert.ok(names.includes(name), name);
+  assert.match(doc, /Never infer legal eligibility/);
+  assert.match(doc, /not independent proof/);
+});
+test('stdio setup uses an argv array with literal spaces, no shell, no API key, and no host configuration write', (t) => {
+  const home = join(temp(t), 'Candidate data');
+  for (const client of ['claude', 'cursor', 'json', 'claude-desktop', 'gemini']) {
+    const conf = cli(home, ['config', client]);
+    assert.deepEqual(conf.mcpServers.sprintflare.args, [
+      join(root, 'bin', 'sprintflare.mjs'),
+      'mcp',
+      '--home',
+      home,
+    ]);
+    assert.equal(conf.mcpServers.sprintflare.command, process.execPath);
+  }
+  const vscode = cli(home, ['config', 'vscode']).servers.sprintflare;
+  assert.deepEqual(vscode, {
+    type: 'stdio',
+    command: process.execPath,
+    args: [join(root, 'bin', 'sprintflare.mjs'), 'mcp', '--home', home],
+  });
+  const open = cli(home, ['config', 'opencode']).mcp.servers.sprintflare;
+  assert.deepEqual(open, { type: 'local', command: [process.execPath, ...vscode.args] });
+  const enabled = cli(home, [
+    'config',
+    'cursor',
+    '--inline-review',
+    '--share-evidence',
+    '--boards',
+    '/local/demo boards.json',
+    '--questions',
+    '2',
+    '--allow-public',
+  ]);
+  const args = enabled.mcpServers.sprintflare.args;
+  assert.ok(
+    args.includes('--inline-review') && args.includes('--share-evidence') && args.includes('--allow-public')
+  );
+  assert.equal(args.at(-1), '2');
+  assert.equal(args[args.indexOf('--boards') + 1].endsWith('demo boards.json'), true);
+  assert.match(cli(home, ['config', 'codex', '--boards', 'unused'], { failure: true }), /--allow-public/);
+  const toml = cli(home, ['config', 'codex'], { text: true });
+  assert.match(toml, /^\[mcp_servers\.sprintflare\]/);
+  assert.equal(existsSync(home), false);
+});

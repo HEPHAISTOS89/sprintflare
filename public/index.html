@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sprintflare · Career workspace</title>
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/studio.css" />
+    <script type="module" src="/studio.js"></script>
+  </head>
+  <body>
+    <aside id="sidebar">
+      <div class="brand"><img src="/mark.svg" alt="" width="34" height="34" />Sprintflare</div>
+      <nav aria-label="Workspace" id="navigation"></nav>
+      <div class="side-bottom">
+        <div class="boundary">
+          <span class="live-dot"></span>Local workspace
+          <p>Simulation only. Nothing is submitted to employers.</p>
+        </div>
+        <div id="identity"></div>
+      </div>
+    </aside>
+    <main>
+      <header id="mast"></header>
+      <div id="updated" role="status" hidden></div>
+      <div id="screen"><p class="loading">Opening the local workspace…</p></div>
+    </main>
+    <dialog id="confirm" aria-labelledby="confirm-title">
+      <h2 id="confirm-title"></h2>
+      <p id="context"></p>
+      <div id="confirm-buttons"></div>
+    </dialog>
+    <div role="status" aria-live="polite" id="toast" hidden></div>
+  </body>
+</html>

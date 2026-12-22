@@ -1,0 +1,142 @@
+{
+  "name": "Grace Okafor",
+  "headline": "Financial analyst",
+  "email": "grace@example.org",
+  "city": "Toronto, ON",
+  "phone": "+1 416 555 0161",
+  "skills": [
+    "Excel",
+    "Financial modeling",
+    "Forecasting",
+    "Budgeting",
+    "Reconciliation",
+    "Power BI",
+    "SQL",
+    "Financial reporting",
+    "Accounting",
+    "Valuation"
+  ],
+  "languages": [
+    "English",
+    "French"
+  ],
+  "entries": [
+    {
+      "id": "lark",
+      "kind": "employment",
+      "title": "Financial Analyst",
+      "organization": "Lark & Alder Distribution",
+      "location": "Toronto, ON",
+      "dates": "Sep 2024 – Present",
+      "facts": [
+        {
+          "id": "variance",
+          "text": "Reconcile monthly freight costs across eight distribution sites and explain the largest budget variances to the operations director.",
+          "skills": [
+            "Budgeting",
+            "Reconciliation",
+            "Financial reporting"
+          ],
+          "source": "Monthly review notes"
+        },
+        {
+          "id": "plan",
+          "text": "Built a rolling 13-week cash forecast in Excel that separates committed supplier payments from discretionary purchases.",
+          "skills": [
+            "Excel",
+            "Forecasting",
+            "Financial modeling"
+          ],
+          "source": "Approved planning workbook"
+        },
+        {
+          "id": "close",
+          "text": "Cut the monthly reporting cycle from five days to three by replacing manual file comparisons with SQL checks for missing invoices.",
+          "skills": [
+            "SQL",
+            "Financial reporting",
+            "Accounting"
+          ],
+          "source": "Quarterly team retrospective"
+        }
+      ]
+    },
+    {
+      "id": "finch",
+      "kind": "employment",
+      "title": "Accounting Associate",
+      "organization": "Finch Lane Foods",
+      "location": "Hamilton, ON",
+      "dates": "Jul 2022 – Aug 2024",
+      "facts": [
+        {
+          "id": "recover",
+          "text": "Traced duplicate freight charges to a supplier billing error and reconciled CAD 18,400 in credits against the general ledger.",
+          "skills": [
+            "Accounting",
+            "Reconciliation",
+            "Audit"
+          ],
+          "source": "Approved recovery memo"
+        },
+        {
+          "id": "models",
+          "text": "Compared lease and purchase options for four delivery vehicles using maintenance costs, financing terms and expected resale values.",
+          "skills": [
+            "Valuation",
+            "Excel",
+            "Financial modeling"
+          ],
+          "source": "Capital request"
+        },
+        {
+          "id": "dashboard",
+          "text": "Designed a Power BI report that showed store managers which inventory adjustments still needed documentation.",
+          "skills": [
+            "Power BI",
+            "Financial reporting"
+          ],
+          "source": "Inventory guide"
+        }
+      ]
+    },
+    {
+      "id": "fund",
+      "kind": "volunteering",
+      "title": "Volunteer Treasurer",
+      "organization": "Harbour Neighbourhood Workshop",
+      "location": "Toronto, ON",
+      "dates": "Mar 2023 – Present",
+      "facts": [
+        {
+          "id": "grants",
+          "text": "Prepare a quarterly grant reconciliation and flag spending outside the approved budget before the board meeting.",
+          "skills": [
+            "Reconciliation",
+            "Budgeting"
+          ],
+          "source": "Public board minutes"
+        }
+      ]
+    },
+    {
+      "id": "degree",
+      "kind": "education",
+      "title": "Bachelor of Commerce, Accounting",
+      "organization": "Lakebridge University",
+      "location": "Hamilton, ON",
+      "dates": "Jun 2022",
+      "facts": [
+        {
+          "id": "school",
+          "text": "Completed a capstone valuation of a regional retailer using public filings and comparable companies.",
+          "skills": [
+            "Valuation",
+            "Financial modeling"
+          ],
+          "source": "Capstone report"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "agent": "other",
+  "identity": "applicant",
+  "browsers": [
+    "chrome",
+    "in-app"
+  ],
+  "connectors": [
+    "browser",
+    "mail",
+    "os-keychain",
+    "host-memory",
+    "local-files"
+  ],
+  "accounts": []
+}
