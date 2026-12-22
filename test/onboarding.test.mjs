@@ -224,6 +224,45 @@ test('onboarding does not repurpose another workspace or grant access to more se
   assert.equal(second.checked.workspaceTag, kit.checked.workspaceTag);
 });
 
+test('first campaign stays separate until both the exact profile and history are reviewed locally', async (t) => {
+  const { normalize } = await import('../src/index.mjs');
+  const { hash } = await import('../src/common/safety.mjs');
+  const { w, home, launch } = await start(t);
+  const { use } = await connect(t, launch, 'claude');
+  const input = { profile: sample() };
+  const draft = await use('onboard', input);
+  const row = { company: 'Quiet Office', title: 'Analyst', url: 'https://careers.example.org/1', status: 'unknown' };
+  const { id, version } = normalize(row);
+  const handoff = {
+    listings: [row], workspace: w.db.workspaceId, profileHash: hash(input.profile),
+    events: [{ id, version, document: '3'.repeat(64), observedAt: '2024-12-01T01:02:03Z', seq: 1, kind: 'portal-receipt' }],
+  };
+  assert.match(local(home, ['doctor', '--handoff', 'ignored'], false), /studio/);
+  const s = await serveStudio(w, { handoff });
+  t.after(() => s.close());
+  const { hash: token, origin } = new URL(s.url);
+  const headers = { Authorization: 'Bearer ' + token.slice(1), origin, 'Content-Type': 'application/json' };
+  const data = async () => (await fetch(origin + '/api/data', { headers })).json();
+  const accept = (request) => fetch(origin + '/api/handoff', {
+    method: 'POST', headers, body: JSON.stringify({ approved: true, ...request }),
+  });
+  const first = await data();
+  assert.ok(first.onboarding && !first.handoff && !JSON.stringify(first).includes('Quiet Office'));
+  assert.equal((await accept({ revision: first.revision, stamp: hash(handoff) })).status, 400);
+  assert.equal(w.db.values('jobs').length, 0);
+  decideProfile(w.db, draft.id, 'accept', true, first.revision);
+  const review = await data();
+  assert.equal(review.handoff.rows[0].company, row.company);
+  assert.equal((await use('progress', { view: 'host' })).distinct, 0);
+  const stamp = review.handoff.stamp;
+  assert.equal((await accept({ stamp, revision: first.revision })).status, 409);
+  assert.equal((await accept({ stamp, revision: review.revision, events: [] })).status, 400);
+  assert.equal((await accept({ stamp, revision: review.revision })).status, 200);
+  assert.equal((await use('progress', { view: 'host' })).received, 1);
+  assert.equal((await use('progress')).confirmed, 0);
+  assert.equal((await data()).handoff, undefined);
+});
+
 test('the Studio review shows every proposed section, supports discard and requires personal approval at narrow widths', async (t) => {
   const { w, launch } = await start(t);
   const { use } = await connect(t, launch, 'cursor');

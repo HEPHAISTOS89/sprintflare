@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { setup, write } from './support.mjs';
 import { Workspace, normalize, campaign, criteria, interpret, replayObservations } from '../src/index.mjs';
 import { sample } from '../src/simulation/fixtures.mjs';
-import { root } from '../src/common/safety.mjs';
+import { root, hash } from '../src/common/safety.mjs';
+import { stageHistory } from '../src/campaign/observations.mjs';
 import { guardPacket } from '../src/campaign/reservations.mjs';
 import { screening } from '../src/campaign/screening.mjs';
 
@@ -31,6 +32,66 @@ const e = (j, seq, kind, change = {}) => ({
 });
 const body = (w, ...events) => ({ workspace: w.db.workspaceId, events });
 const record = (w, ...events) => w.observe(body(w, ...events), true);
+test('host handoff binds an immutable file to a reviewed profile, empty workspace and a fresh decision', (t) => {
+  const { w, home } = setup(t, { jobs: [] });
+  const listings = [1, 2, 3].map((n) => ({
+    company: 'Lab', title: 'Role ' + n, url: 'https://careers.example.org/listing/' + n, status: 'unknown',
+  }));
+  const [a, b, c] = listings.map((row) => normalize(row));
+  const events = [e(a, 1, 'attempt'), e(b, 1, 'portal-receipt'), e(c, 1, 'preflight-hold', { reason: 'candidate' })];
+  const file = { ...body(w, ...events), listings, profileHash: hash(w.db.get('profile')) };
+  const rev = w.db.revision();
+  const setupFile = (changes) => stageHistory(w.db, { ...file, ...changes });
+  const staged = setupFile();
+  const { stamp, rows, summary } = staged.preview();
+  assert.equal(rows.length, 3);
+  assert.equal(summary.pending, 1);
+  assert.equal(summary.received, 1);
+  assert.equal(summary.held, 1);
+  for (const value of [file.profileHash, file.workspace, events[0].document, listings[0].url])
+    assert.ok(!JSON.stringify(staged.preview()).includes(value));
+  assert.throws(() => setupFile({ workspace: 'c'.repeat(32) }));
+  assert.throws(() => setupFile({ events: events.slice(0, 2) }));
+  assert.throws(() => setupFile({ events: [...events, ...events] }));
+  assert.throws(() => setupFile({ listings: [...listings, listings[0]] }));
+  assert.throws(() => setupFile({ listings: [{ ...listings[0], description: 'anything' }, ...listings.slice(1)] }));
+  assert.throws(() => setupFile({ events: [...events, e(c, 2, 'preflight-resolved', { reason: 'candidate' })] }));
+  assert.throws(() => setupFile({ events: [e(a, 1, 'attempt', { version: 'd'.repeat(20) }), ...events.slice(1)] }));
+  const mismatch = setupFile({ profileHash: 'f'.repeat(64) });
+  assert.equal(mismatch.preview(), null);
+  const ok = { stamp, approved: true, revision: rev };
+  for (const patch of [{ approved: false }, { revision: rev - 1 }, { stamp: 'c'.repeat(64) }, { listings }])
+    assert.throws(() => staged.accept({ ...ok, ...patch }));
+  assert.throws(() => mismatch.accept(ok));
+  assert.equal(w.db.revision(), rev);
+  assert.equal(w.db.values('jobs').length, 0);
+  const set = w.db.set;
+  try {
+    w.db.set = (...args) => {
+      if (args[1] === c.id) throw new Error('interrupted');
+      set(...args);
+    };
+    assert.throws(() => staged.accept(ok), /interrupted/);
+    for (const k of ['jobs', 'origins', 'tracks', 'host']) assert.equal(w.db.values(k).length, 0);
+  } finally {
+    w.db.set = set;
+  }
+  listings[0].title = 'Changed outside';
+  assert.deepEqual(staged.accept(ok), summary);
+  assert.equal(w.db.revision(), rev + 1);
+  assert.equal(staged.preview(), null);
+  assert.throws(() => staged.accept({ ...ok, revision: rev + 1 }));
+  const next = new Workspace(home, { readOnly: true });
+  try {
+    assert.equal(next.db.get('jobs', a.id).title, 'Role 1');
+    assert.equal(next.origins(a.id).length, 1);
+    assert.deepEqual(campaign(next.state()).results.map((x) => x.status).sort(),
+      ['already-applied', 'skip', 'verify-attempt']);
+    assert.equal(next.db.values('events').length, 0);
+  } finally {
+    next.close();
+  }
+});
 test('host replay distinguishes exact receipts, generic mail, requests and unresolved attempts without sending', () => {
   const jobs = Array.from({ length: 6 }, (_, n) => job(n));
   const [a, b, c, d, f, g] = jobs;
