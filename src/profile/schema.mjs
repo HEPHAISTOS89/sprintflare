@@ -263,6 +263,13 @@ export const profileSchema = z
       .strict()
       .optional(),
     experienceYears: z.number().int().min(0).max(80).optional(),
+    // A candidate-approved negative fact, not an employer-independent default.
+    // Pin every listing and employer. Do not copy it to other candidates or roles.
+    noCurrentConnections: z.strictObject({
+      confirmed: z.string().refine(isoDate),
+      postings: z.record(z.string().regex(/^[0-9a-f]{24}$/), nonempty(150))
+        .refine((ids) => Object.keys(ids).length > 0 && Object.keys(ids).length <= 1000),
+    }).optional(),
     entries: z.array(section).min(1).max(120),
     preferences: preferencesSchema.prefault({}),
     themes: z.array(themeRule).max(100).default([]),

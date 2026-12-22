@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { assert, hash, parse, now } from '../common/safety.mjs';
+import { candidate } from '../profile/schema.mjs';
 import { jobInput, normalize } from '../discovery/jobs.mjs';
 
 // Reports from a separately authorized host are neither candidate attestations
@@ -22,6 +23,8 @@ const signal = z.strictObject({
     'attempt',
     'validation-blocked',
     'verification-required',
+    'verification-code-required',
+    'verification-dispatched',
     'portal-receipt',
     'email-receipt',
     'related-email',
@@ -69,12 +72,19 @@ function advance(record, event) {
       record.phase = 'pending';
       break;
     case 'validation-blocked':
-      assert(record.phase === 'pending', 'A positive validation error must follow an attempt.');
+      assert(last?.kind === 'attempt', 'A positive validation error must follow an attempt.');
       record.phase = 'blocked';
       break;
+    case 'verification-code-required':
     case 'verification-required':
-      assert(record.phase === 'pending', 'Verification must follow the pending attempt.');
+      assert(last?.kind === 'attempt', 'Verification must follow the pending attempt.');
       record.phase = 'verification';
+      break;
+    case 'verification-dispatched':
+      assert(['verification-required', 'verification-code-required'].includes(last?.kind),
+        'Never repeat an application verification.');
+      // This is a dispatch lock, not evidence that the link succeeded.
+      record.phase = 'pending';
       break;
     case 'portal-receipt':
     case 'email-receipt': {
@@ -250,6 +260,7 @@ const handoffSchema = observationsSchema.extend({
 });
 const approval = z.strictObject({
   approved: z.literal(true),
+  noCurrentConnections: z.literal(true).optional(),
   revision: z.number().int().nonnegative(),
   stamp: z.string().regex(/^[a-f0-9]{64}$/),
 });
@@ -274,12 +285,22 @@ export function stageHistory(db, input) {
       ['jobs', 'tracks', 'host', 'archive', 'origins'].every((bucket) => !db.recent(bucket, 1).length);
   }
   return {
-    preview: () => available() ? { stamp, summary, rows } : null,
+    preview: () => available() ? { stamp, summary, rows,
+      canConfirmConnections: !db.get('profile').noCurrentConnections } : null,
     accept(request) {
       const decision = parse(approval, request, 'history approval');
       assert(decision.stamp === stamp, 'Refresh the campaign history before importing.');
       return db.write('host.handoff', () => {
         assert(available(), 'Use an empty personal campaign with the exact reviewed profile.');
+        // Never accept a candidate answer from a history file. Only an explicit
+        // interactive decision may bind this fact to the reviewed import.
+        if (decision.noCurrentConnections) {
+          const profile = db.get('profile');
+          assert(!profile.noCurrentConnections, 'Review the existing connection rule separately.');
+          db.set('profile', 'main', candidate({ ...profile, noCurrentConnections: {
+            confirmed: now().slice(0, 10), postings: Object.fromEntries(jobs.map((j) => [j.id, j.company])),
+          } }));
+        }
         for (const job of jobs) {
           const { id, provider, version, url, seenAt } = job;
           db.set('jobs', id, job);

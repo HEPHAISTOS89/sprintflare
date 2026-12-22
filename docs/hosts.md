@@ -149,3 +149,62 @@ Use the library in a **trusted local process** with an independently selected, b
 - For a simple native page, review `inspectNativeForm(page, job)` privately, including form text and destination. Construct `nativeFormPortal({lookup, grant, verifySubmission})` with a synchronous lookup returning the pinned `{job, page, seal}` for each ID. Supply a trusted, dedicated browser page with the Playwright page interface and enforce route isolation in the host. This narrow adapter checks one native multipart form and a same-origin action. It does not open a browser, sign in, approve agreements, manage mail or guarantee that a page has no autosave or client-side effects. Do not attach it to an untrusted, shared, dynamic or unsupported site.
 - A custom adapter supplies `scan(target, signal)` returning `{posting, fields}`, `fill_form(target, approvedPage, signal)`, `validate_application(target, signal)` returning a fresh independent page for the local comparator, and `submit_application(target, signal)`. It must lock the exact tab and tenant, enforce the target at action time, honor cancellation, and never auto-retry or follow a changed destination. Authenticated forms also require `sessionMatches` returning true. A receipt callback must return the exact posting ID, version, document SHA-256 and positive identityMatched and received flags from actual evidence. A generic email is insufficient. Account operations require separate host implementations. See the [intercepted browser exercise](../test/execution.test.mjs).
 - If a request might have left the host, the durable state is reconciliation, not success. Receipt evidence remains host-reported. The default kits never enable these actions and do not include a production adapter for any employer or password manager.
+
+### Application links after dispatch
+
+The built-in stdio service does not read mail. An embedding can combine the existing portal with
+`nativeApplicationMail({read, confirm})`. Only use an isolated, script-free view of one authenticated
+message. Block service workers, extensions, subresources, redirects **before network access** and every
+destination except the pinned initial GET at the host boundary. This adapter checks the page and response;
+it is not a network sandbox. Do not pass an actual shared inbox tab. No privileged link goes to the model,
+server response, journal, logs or a screenshot. Never use an email to issue its own grant.
+
+1. A separately granted `verify_submission` read returns the matching posting, version, document,
+   identityMatched, `received: false, verificationRequired: true, method: "link"`. This persists a
+   verification requirement. Already-received submissions and follow-ups do not qualify.
+2. L4 only. Pin a fresh `verify_email` grant to the new state. Its private `application` object has
+   `purpose: "application-confirmation"`, sender, recipient, employer, document, sequence (the requirement's
+   seq), path and linkDigest (SHA-256 of the complete privately reviewed destination). Require the same
+   HTTPS origin as the listing, an exact path ending in verify or confirm, optionally suffixed with
+   -application, and a single opaque token parameter. Unsupported formats need manual review.
+3. The host's `read(target, signal)` is read-only and returns all matching `{page, proof}` pairs.
+   Proof includes posting, version, document, identityMatched, employer, authenticated sender
+   (`sender` and `senderAuthenticated: true`), recipient, purpose, receivedAt and expires (ISO UTC).
+   Reject ambiguity. Mail must follow the submission attempt and be at most fifteen minutes old.
+   The view must have a single direct link labelled Verify or Confirm [your/my] application.
+4. An atomic `verification-dispatched` record precedes any click. The host's
+   `confirm(page, target, signal)` independently checks the result and returns the matching posting,
+   version, document, identityMatched, purpose and `confirmed: true` only on explicit confirmation.
+   Reconcile with a newly granted `verify_submission` read; never repeat the click on timeout.
+   This is separate from the account-only verification callback. No automatic live grant is installed.
+
+### Scoped connections
+
+Only when a candidate confirms both facts, their reviewed **private** profile can include
+`noCurrentConnections: {confirmed: "YYYY-MM-DD", postings: {"<24-char listing ID>": "Exact Employer"}}`.
+Use only the IDs in the authorized batch. This matches simple, affirmative, mandatory binary questions
+about knowing current employees or having relatives there. A saved answer overrides the batch denial.
+Remove or adjust the map if the facts change. New IDs, third parties, former employees, agreements,
+financial relationships, conditional wording and broader conflicts must be reviewed separately.
+
+### Application-only codes
+
+The host may instead attest a pending application with `method: "application-code"`.
+This is not sign-in, password recovery, MFA, an agreement, a CAPTCHA or authorization for any of them.
+Keep the message and the code **inside** the trusted host. Bind its private grant as above, but replace
+path and linkDigest with `method: "application-code"` and a fresh, opaque `challengeId` (16–120 URL-safe
+characters, unrelated to the code). Never store, hash or send a short code to Sprintflare.
+
+- `inspectApplicationCode(target, signal)` must be read-only. Return an array of matching proofs
+  as in step 3, plus method, challengeId, actionCount: 1, the exact HTTPS origin, applicationOnly: true
+  and formUnchanged: true. Return no link or code. A generic acknowledgement cannot satisfy this check.
+- After the durable lock, `confirmApplicationCode(target, challengeId, signal)` must recheck the exact
+  pending form, identity, action, issuer and expiry. Use only its supported visible controls. For segmented
+  fields check the segment count, settled values inside the host and the enabled final action. Never resend
+  a form, request a new code or switch to a different challenge. Return the same matching confirmation
+  as step 4, with challengeId, origin and redirected: false. A positive result still needs a receipt.
+- These are optional host callbacks, not a built-in mail client. No callback means no action.
+
+Studio's history preview offers this as an optional, initially unchecked confirmation for **all** listed
+roles. A history file cannot supply the answer. Cancel leaves the profile untouched. Forgetting a posting
+removes its entry; forgetting the final posting drops the rule. A prior rule is never silently replaced.

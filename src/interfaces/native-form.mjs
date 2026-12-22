@@ -136,3 +136,49 @@ export function nativeFormPortal({ lookup, grant, verifySubmission }) {
     ...(verifySubmission ? { verify_submission: verifySubmission } : {}),
   };
 }
+
+// Host-provided isolated, script-free message views. The host owns sender
+// authentication, mailbox access and network isolation (including redirects).
+// Only the bound bridge may dispatch. No mailbox or URL parameters on MCP.
+export function nativeApplicationMail({ read, confirm }) {
+  assert(typeof read === 'function' && typeof confirm === 'function', 'Bind the mailbox and receipt reader.');
+  const pins = new Map();
+  async function inspect(page) {
+    const link = page.locator('a[href]');
+    if (await link.count() !== 1) return null;
+    return link.evaluate((a) => {
+      if (a.target || a.hasAttribute('download') || a.hasAttribute('ping') ||
+          a.hasAttribute('onclick') || document.querySelector('base,form,iframe,script,button') ||
+          !/^(?:verify|confirm)(?: my| your)? application$/i.test(a.innerText.trim())) return null;
+      return a.getAttribute('href');
+    });
+  }
+  return {
+    async inspectApplicationMail(target, signal) {
+      pins.delete(target.id);
+      const entries = await read(target, signal);
+      if (!Array.isArray(entries) || entries.length !== 1) return entries?.length === 0 ? [] : [null];
+      const [{ page, proof }] = entries;
+      const href = await inspect(page);
+      if (!href) return [null];
+      pins.set(target.id, { page, digest: hash(href) });
+      return [{ ...proof, href, actionCount: 1 }];
+    },
+    async openApplicationLink(target, href, signal) {
+      const saved = pins.get(target.id);
+      pins.delete(target.id);
+      if (!saved || saved.digest !== hash(href) || await inspect(saved.page) !== href || signal?.aborted)
+        return null;
+      const { page } = saved;
+      const [response] = await Promise.all([
+        page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 8000 }),
+        page.locator('a[href]').click({ timeout: 4000 }),
+      ]);
+      if (!response?.ok() || response.request().redirectedFrom() || signal?.aborted ||
+          response.url() !== href || page.url() !== href) return null;
+      const result = await confirm(page, target, signal);
+      if (page.url() !== href) return null;
+      return { ...result, origin: new URL(href).origin, redirected: false };
+    },
+  };
+}

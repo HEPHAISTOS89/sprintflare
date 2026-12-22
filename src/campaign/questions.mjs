@@ -514,6 +514,28 @@ function websiteAssignments(active, profile, used) {
   return new Map(suffix[0].picks);
 }
 
+// Only positive, single-clause questions about current staff. A past employee,
+// affiliate, external auditor, government official or financial interest is
+// a different proposition. Do not guess from keywords or fuzzy similarity.
+function noConnection(field, job, profile, today) {
+  const rule = profile.noCurrentConnections;
+  if (!rule || rule.confirmed > today || !job.company || rule.postings[job.id] !== job.company ||
+      field.required !== true || field.group || field.when || field.protection || field.limit ||
+      !['radio', 'select'].includes(field.type) || field.options.length !== 2 ||
+      !['yes', 'no'].every((v) => field.options.some((o) => key(o) === v))) return false;
+  const text = punctuation(field.label);
+  const employer = key(job.company);
+  const stems = [
+    'do you know anyone at ', 'do you know anyone who works at ',
+    'do you know anyone currently working at ', 'do you know anyone working for ',
+    'do you know anyone who currently works at ', 'do you know anyone who works for ',
+    'do you have any relatives working at ', 'do you have any family members working at ',
+    'are you related to anyone who works at ', 'are you related to anyone currently working at ',
+    'do you have any relatives employed by ', 'are you related to any current employee of ',
+  ];
+  return stems.some((prefix) => text === prefix + employer);
+}
+
 export function resolveFields(
   job,
   profile,
@@ -623,6 +645,9 @@ export function resolveFields(
     const previous = decisions.filter((d) => d.key === q.key && d.confirmed <= today && d.expires >= today);
     if (previous.length > 1 && distinct(previous.map((d) => d.value)).length > 1)
       return manual('Conflicting confirmed answers');
+    if (!previous.length && q.kind === 'exact' && !decisions.some((d) => d.key === q.key) &&
+        noConnection(field, job, profile, today))
+      return { ...base, state: 'filled', source: 'candidate.noCurrentConnections', ...mapValue(false, field) };
     if (!previous.length) return { ...base, state: 'ask', question: q };
     const d = previous.at(-1);
     if (q.kind === 'start' && d.value < today)

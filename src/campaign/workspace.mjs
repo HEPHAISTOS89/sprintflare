@@ -721,6 +721,13 @@ export class Workspace {
         for (const m of this.db.values('metrics')) if (m.project === id) this.db.remove('metrics', m.id);
       }
       if (kind === 'jobs') {
+        const profile = this.db.get('profile');
+        const connections = profile?.noCurrentConnections;
+        if (connections && Object.hasOwn(connections.postings, id)) {
+          delete connections.postings[id];
+          if (!Object.keys(connections.postings).length) delete profile.noCurrentConnections;
+          this.db.set('profile', 'main', candidate(profile));
+        }
         const plan = this.db.get('pilot');
         if (plan && [...plan.calibration, ...plan.holdout].some((j) => j.id === id))
           this.db.remove('pilot', 'main');

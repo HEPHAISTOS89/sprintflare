@@ -35,4 +35,4 @@ export { workLimits } from './campaign/reservations.mjs';
 export { answerImpact } from './campaign/impact.mjs';
 export { inputSchema } from './interfaces/schemas.mjs';
 export { replayObservations } from './campaign/observations.mjs';
-export { nativeFormPortal, inspectNativeForm } from './interfaces/native-form.mjs';
+export { nativeFormPortal, inspectNativeForm, nativeApplicationMail } from './interfaces/native-form.mjs';

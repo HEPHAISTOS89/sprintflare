@@ -238,6 +238,8 @@ function historyPreview(batch) {
   const list = accordion('Check individual roles (' + rows.length + ')',
     div('', div('search', icon('search'), find), count, items));
   list.className = 'history-details';
+  const connections = el('input');
+  connections.type = 'checkbox';
   panel.append(
     el('h2', '', 'Review campaign history'),
     el('p', 'intro', 'Your agent reported ' + h.distinct + ' roles. Import their history to keep them out of the new application queue.'),
@@ -247,12 +249,20 @@ function historyPreview(batch) {
     h.followUp ? el('p', 'history-note', h.followUp + (h.followUp === 1 ? ' follow-up remains' : ' follow-ups remain') + ' after receipt. Do not reapply.') : null,
     list,
     el('p', 'sub', 'Sprintflare has not verified these reports with employers. No forms, passwords or resumes will be imported.'),
-    button('Import local history', 'primary', () => confirm(
-      'Save this history locally?',
-      'Add all ' + h.distinct + ' roles and their reported status to this workspace. No account or application will be created.',
-      'Save history',
-      () => change('handoff', { approved: true, stamp }, 'History saved. No applications sent.')
-    ))
+    ...(batch.canConfirmConnections ? [el('label', 'intake-check', connections,
+      'Optional: I have no relatives or personal contacts currently working at any of these employers. Remember this for these ' + h.distinct + ' roles only.')] : []),
+    button('Import local history', 'primary', () => {
+      const remember = batch.canConfirmConnections && connections.checked;
+      confirm(
+        'Save this history locally?',
+        'Add all ' + h.distinct + ' roles and their reported status to this workspace. ' +
+          (remember ? 'Save your answer about current employees for these roles only. ' : '') +
+          'No account or application will be created.',
+        'Save history',
+        () => change('handoff', { approved: true, stamp, ...(remember ? { noCurrentConnections: true } : {}) },
+          'History saved. No applications sent.')
+      );
+    })
   );
   return screen;
 }
