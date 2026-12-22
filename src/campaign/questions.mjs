@@ -209,6 +209,30 @@ export function interpret(field, job, policy) {
   }
   if (field.type === 'file') return { manual: 'File must be reviewed' };
   const scope = dimension(field.label, field, job, policy);
+  // Facts about secondary education are independent of the target employer.
+  // Never treat a high-school year as the current degree graduation date.
+  if (!field.when && !field.limit) {
+    if (s === 'high school name' && ['text', 'long'].includes(field.type) && !field.options.length)
+      return { decision: descriptor(field.label, 'school-name', { stage: 'secondary' }, 'text') };
+    if (s === 'year of high school graduation' && field.type === 'select' &&
+        field.options.length && field.options.every((o) => /^(?:19\d{2}|20\d{2}|Other)$/.test(o)))
+      return { decision: descriptor(field.label, 'school-year', { stage: 'secondary' }, 'choice', field.options) };
+  }
+  // Employer-bound propositions, not blanket consent to recruiting, retention,
+  // marketing or screening. A changed clause gets no benefit from similarity.
+  if (scope?.period && !scope.posting && job.company && !field.when && !field.limit &&
+      ['select', 'radio'].includes(field.type) && field.options.length === 2 &&
+      ['no', 'yes'].every((choice) => field.options.some((o) => key(o) === choice))) {
+    const employer = key(job.company);
+    const known = s === 'are you open to being considered for other roles' ||
+      s === 'can we keep your application for 12 months and reach out if we find roles that fit your skills and experience' ||
+      s === 'are you currently or have been a driver, delivered with ' + employer +
+        ' eats, and/or delivered with ' + employer + ' freight';
+    if (known)
+      return { decision: descriptor(field.label, 'employer-choice', {
+        ...scope, employer, origin: new URL(job.url).origin, tenant: job.tenant || null, wording: s,
+      }, 'boolean') };
+  }
   // "us" may be either a pronoun or a country. Only replace a place after a preposition.
   const proposition = s
     .replace(/,/g, '')
@@ -365,6 +389,8 @@ export function validateValue(spec, value) {
       value.startsWith(spec.month + '-'),
       'The precise date must match the approved graduation month. Correct the profile first.'
     );
+  if (spec.kind === 'school-name')
+    assert(fold(value).length <= 160 && !/[@:/]/.test(value), 'Review the school name.');
   if (spec.kind === 'exact' && spec.limit)
     assert(String(value).length <= spec.limit, 'Answer exceeds the stated length.');
   if (spec.kind === 'identity') {

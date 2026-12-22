@@ -85,12 +85,12 @@ test('a single setup checks nine client launch shapes in a clean directory witho
     const { check, manifest } = json(join(kit, 'check.json'));
     tags.add(check.workspaceTag);
     assert.equal(check.protocol, 'stdio');
-    assert.equal(check.tools, 16);
+    assert.equal(check.tools, 27);
     assert.equal(check.resources, 14);
     assert.equal(check.prompts, 2);
     assert.equal(check.example, true);
     assert.deepEqual(check.publicReaders, []);
-    assert.equal(check.localWrites.length, 6);
+    assert.equal(check.localWrites.length, 13);
     for (const [name, sha] of Object.entries(manifest))
       assert.equal(hash(readFileSync(join(kit, name))), sha);
     assert.ok(Object.keys(manifest).includes(clientTargets[client].skill + '/sprintflare/SKILL.md'));
@@ -108,7 +108,7 @@ test('a personal kit is bound, cannot overwrite files and never copies private p
     target = join(dir, 'Local candidate kit');
   const original = w.db.revision();
   const kit = local(dir, 'setup', 'cursor', target, '--home', home, '--read-only');
-  assert.equal(kit.checked.tools, 10);
+  assert.equal(kit.checked.tools, 14);
   assert.doesNotMatch(readFileSync(join(target, 'CONNECT.md'), 'utf8'), /['"]studio['"] ['"]--home['"]/);
   assert.ok(kit.checked.readOnly && !kit.checked.example);
   const config = readFileSync(join(target, kit.configuration), 'utf8');
@@ -169,7 +169,7 @@ test('read-only is enforced by SQLite and the negotiated tool list, not only by 
   const { c, use } = await host(t, home, { 'read-only': true });
   const { tools } = await c.listTools();
   assert.ok(
-    tools.length === 10 && tools.every((t) => t.annotations.readOnlyHint && !t.annotations.openWorldHint)
+    tools.length === 14 && tools.every((t) => t.annotations.readOnlyHint && !t.annotations.openWorldHint)
   );
   const caps = await use('capabilities');
   assert.ok(caps.readOnly && caps.bound && !caps.example);
@@ -243,10 +243,10 @@ test('each approved optional capability is discovered by a kit probe without a p
     'internships'
   );
   const { checked: c } = test;
-  assert.equal(c.tools, 23);
+  assert.equal(c.tools, 34);
   assert.equal(c.shareEvidence, true);
   assert.equal(c.sharePostings, true);
-  assert.deepEqual(c.publicReaders.sort(), ['career_discover', 'career_leads']);
+  assert.deepEqual(c.publicReaders.sort(), ['career_discover', 'career_leads', 'career_scan_forms']);
   assert.equal(w.db.revision(), revision);
 });
 test('two independent stdio processes share queue claims and approvals without leaking private memory filters', async (t) => {

@@ -240,6 +240,13 @@ async function download(url) {
     throw new Error('The board did not return JSON.');
   }
 }
+// Same bounded GET and identity check as discovery, without re-reading a full board.
+export async function readPublicForm(job, boards) {
+  const source = questionBoard(job, boards);
+  assert(source, 'No authorized public question source for this posting.');
+  return greenhouseQuestions(job, await download(source.url), boards);
+}
+
 export async function scanBoards(
   specs,
   { query = '', limit = 100, pages = 2, details = 0, questionSets = 0 } = {},

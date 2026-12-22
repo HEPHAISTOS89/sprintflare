@@ -56,12 +56,16 @@ test('actual MCP client negotiates stdio, uses real schemas and cannot browse ar
   assert.deepEqual(
     names.sort(),
     [
+      'account_status',
+      'authenticate',
       'batch',
       'capabilities',
       'context',
       'designs',
       'environment',
+      'fill_form',
       'inspect',
+      'learn_from_execution',
       'memory',
       'pending',
       'prepare',
@@ -69,9 +73,16 @@ test('actual MCP client negotiates stdio, uses real schemas and cannot browse ar
       'project',
       'queue',
       'rehearse',
+      'resolve_questions',
       'resume',
+      'resume_campaign',
+      'scan_forms',
       'shortlist',
+      'submit_application',
       'suggest',
+      'validate_application',
+      'verify_email',
+      'verify_submission',
     ].map((n) => 'career_' + n)
   );
   for (const tool of tools) {
