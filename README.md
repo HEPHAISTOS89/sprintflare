@@ -4,7 +4,7 @@
 
 Sprintflare is a free, MIT-licensed, local-first tool for candidates and their agents. It reads public opportunities, checks constraints against evidence, groups recurring questions and builds one-page resumes. A human approves the facts. An agent can change without losing the local record.
 
-**This release cannot apply.** No real employer account creation, sign-in, OTP, mailbox access, credential retrieval, CAPTCHA handling, upload or submission. Browser exercises use fictional, disconnected pages. A rehearsal is not a sent application.
+**The default installation cannot apply.** A [host integration](docs/hosts.md#execution-and-recovery) can bind a separately reviewed browser page. The bundled connection has no such adapter. No real employer account creation, sign-in, OTP, mailbox access, credential retrieval, CAPTCHA handling, upload or submission. Browser exercises use fictional, disconnected pages. A rehearsal is not a sent application.
 
 Use the **agent**, **terminal** or optional **Studio**. They share one candidate-owned workspace. No Sprintflare account, required model, API key, cloud service or paid plan. [Product and architecture](docs/architecture.md) · [Agent setup](docs/hosts.md) · [Resume design](docs/resumes.md) · [Verification](docs/verification.md).
 

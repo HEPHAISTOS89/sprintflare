@@ -1,6 +1,6 @@
 ---
 name: sprintflare
-description: Use when a candidate wants to find or assess jobs, prepare factual one-page resumes, compare layouts, reuse approved answers, or rehearse a campaign through Sprintflare. Not for live applications, account creation or sign-in.
+description: Use when a candidate wants to find or assess jobs, prepare factual one-page resumes, compare layouts, reuse approved answers, or rehearse a campaign through Sprintflare. Includes scoped form preflight and recovery. No account or delivery authority by default.
 license: MIT
 ---
 
@@ -34,10 +34,14 @@ Use only the reference relevant to the task: [first-use profile](references/onbo
 - Use `career_designs` for alternatives, not a random style based on identity. Compare body structure, whitespace and entry alignment, not just accent and header. Try `monochrome: true` to isolate geometry, or `trial: {style: "editorial", entryStyle: "inline", spacing: "compact", list: "dash"}`. Check space cuts, retained evidence, gaps and unavailable pages. Share the private comparison handle with the authorized candidate only. A reference PDF can inform a local `taste` proposal. Never import its facts as the candidate's. Never display a long URL on a resume; use short labels with approved embedded destinations.
 - Use `career_suggest` for the selected default or profession-specific preference. The comparison book is never the final attachment. Use `career_resume` for a single supported packet or `career_batch` in pages of at most 25. Check the actual one-page verification, omitted evidence, links, language, review status and remaining questions. Do not confuse a saved file with personal approval.
 
+## Recover before starting a new wave
+
+Use `career_resume_campaign` first. Check received, held and unresolved attempts against `career_progress`. For a selected group use `career_scan_forms` and `career_resolve_questions`. A stored inventory is not a live scan. Group the actual matching scopes, not all questions with a similar label. For a confirmed correction use `career_learn_from_execution` only to propose an open answer for review; never self-approve. See the [campaign guide](references/campaign.md) for host boundaries.
+
 ## Return an actionable account
 
 For a requested batch, check `career_queue` and use `career_prepare` to claim only missing or stale local packets. Read the queue again after an interruption or change of host. Do not loop on claims, failed items or unknown outcomes. Use positional `career_batch` only for a deliberate ranked page, not to resume work.
 
 On an initialized private workspace, read `career_progress` with `view: "host"` to reconcile local reports from a separately authorized host. Do not generate, import or endorse reports on the person’s behalf. Do not repeat an unresolved attempt. A pending code, a follow-up and a generic email are not standalone confirmations. Respect personal submission or no-assistance restrictions.
 
-Use `career_rehearse` to checkpoint local decisions and `career_progress` for versions or reported outcomes. Separate researched, excluded, on hold, prepared, rehearsed and candidate-reported cases. List one clear next action, explain incomplete evidence and show how many roles each decision can unblock. Corrections apply to dependent drafts; do not rewrite history. **No applications were sent by Sprintflare.**
+Use `career_rehearse` to checkpoint local decisions and `career_progress` for versions or reported outcomes. Separate researched, excluded, on hold, prepared, rehearsed and candidate-reported cases. List one clear next action, explain incomplete evidence and show how many roles each decision can unblock. Corrections apply to dependent drafts; do not rewrite history. The default kit never sends applications. If a separate authorized host acted, report only observed outcomes and name the source.

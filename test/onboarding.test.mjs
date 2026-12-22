@@ -60,7 +60,7 @@ test('a first-use MCP inbox activates exactly one reviewed candidate across host
   const { w, home, kit, launch } = await start(t);
   assert.equal(kit.checked.onboarding, true);
   assert.match(readFileSync(join(kit.folder, 'CONNECT.md'), 'utf8'), /['"]studio['"] ['"]--home['"]/);
-  assert.equal(kit.checked.tools, 17);
+  assert.equal(kit.checked.tools, 28);
   assert.equal(kit.checked.publicReaders.length, 0);
   const first = await connect(t, launch);
   const second = await connect(t, launch, 'Claude-Code');
