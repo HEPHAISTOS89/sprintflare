@@ -1,11 +1,12 @@
 import { agentFamilies } from '../common/agents.mjs';
+import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { assert, hash, now, root, within } from '../common/safety.mjs';
+import { assert, hash, now, parse, root, within } from '../common/safety.mjs';
 import { openStore } from '../common/store.mjs';
 import { criteria } from '../campaign/evaluate.mjs';
-import { candidate } from './schema.mjs';
+import { candidate, identifier } from './schema.mjs';
 
 const size = 256_000;
 
@@ -63,12 +64,15 @@ export function onboardingReview(db, includePrivate = false) {
   return db.read(() => {
     assert(isOnboarding(db), 'No first-use review is open.');
     const draft = db.get('intake');
+    const correction = db.get('intake-date');
     return {
       onboarding: true,
       workspaceTag: db.workspaceId.slice(0, 12),
       revision: db.revision(),
       pending: draft ? summary(draft) : null,
-      ...(draft && includePrivate ? { profile: draft.profile, policy: draft.policy } : {}),
+      ...(correction ? { needsDateReview: true } : {}),
+      ...(draft && includePrivate ? draftInputs(draft.profile, draft.policy) : {}),
+      ...(correction && includePrivate ? { correction } : {}),
     };
   });
 }
@@ -103,7 +107,7 @@ export function proposeProfile(db, input, source) {
     const prior = db.get('intake');
     if (prior) {
       assert(
-        hash(next) === hash({ profile: prior.profile, policy: prior.policy }),
+        hash(next) === hash(draftInputs(prior.profile, prior.policy)),
         'A different first-use draft is pending. Let the person review it first.'
       );
       return summary(prior);
@@ -112,6 +116,68 @@ export function proposeProfile(db, input, source) {
     db.set('intake', 'main', draft);
     return summary(draft);
   });
+}
+
+// A sidecar, not a replacement. Only an existing date can be corrected,
+// never business rules, titles, completion claims or linked evidence.
+const dateRequest = z.strictObject({
+  draft: z.string().regex(/^[a-f0-9]{24}$/),
+  entry: identifier,
+  before: z.string().min(1).max(45),
+  after: z.string().min(1).max(45),
+});
+const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+function timeline(text) {
+  const parts = text.split(/\s*[-–—]\s*/);
+  if (parts.length > 2) return false;
+  function position(value) {
+    const match = /^(?:([A-Z][a-z]{2}) )?((?:19|20)\d{2})$/.exec(value);
+    if (!match || (match[1] && !months.includes(match[1]))) return;
+    return Number(match[2]) * 12 + months.indexOf(match[1]) + 1;
+  }
+  const start = position(parts[0]);
+  if (!start) return false;
+  if (parts.length === 1) return true;
+  const end = position(parts[1]);
+  return !!end && end >= start;
+}
+function corrected(draft, change) {
+  assert(draft && draft.id === change.draft, 'Refresh the pending draft before correcting dates.');
+  const copy = structuredClone(draft.profile);
+  const entry = copy.entries.find((e) => e.id === change.entry);
+  assert(entry && entry.dates === change.before, 'The original entry and dates must match exactly.');
+  assert(timeline(change.after) && change.after !== change.before, 'Use a different, ordered year or date range.');
+  entry.dates = change.after;
+  return draftInputs(copy, draft.policy);
+}
+
+export function suggestDates(db, input) {
+  const change = parse(dateRequest, input, 'draft date suggestion');
+  return db.write('onboarding.suggest-dates', () => {
+    assert(isOnboarding(db), 'No first-use review is open.');
+    corrected(db.get('intake'), change);
+    const prior = db.get('intake-date');
+    if (prior) {
+      assert(Object.entries(change).every(([k, v]) => prior[k] === v),
+        'A different date suggestion needs personal review first.');
+      return { pending: true, initialized: false };
+    }
+    db.set('intake-date', 'main', { ...change, id: randomBytes(12).toString('hex') });
+    return { pending: true, initialized: false };
+  });
+}
+export function reviewDates(db, id, action, confirmed, revision = null) {
+  assert(confirmed === true && ['apply', 'dismiss'].includes(action), 'Personally confirm apply or dismiss.');
+  return db.write('onboarding.' + action + '-dates', () => {
+    const draft = db.get('intake'), change = db.get('intake-date');
+    assert(isOnboarding(db) && draft && change && change.id === id && change.draft === draft.id,
+      'Refresh the pending date review.');
+    const values = action === 'apply' ? corrected(draft, change) : draftInputs(draft.profile, draft.policy);
+    const updated = { ...draft, ...values, created: now(), id: randomBytes(12).toString('hex') };
+    db.set('intake', 'main', updated);
+    db.remove('intake-date', 'main');
+    return { ...summary(updated), initialized: false, action };
+  }, revision);
 }
 
 export function decideProfile(db, id, action, confirmed, revision = null) {
@@ -128,11 +194,13 @@ export function decideProfile(db, id, action, confirmed, revision = null) {
         'Refresh your first-use review before deciding.'
       );
       if (action === 'accept') {
+        assert(!db.get('intake-date'), 'Review the pending date correction before activating this draft.');
         const { profile, policy } = draftInputs(draft.profile, draft.policy);
         db.set('profile', 'main', profile);
         db.set('policy', 'main', policy);
         db.remove('onboarding', 'main');
       }
+      db.remove('intake-date', 'main');
       db.remove('intake', 'main');
       return { id, action, initialized: action === 'accept', submitted: false };
     },

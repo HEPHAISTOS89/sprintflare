@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { assert, loadJson, safeMessage } from '../src/common/safety.mjs';
 import { clientConfig, validateFlags } from '../src/interfaces/config.mjs';
 import { Workspace } from '../src/campaign/workspace.mjs';
-import { onboardingReview, decideProfile, isOnboarding } from '../src/profile/onboarding.mjs';
+import { onboardingReview, decideProfile, isOnboarding, reviewDates, suggestDates } from '../src/profile/onboarding.mjs';
 import { screening } from '../src/campaign/screening.mjs';
 import { safeOverview, safeDetail } from '../src/campaign/engine.mjs';
 import {
@@ -40,6 +40,8 @@ const help = [
   '  setup [CLIENT|all] [NEW_DIRECTORY] [--read-only]       Check the bridge and build a private connection kit',
   '  setup CLIENT --onboard --home NEW_DIRECTORY      Allow one agent-proposed first profile for local review',
   '  onboarding [--private]                          Inspect a first-use proposal in a trusted terminal',
+  '  suggest-dates FILE                             Stage an entry date correction; no replacement',
+  '  review-dates ID apply|dismiss --confirm         Personally resolve a pending correction only',
   '  onboarding ID accept|reject --confirm           Personally activate or discard the exact draft',
   '    Clients: codex|claude|claude-desktop|cursor|gemini|copilot|vscode|opencode|json',
   '    setup uses fictional data unless --home or SPRINTFLARE_HOME selects an initialized workspace.',
@@ -269,6 +271,11 @@ async function main() {
         });
       case 'onboarding':
         return print(a || b ? decideProfile(w.db, a, b, v.confirm) : onboardingReview(w.db, !!v.private));
+      case 'suggest-dates':
+        assert(!b && !v.confirm, 'A date suggestion cannot include a decision.');
+        return print(suggestDates(w.db, read(a)));
+      case 'review-dates':
+        return print(reviewDates(w.db, a, b, v.confirm));
       case 'init':
         return print(
           w.setup(read(v.profile), v.policy ? read(v.policy) : w.db.get('policy') || {}, v.confirm)

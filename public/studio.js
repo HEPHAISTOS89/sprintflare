@@ -1909,7 +1909,7 @@ function results() {
 // This is intentionally local. The MCP tool can stage one draft, but it
 // cannot read this page, return any private values or press an approval.
 function firstProfile() {
-  const { pending, profile, policy } = data;
+  const { pending, profile, policy, correction } = data;
   const refresh = button('Refresh', 'secondary', promptRefresh, 'rotate');
   $('mast').replaceChildren(
     div(
@@ -1970,10 +1970,34 @@ function firstProfile() {
         '. Check the sources and visibility of each claim. A draft is not independent verification.'
     )
   );
+  if (correction) {
+    const entry = entries.find((e) => e.id === correction.entry);
+    const review = (action) => {
+      const apply = action === 'apply';
+      confirm(
+        apply ? 'Use the proposed dates?' : 'Keep the original dates?',
+        entry.title + ' · ' + entry.organization + '\n' +
+          (apply ? correction.after : correction.before) +
+          '\n\nThis only revises the draft. Review all three sections again before activation.',
+        apply ? 'Update draft' : 'Keep original',
+        () => change('review-dates', { id: correction.id, action, approved: true },
+          'Dates reviewed. Your profile is still a draft.')
+      );
+    };
+    column.append(div('intake-prompt date-review',
+      el('h3', '', 'Review a date correction'),
+      el('p', '', entry.title + ' · ' + entry.organization),
+      div('date-values',
+        div('', span('sub', 'Current draft'), el('strong', '', correction.before)),
+        div('', span('sub', 'Suggested'), el('strong', '', correction.after))),
+      el('p', 'sub', 'Check the source before choosing. Neither choice activates your profile.'),
+      div('actions', button('Keep current dates', 'secondary', () => review('dismiss')),
+        button('Use suggested dates', 'primary', () => review('apply')))));
+  }
   const approvals = [];
   const decide = (action) => {
     const saving = action === 'accept';
-    if (saving && !approvals.every((c) => c.checked)) return;
+    if (saving && (correction || !approvals.every((c) => c.checked))) return;
     confirm(
       saving ? 'Save this profile?' : 'Discard this draft?',
       saving
@@ -1993,6 +2017,7 @@ function firstProfile() {
   function step(name, note, body, check) {
     const input = el('input');
     input.type = 'checkbox';
+    input.disabled = !!correction;
     input.addEventListener('change', () => {
       navigation.classList.toggle('current', input.checked);
       navigation.setAttribute(
@@ -2064,7 +2089,8 @@ function firstProfile() {
   column.append(
     div(
       'intake-footer',
-      el('p', 'sub', 'Need changes? Discard this draft and ask for corrections before saving.'),
+      el('p', 'sub', correction ? 'Review the proposed dates above before saving.' :
+        'Need changes? Discard this draft and ask for corrections before saving.'),
       div(
         'actions',
         button('Discard', 'secondary', () => decide('reject')),
