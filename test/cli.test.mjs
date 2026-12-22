@@ -185,3 +185,16 @@ test('stdio setup uses an argv array with literal spaces, no shell, no API key, 
   assert.match(toml, /^\[mcp_servers\.sprintflare\]/);
   assert.equal(existsSync(home), false);
 });
+
+test('form wave planning in the CLI is stateless and never schedules a submission', (t) => {
+  const dir = temp(t);
+  const home = join(dir, 'unused');
+  const form = write(join(dir, 'wave.json'), {
+    transport: 'independent-tabs',
+    items: [{ id: 'a'.repeat(24), tab: 1, phase: 'attempt' }],
+  });
+  const result = cli(home, ['plan-forms', form]);
+  assert.equal(result.held[0].reason, 'reconcile');
+  assert.equal(result.authorized, false);
+  assert.equal(existsSync(home), false);
+});

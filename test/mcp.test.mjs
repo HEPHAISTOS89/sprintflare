@@ -434,6 +434,14 @@ test('host observations stay read-only, minimal and separate from candidate conf
   assert.equal(summary.verifiedByEngine, false);
   const detail = await call('progress', { view: 'host', id: job.id });
   assert.equal(detail.item.phase, 'received');
+  const forms = { transport: 'shared-focus', items: [{ id: job.id, tab: 1, phase: 'draft' }] };
+  const before = w.db.revision();
+  const planned = await call('environment', { inventory: {}, forms });
+  assert.deepEqual(planned.wave.held, [{ id: job.id, reason: 'received' }]);
+  assert.equal(planned.wave.next.length, 0);
+  assert.equal(planned.saved, false);
+  assert.equal(w.db.revision(), before);
+  await call('environment', { inventory: {}, forms: { ...forms, raw: 'no' } }, true);
   for (const secret of [event.document, job.url, w.db.workspaceId])
     assert.ok(!JSON.stringify(detail).includes(secret));
   assert.equal((await call('inspect', { id: job.id })).host.phase, 'received');
