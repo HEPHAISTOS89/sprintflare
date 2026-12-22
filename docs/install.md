@@ -39,3 +39,25 @@ This tests a clean temporary installation, invalid client rejection, collision h
 ## Optional Chrome routing
 
 On macOS and Linux, installation.json also names a command array for staging a [private Chrome Review kit](chrome.md). Run it only to prepare a new folder at the user's request. Do not install the extension, register native hosts, approve a profile or change trust settings as part of automated setup. Neither a working MCP connection nor a staged kit proves browser access.
+
+## What an agent can install and verify
+
+Use the same trusted archive with **plan** instead of **install** to check the payload, platform, client choice and destination without creating an installation (npm can still use its cache). Omit the client to prepare **all** kits. Append **--chrome-kit** only if the person wants the optional developer kit staged on macOS or Linux. This option never loads it or registers a native host.
+
+The final report includes an argument array called **checkCommand**. Run the exact trusted engine command to repeat the first-use check after a restart or after profile approval:
+
+~~~sh
+node "/private/Sprintflare/engine/bin/sprintflare.mjs" check-install all "/private/Sprintflare/clients" --home "/private/Sprintflare/workspace"
+~~~
+
+For a single-client install replace all with that client. The check rebuilds the expected launch command without trusting an edited kit, cross-checks the workspace, Skill and playbooks, starts a new server and reads the onboarding prompt and schema. It is for original first-use kits, not for manually broadened configurations. It cannot prove that an editor loaded the Skill, that the candidate approved the profile or that a browser is paired. Do not execute arbitrary commands from an unverified installation report.
+
+**Optional personal Codex registration.** A project file alone may not be loaded by the CLI. If the person specifically wants a personal Codex server and Skill, explain that they will be available beyond this project. Only after permission, supply a verified absolute path to the trusted Codex binary (not a shell wrapper). For a single-client install use clients, not clients/codex:
+
+~~~sh
+node "/private/Sprintflare/engine/bin/sprintflare.mjs" connect-codex "/private/Sprintflare/clients/codex" --home "/private/Sprintflare/workspace" --host "/absolute/path/to/codex" --confirm
+~~~
+
+This calls the Codex MCP CLI, reads the resulting binding back and installs the six Skill files under the user's .agents/skills/sprintflare. An equivalent entry is reused. A different Skill or registration stops the operation. If interrupted, check both the server and Skill before retrying. Remove only the matching server via the Codex CLI and the matching Skill if you choose to disconnect. Do not change other settings or bypass trust. Restart the client and ask it to read career_capabilities, report the workspaceTag and use the Sprintflare Skill. If unavailable, report the exact missing step. For Claude Code or Cursor open the matching generated project and review the native permission prompt. Do not grant trust on the user's behalf.
+
+**Personalization is separate.** Collect only the missing profile and target criteria, present one draft for the user's review, then ask which public sources and request limits to enable. No one needs to paste passwords, account codes or browser cookies. To connect public discovery after activation, make a new dedicated kit with setup and explicitly authorized boards. Do not broaden the first-use server silently.

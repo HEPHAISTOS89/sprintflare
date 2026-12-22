@@ -37,11 +37,17 @@ export function validatePayload(entries) {
     assert(names.has(name), 'Incomplete release.');
 }
 
-function install([command, client, destination, ...extra]) {
+function install(argv) {
+  const [command, ...params] = argv;
+  const chrome = params.at(-1) === '--chrome-kit';
+  if (chrome) params.pop();
+  const [client, destination, ...extra] = params.length === 1 ? ['all', params[0]] : params;
+  const supported = ['darwin', 'linux'].includes(process.platform);
   const [major, minor] = process.versions.node.split('.').map(Number);
   assert(major > 24 || (major === 24 && minor >= 14), 'Use Node 24.14 or newer.');
-  assert(command === 'install' && !extra.length && destination,
-    'Use sprintflare install CLIENT|all /absolute/new/private/directory');
+  assert(['install','plan'].includes(command) && !extra.length && destination,
+    'Use sprintflare plan|install [CLIENT|all] /absolute/new/private/directory [--chrome-kit]');
+  assert(!chrome || supported, 'Chrome staging requires macOS or Linux. Omit --chrome-kit for the local engine.');
   const source = dirname(fileURLToPath(import.meta.url));
   const bundle = JSON.parse(readFileSync(join(source, 'release.json'), 'utf8'));
   assert(client === 'all' || bundle.clients.includes(client), 'Unknown client. Choose ' + bundle.clients.join(', ') + ' or all.');
@@ -52,6 +58,19 @@ function install([command, client, destination, ...extra]) {
   const kits = join(out, 'clients');
   const npm = process.env.npm_execpath;
   assert(npm && isAbsolute(npm) && basename(npm) === 'npm-cli.js', 'Run via npm exec or npx.');
+  const targets = client === 'all' ? bundle.clients : [client];
+  const prompts = {
+    install: ['Private destination', 'Host choice (defaults to all kits)', 'Optional Chrome staging (off by default)'],
+    firstUse: ['Approved resume or facts', 'Application email', 'Target roles and constraints', 'Personal profile review'],
+    later: ['Approved public sources and limits', 'Only unresolved answers and requested access'],
+    never: ['Passwords', 'Session cookies', 'Mailbox codes', 'Secret API keys'],
+  };
+  if (command === 'plan') {
+    console.log(JSON.stringify({ version: bundle.version, action: 'plan', platform: process.platform, node: process.versions.node,
+      targets, out, filesVerified: bundle.files.length, prompts, chromeSupported: supported, stageChrome: chrome,
+      hostSettingsChanged: false, hostRuntimeVerified: false, installationCreated: false }, null, 2));
+    return;
+  }
   // Exclusive mkdir, never merge. On failure leave the private tree for inspection,
   // not a recursive removal that could delete a concurrent user's files.
   mkdirSync(out, { mode: 0o700 });
@@ -81,9 +100,35 @@ function install([command, client, destination, ...extra]) {
   } catch {
     throw Error('Local protocol check failed. Do not connect this incomplete installation.');
   }
+  const checkCommand = [process.execPath, cli, 'check-install', client, kits, '--home', workspace];
+  let verification;
+  try {
+    verification = JSON.parse(execFileSync(process.execPath, checkCommand.slice(1), opts));
+    assert(verification.verifiedConnections === targets.length && verification.state === 'needs-profile');
+  } catch {
+    throw Error('Installed files or restart check failed. Do not connect this incomplete installation.');
+  }
+  const chromeCommand = [process.execPath, cli, 'chrome-kit', join(out, 'Chrome'), '--home', workspace];
+  let staged;
+  if (chrome) {
+    try {
+      staged = JSON.parse(execFileSync(process.execPath, chromeCommand.slice(1), opts));
+      assert(staged.registered === false && !staged.hostRuntimeVerified);
+    } catch {
+      throw Error('Chrome kit staging failed. Inspect this new folder. Nothing was registered.');
+    }
+  }
   const report = { version: bundle.version, engine: cli, workspace, open: kits,
-    ...(['darwin', 'linux'].includes(process.platform) ? {
-      optionalChromeKit: { registered: false, command: [process.execPath, cli, 'chrome-kit', join(out, 'Chrome'), '--home', workspace] },
+    prompts, checkCommand, verification,
+    ...(targets.includes('codex') && { optionalCodexRegistration: {
+      requiresSeparateApproval: true, registered: false,
+      argumentsBeforeHost: [process.execPath, cli, 'connect-codex', client === 'all' ? join(kits, 'codex') : kits,
+        '--home', workspace, '--host'],
+      next: 'Only with personal registration approval, append the trusted absolute Codex CLI path and --confirm. Never approve trust automatically.',
+    } }),
+    ...(supported ? {
+      optionalChromeKit: staged ? { staged: true, folder: staged.folder, registered: false } :
+        { staged: false, registered: false, command: chromeCommand },
     } : {}),
     instructions: join(kits, 'CONNECT.md'), client, verifiedConnections: result.protocolChecked ?? 1,
     hostSettingsChanged: false, hostRuntimeVerified: false, mode: 'simulation-only',

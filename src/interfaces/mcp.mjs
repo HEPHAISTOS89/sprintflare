@@ -26,6 +26,8 @@ export function createBridge(
   w,
   {
     boards = [],
+    boardPages = 1,
+    boardDetails = 0,
     leadList,
     allowImport = false,
     inlineReview = false,
@@ -68,6 +70,9 @@ export function createBridge(
     'Read-only connections cannot grant mutation tools.'
   );
   assert(Array.isArray(boards) && boards.length <= 25, 'Configure at most 25 public boards.');
+  assert(Number.isInteger(boardPages) && boardPages >= 1 && boardPages <= 10 &&
+    Number.isInteger(boardDetails) && boardDetails >= 0 && boardDetails <= 10 &&
+    (boards.length || (boardPages === 1 && boardDetails === 0)), 'Invalid discovery budget.');
   for (const board of boards) boardURL(board);
   assert(
     Number.isInteger(questionSets) &&
@@ -183,7 +188,8 @@ export function createBridge(
       execution: { host: !!portal, chromeReview, publicForms: questionSets > 0, submitsDirectly: false },
       initialized: !!current.profile,
       example: current.demo,
-      configuredBoards: boards.map((b) => b.provider + ':' + b.board),
+      configuredBoards: boards.map((b) => [b.provider, b.board, b.shard, b.site].filter(Boolean).join(':')),
+      ...(boards.length && { discoveryBudget: { pages: boardPages, details: boardDetails, questionSets } }),
       installed: environment(current.caps),
       inlineReview: inlineReview && supportsReview(server.server),
       leadList,
@@ -557,13 +563,14 @@ export function createBridge(
     let previous = 0;
     tool(
       'discover',
-      'Read pre-authorized public boards. Filtering is local. No dynamic URLs or profile data are transmitted.',
-      { query: z.string().max(180).default(''), limit: range.default(50) },
+      'Read approved public boards up to the host budget. Local query matches titles; keywords matches titles or descriptions. Use | for alternatives. Check partial boards, truncated and incompleteDescriptions.',
+      { query: z.string().max(180).default(''), keywords: z.string().max(180).default(''),
+        limit: z.number().int().min(1).max(1000).default(50) },
       async (opts) => {
         assert(!w.db.get('demo') && w.db.get('profile'), 'Use a private, initialized workspace.');
         assert(Date.now() - previous > 60000, 'Wait before re-reading public boards.');
         previous = Date.now();
-        const { jobs, ...summary } = await scanBoards(boards, { ...opts, pages: 1, questionSets });
+        const { jobs, ...summary } = await scanBoards(boards, { ...opts, pages: boardPages, details: boardDetails, questionSets });
         return { ...summary, imported: w.ingest(jobs) };
       },
       { network: true, write: true, idempotent: false }

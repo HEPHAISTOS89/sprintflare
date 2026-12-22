@@ -1,8 +1,9 @@
+import { workdayRoot, readWorkday } from './workday-public.mjs';
 import { boardPlan, ashbySlug } from './plan.mjs';
 import { greenhouseQuestions, questionBoard } from './questions.mjs';
 import { z } from 'zod';
 import { assert, parse, now, guardText, fold, safeMessage } from '../common/safety.mjs';
-import { normalize, uniqueListings, findListings } from './jobs.mjs';
+import { normalize, uniqueListings, findListings, titleMatches } from './jobs.mjs';
 import greenhouse from '../../vendor/career-ops/providers/greenhouse.mjs';
 import lever from '../../vendor/career-ops/providers/lever.mjs';
 import ashby from '../../vendor/career-ops/providers/ashby.mjs';
@@ -18,8 +19,9 @@ import { parseIcimsSearchPage } from '../../vendor/career-ops/providers/icims.mj
 import { parseCsbJobs } from '../../vendor/career-ops/providers/successfactors.mjs';
 import { parseListPage } from '../../vendor/career-ops/providers/ultipro.mjs';
 
-export const LIVE = ['greenhouse', 'lever', 'ashby', 'smartrecruiters'];
-export const PROVIDERS = [...LIVE, 'workday', 'icims', 'bamboohr', 'workable', 'successfactors', 'ukg'];
+const feeds = ['greenhouse', 'lever', 'ashby', 'smartrecruiters'];
+export const LIVE = [...feeds, 'workable', 'workday'];
+export const PROVIDERS = [...LIVE, 'icims', 'bamboohr', 'successfactors', 'ukg'];
 export const boardSchema = z
   .object({
     provider: z.enum(PROVIDERS),
@@ -29,6 +31,7 @@ export const boardSchema = z
       .string()
       .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/)
       .optional(),
+    shard: z.string().regex(/^wd[1-9][0-9]?$/).optional(),
     origin: z.string().max(200).optional(),
   })
   .strict()
@@ -39,6 +42,7 @@ export const boardSchema = z
 
 function config(spec) {
   const { board, company, provider, origin, site } = parse(boardSchema, spec, 'board');
+  assert(!spec.shard || provider === 'workday', 'Only Workday has a shard.');
   assert(!guardText(company).length, 'Unsafe company name.');
   const base = {
     greenhouse: 'https://job-boards.greenhouse.io/' + board,
@@ -53,7 +57,7 @@ function config(spec) {
     ukg: 'https://recruiting.ultipro.com',
   }[provider];
   if (origin) {
-    assert(!LIVE.includes(provider), 'Online board URLs cannot be overridden.');
+    assert(!feeds.includes(provider) && !spec.shard, 'Online board URLs cannot be overridden.');
     assert(
       /^https:\/\/[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}$/.test(origin),
       'Invalid offline origin.'
@@ -76,7 +80,7 @@ export async function replayBoard(
   const entry = config(spec);
   const { provider: p, board, company } = spec;
   let rows;
-  if (LIVE.includes(p)) {
+  if (feeds.includes(p)) {
     const implementation = { greenhouse, lever, ashby, smartrecruiters }[p];
     const data =
       p === 'ashby' && Array.isArray(document?.jobs)
@@ -200,6 +204,11 @@ export function boardURL(spec, page = 0) {
   assert(Number.isInteger(page) && page >= 0 && page < 10, 'Page out of range.');
   const slug = spec.board;
   switch (spec.provider) {
+    case 'workday':
+      return workdayRoot(spec) + '/robots.txt';
+    case 'workable':
+      assert(!spec.origin && !spec.site, 'Online board URLs cannot be overridden.');
+      return 'https://apply.workable.com/api/v1/widget/accounts/' + slug + '?details=true';
     case 'greenhouse':
       return 'https://boards-api.greenhouse.io/v1/boards/' + slug + '/jobs?content=true';
     case 'ashby':
@@ -218,22 +227,23 @@ export function boardURL(spec, page = 0) {
       throw new Error('This provider is snapshot-only; no network request was made.');
   }
 }
-async function download(url) {
+async function download(url, format = 'json') {
   const response = await fetch(url, {
     method: 'GET',
     redirect: 'error',
     credentials: 'omit',
     signal: AbortSignal.timeout(18000),
-    headers: { Accept: 'application/json', 'User-Agent': 'Sprintflare/0.1 (public job board reader)' },
+    headers: { Accept: format === 'text' ? 'text/plain, application/xml, text/html' : 'application/json', 'User-Agent': 'Sprintflare/0.1 (public job board reader)' },
   });
   assert(response.ok, 'Board returned HTTP ' + response.status + '. Not retried.');
   const bytes = [];
   let size = 0;
   for await (const part of response.body) {
     size += part.byteLength;
-    assert(size < 24 * 1024 * 1024, 'Board exceeded the response budget.');
+    assert(size < (format === 'text' ? 6 : 24) * 1024 * 1024, 'Board exceeded the response budget.');
     bytes.push(part);
   }
+  if (format === 'text') return Buffer.concat(bytes).toString('utf8');
   try {
     return JSON.parse(Buffer.concat(bytes).toString('utf8'));
   } catch {
@@ -249,7 +259,7 @@ export async function readPublicForm(job, boards) {
 
 export async function scanBoards(
   specs,
-  { query = '', limit = 100, pages = 2, details = 0, questionSets = 0 } = {},
+  { query = '', keywords = '', limit = 100, pages = 2, details = 0, questionSets = 0 } = {},
   read = download
 ) {
   assert(Array.isArray(specs) && specs.length > 0 && specs.length <= 25, 'Provide 1–25 boards.');
@@ -264,12 +274,15 @@ export async function scanBoards(
   );
   assert(
     Number.isInteger(details) && details >= 0 && details <= 10,
-    'Allow at most 10 SmartRecruiters detail reads.'
+    'Allow at most 10 public detail reads.'
   );
   assert(
     Number.isInteger(questionSets) && questionSets >= 0 && questionSets <= 10,
     'Allow at most 10 public question schema reads.'
   );
+  assert(typeof keywords === 'string' && keywords.length <= 180, 'Invalid local keyword filter.');
+  const terms = keywords.split('|').map(fold).filter(Boolean);
+  let remaining = details;
   const boardResults = [],
     collected = [];
   for (const spec of specs) {
@@ -283,6 +296,14 @@ export async function scanBoards(
     };
     const observed = now();
     try {
+      if (spec.provider === 'workday') {
+        boardURL(spec);
+        const found = await readWorkday(spec, query, remaining, read, report, observed);
+        collected.push(...found);
+        remaining -= Math.max(0, report.requests - 2);
+        boardResults.push(report);
+        continue;
+      }
       for (let page = 0; page < pages; page++) {
         const url = boardURL(spec, page);
         if (boardResults.length || page) await new Promise((r) => setTimeout(r, 300));
@@ -305,13 +326,15 @@ export async function scanBoards(
       report.error = safeMessage(err);
       report.partial = true;
     }
+    if (report.rejected) report.partial = true;
     boardResults.push(report);
   }
   const { jobs, repeated } = uniqueListings(collected);
-  const selected = findListings(jobs, { query: fold(query), limit });
+  const candidates = findListings(jobs, { query: fold(query), limit: jobs.length });
+  const pool = terms.length ? candidates : candidates.slice(0, limit);
   const enrichment = { requests: 0, verified: 0, failed: 0 };
-  for (const [i, job] of selected.entries()) {
-    if (enrichment.requests >= details) break;
+  for (const [i, job] of pool.entries()) {
+    if (enrichment.requests >= remaining) break;
     if (job.provider !== 'smartrecruiters' || job.description || job.warnings.length) continue;
     const url = new URL(job.url);
     const path = url.pathname.match(/^\/([A-Za-z0-9_-]{1,90})\/([0-9]{3,25})(?:-|$)/);
@@ -333,13 +356,15 @@ export async function scanBoards(
       const body = extractDescription(data);
       assert(body && !guardText(body).length, 'Missing or unsafe detail.');
       const { id: old, version, warnings, provider, seenAt, synthetic, ...raw } = job;
-      selected[i] = normalize({ ...raw, description: body }, { provider, seenAt, synthetic });
+      pool[i] = normalize({ ...raw, description: body }, { provider, seenAt, synthetic });
       enrichment.verified++;
     } catch {
       enrichment.failed++;
       break;
     }
   }
+  const matches = terms.length ? pool.filter(j => terms.some(term => titleMatches(j.title + ' ' + j.description, term))) : candidates;
+  const selected = terms.length ? matches.slice(0, limit) : pool;
   const schemas = { requests: 0, verified: 0, failed: 0 };
   for (const [i, job] of selected.entries()) {
     if (schemas.requests >= questionSets) break;
@@ -361,7 +386,9 @@ export async function scanBoards(
     enrichment,
     schemas,
     unique: jobs.length,
-    matched: findListings(jobs, { query, limit: 10000 }).length,
+    matched: matches.length,
+    truncated: matches.length > limit,
+    incompleteDescriptions: pool.filter(j => !j.description).length,
     duplicates: repeated.length,
     selected: selected.length,
   };

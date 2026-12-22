@@ -26,7 +26,16 @@ function locate(value) {
     (parts.length === 2 || (parts.length === 3 && last === 'application'))
   )
     return { provider: 'ashby', board };
+  const wd = host.match(/^([a-z0-9][a-z0-9-]{0,61}[a-z0-9])\.(wd[1-9][0-9]?)\.myworkdayjobs\.com$/);
+  if (wd) {
+    const [site, job, city, role, ...extra] = /^[a-z]{2}-[a-z]{2}$/i.test(board) ? parts.slice(1) : parts;
+    if (site && slug.test(site) && job === 'job' && city && role && !extra.length && /_[a-z0-9-]+$/i.test(role))
+      return { provider: 'workday', board: wd[1], shard: wd[2], site };
+  }
   if (!slug.test(board)) return null;
+  if (host === 'apply.workable.com' && id === 'j' && /^[a-z0-9]{6,24}$/i.test(last || '') &&
+      (parts.length === 3 || (parts.length === 4 && parts[3] === 'apply')))
+    return { provider: 'workable', board };
   if (
     ['job-boards.greenhouse.io', 'boards.greenhouse.io'].includes(host) &&
     parts.length === 3 &&
@@ -67,7 +76,7 @@ export function boardPlan(jobs, { limit = 10 } = {}) {
       ignored++;
       continue;
     }
-    const tag = route.provider + ':' + route.board.toLowerCase();
+    const tag = JSON.stringify([route.provider, route.board.toLowerCase(), route.shard, route.site]);
     if (!targets.has(tag))
       targets.set(tag, { spec: { ...route, company: job.company }, leads: new Set(), ambiguous: false });
     const group = targets.get(tag);

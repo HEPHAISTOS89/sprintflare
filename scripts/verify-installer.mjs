@@ -2,7 +2,7 @@
 // This is a distribution gate, not permission to modify real agent settings.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, realpathSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
 import { clientTargets } from '../src/interfaces/config.mjs';
@@ -24,15 +24,21 @@ const run = args => JSON.parse(execFileSync(process.execPath, args, options));
 try {
   const bad = spawnSync(process.execPath, [...runner, 'typo', dest], options);
   assert(bad.status === 1 && bad.stderr.includes('Unknown client') && !existsSync(dest));
-  const report = run([...runner, 'all', dest]);
+  const stage = ['darwin', 'linux'].includes(process.platform);
+  const flags = stage ? ['--chrome-kit'] : [];
+  const plan = run([...runner.slice(0, -1), 'plan', dest, ...flags]);
+  assert(!plan.installationCreated && !existsSync(dest));
+  assert.deepEqual(plan.targets, Object.keys(clientTargets));
+  const report = run([...runner, dest, ...flags]);
+  assert(report.verification.clients.every(c => c.sampleRead && c.skillFiles === 6));
+  assert.equal(report.verification.workspaceTag.length, 12);
+  assert.equal(report.checkCommand[0], process.execPath);
   assert.equal(report.verifiedConnections, Object.keys(clientTargets).length);
   assert.equal(report.hostRuntimeVerified, false);
   assert.equal(report.hostSettingsChanged, false);
   if (['darwin', 'linux'].includes(process.platform)) {
-    const [runtime, ...args] = report.optionalChromeKit.command;
-    assert.equal(runtime, process.execPath);
-    const staged = run(args);
-    assert(!staged.registered && !staged.initialized && !staged.hostRuntimeVerified);
+    const staged = report.optionalChromeKit;
+    assert(staged.staged && !staged.registered);
     const ext = join(staged.folder, 'Extension');
     const manifest = JSON.parse(readFileSync(join(ext, 'manifest.json')));
     assert.equal(manifest.manifest_version, 3);
@@ -57,7 +63,12 @@ try {
   const reload = run([report.engine, 'setup', 'codex', join(tmp, 'restart'), '--onboard', '--home', report.workspace]);
   assert.equal(reload.checked.workspaceTag, JSON.parse(readFileSync(join(report.open, 'codex', 'check.json'))).check.workspaceTag);
   assert.equal(readFileSync(join(reload.folder, reload.configuration), 'utf8'), before);
-  console.log(JSON.stringify({ connections: report.verifiedConnections, restart: true, offline: true,
+  writeFileSync(config, before + 'unexpected = true\n');
+  const drift = spawnSync(process.execPath, report.checkCommand.slice(1), options);
+  assert.equal(drift.status, 1);
+  assert.match(drift.stderr, /configuration changed/);
+  writeFileSync(config, before);
+  console.log(JSON.stringify({ dryRun: true, driftRejected: true, stagedChrome: stage, connections: report.verifiedConnections, restart: true, offline: true,
     overwriteRejected: true, typoRejected: true, tools: reload.checked.tools,
     hostSettingsChanged: false, hostRuntimeVerified: false }));
 } finally {

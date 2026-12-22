@@ -48,6 +48,12 @@ export function bindWorkspace(home, onboard = false) {
   }
 }
 export function validateFlags(options) {
+  for (const [flag, min] of [['pages', 1], ['details', 0]]) {
+    const value = options[flag];
+    if (value !== undefined)
+      assert(options.boards && options['allow-public'] && /^(?:[0-9]|10)$/.test(value) && Number(value) >= min,
+        'Choose a valid discovery budget with approved boards.');
+  }
   if (options.onboard)
     assert(
       ![
@@ -95,6 +101,9 @@ export function clientConfig(client, home, options = {}) {
   const command = literal(process.execPath);
   const args = [literal(join(root, 'bin', 'sprintflare.mjs')), 'mcp', '--home', literal(resolve(home))];
   if (options.bind === true) args.push('--workspace-id', bindWorkspace(home, !!options.onboard).id);
+  return launchConfig(client, command, args, options);
+}
+export function launchConfig(client, command, args, options) {
   if (options.onboard === true) {
     assert(options.bind === true, 'First-use connections must bind the workspace.');
     args.push('--onboard');
@@ -117,6 +126,7 @@ export function clientConfig(client, home, options = {}) {
     if (options.boards) args.push('--boards', literal(resolve(options.boards)));
     if (list) args.push('--lead-list', list);
   }
+  for (const k of ['pages', 'details']) if (options[k] !== undefined) args.push('--' + k, String(options[k]));
   if (options.questions !== undefined) {
     assert(
       options.boards && /^(?:[0-9]|10)$/.test(options.questions),

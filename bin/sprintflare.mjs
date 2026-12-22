@@ -50,6 +50,8 @@ const help = [
   '  chrome-kit NEW_ABSOLUTE_DIR --home DIR         Stage a private Chrome kit without installing it',
   '  browser-request ID ACTION --home DIR            Queue inspect, scan, fill_form, validate_application, submit_application or cancel',
   '  browser-status ID --home DIR                    Read review status without opening a browser',
+  '  connect-codex KIT --home DIR --host CODEX_PATH --confirm  Register one approved personal Codex connection',
+  '  check-install CLIENT|all KIT_DIR --home DIR     Recheck a first-use install, even after profile approval',
   '  doctor [--host FILE]                           Detect installations and preview host tools',
   '',
   'Set up a private workspace',
@@ -77,7 +79,7 @@ const help = [
   '  projects [--private]                           Summaries, optional local file references',
   '',
   'Find jobs',
-  '  scan --boards FILE --allow-public [--query TEXT] [--pages 2] [--limit 100] [--details 0] [--questions 0]',
+  '  scan --boards FILE --allow-public [--query TEXT] [--keywords TEXT] [--pages 2] [--limit 100] [--details 0] [--questions 0]',
   '  leads internships|graduates --allow-public       Read a public SimplifyJobs list',
   '  board-plan [--limit 10]                        Suggest public boards for local lead review. No network.',
   '  leads FILE                                      Import an authorized list snapshot instead',
@@ -143,6 +145,7 @@ const options = Object.fromEntries([
     'boards',
     'lead-list',
     'query',
+    'keywords',
     'limit',
     'offset',
     'revision',
@@ -231,6 +234,16 @@ async function main() {
     try {
       return print(status ? browserStatus(w, a) : b === 'cancel' ? cancelBrowser(w, a) : requestBrowser(w, a, b));
     } finally { w.close(); }
+  }
+  if (command === 'connect-codex') {
+    assert(!b, 'Use one Codex kit directory.');
+    const { connectCodex } = await import('../src/interfaces/codex.mjs');
+    return print(await connectCodex(a, v.home, v.host, v.confirm));
+  }
+  if (command === 'check-install') {
+    assert(a && b && v.home, 'Use check-install CLIENT|all KIT_DIR --home DIR.');
+    const { checkInstall } = await import('../src/interfaces/setup.mjs');
+    return print(await checkInstall(a, b, v.home));
   }
   if (command === 'setup') {
     const { setupClient } = await import('../src/interfaces/setup.mjs');
@@ -359,6 +372,7 @@ async function main() {
         assert(w.db.get('profile') && !w.db.get('demo'), 'Initialize a private, non-demo workspace.');
         const { jobs, ...metrics } = await scanBoards(read(v.boards), {
           query: v.query,
+          keywords: v.keywords,
           limit: integer(v.limit, 100),
           pages: integer(v.pages, 2),
           details: integer(v.details, 0),
@@ -519,6 +533,8 @@ async function main() {
           allowImport: !!v['allow-import'],
           inlineReview: !!v['inline-review'],
           questionSets: integer(v.questions, 0),
+          boardPages: integer(v.pages, 1),
+          boardDetails: integer(v.details, 0),
           leadList: v['lead-list'],
           boards: v.boards ? read(v.boards) : [],
           shareEvidence: !!v['share-evidence'],

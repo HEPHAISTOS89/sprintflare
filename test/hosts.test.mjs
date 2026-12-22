@@ -360,3 +360,45 @@ test('private npx bootstrap refuses path escapes, transient destinations and inc
     assert.throws(() => validatePayload([...entries, { ...entries[0], path }]));
   assert.throws(() => validatePayload([...entries, { path: 'src/file', bytes: 'eQ==', digest: hash('x') }]));
 });
+
+test('First-use installation recheck detects modified commands, Skills and mismatched workspaces before launch', t => {
+  const dir = temp(t), kit = join(dir, 'Private kit'), data = join(dir, 'private');
+  local(dir, 'setup', 'cursor', kit, '--home', data, '--onboard');
+  const args = ['check-install', 'cursor', kit, '--home', data];
+  const result = local(dir, ...args);
+  assert.equal(result.state, 'needs-profile');
+  assert.equal(result.clients[0].tools, 28);
+  assert(result.clients[0].sampleRead && result.clients[0].skillFiles === 6);
+  assert(!result.hostSettingsChanged && !result.hostRuntimeVerified && !result.externalActions);
+  const config = join(kit, '.cursor/mcp.json'), saved = readFileSync(config);
+  const altered = json(config);
+  altered.mcpServers.sprintflare.command = '/not-a-trusted-program';
+  write(config, altered);
+  assert.match(failed(dir, ...args), /configuration changed/);
+  write(config, saved);
+  const other = setup(t).home;
+  assert.match(failed(dir, ...args.slice(0, -1), other), /configuration changed/);
+  write(join(kit, '.cursor/skills/sprintflare/references/campaign.md'), 'unexpected replacement');
+  assert.match(failed(dir, ...args), /kit component changed/);
+});
+
+test('Discovery grant carries explicit page and detail caps into a restarted personal MCP client', async t => {
+  const { home, dir } = setup(t);
+  const opts = { boards: join(root, 'examples/boards-expanded.json'), 'allow-public': true, pages: '3', details: '4' };
+  const connection = await host(t, home, opts);
+  const caps = await connection.use('capabilities');
+  assert.deepEqual(caps.discoveryBudget, { pages: 3, details: 4, questionSets: 0 });
+  assert.equal(caps.configuredBoards.length, 6);
+  for (const item of [{ pages: '0' }, { details: '11' }, { boards: undefined }])
+    assert.throws(() => clientConfig('codex', home, { ...opts, ...item }));
+  assert.match(failed(dir, 'setup', 'codex', '--home', home, '--details', '1'), /budget/);
+});
+
+test('Codex personal registration needs an explicit decision and refuses unverified executable paths', t => {
+  const dir = temp(t), kit = join(dir, 'kit'), home = join(dir, 'private');
+  local(dir, 'setup', 'codex', kit, '--home', home, '--onboard');
+  const args = ['connect-codex', kit, '--home', home, '--host'];
+  assert.match(failed(dir, ...args, join(dir, 'codex')), /explicit permission/);
+  assert.match(failed(dir, ...args, 'codex', '--confirm'), /explicit permission/);
+  assert.match(failed(dir, ...args, join(dir, 'other'), '--confirm'), /explicit permission/);
+});

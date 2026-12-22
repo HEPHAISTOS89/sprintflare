@@ -5,7 +5,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { assert, root, within, privateDir, readSmall, atomicSave, hash } from '../common/safety.mjs';
 import { Workspace } from '../campaign/workspace.mjs';
 import { beginOnboarding } from '../profile/onboarding.mjs';
-import { clientConfig, clientTargets, targetFor, bindWorkspace, validateFlags } from './config.mjs';
+import { launchConfig, clientConfig, clientTargets, targetFor, bindWorkspace, validateFlags } from './config.mjs';
 
 // Parse only the value just generated in this process. Never take an
 // arbitrary executable, snippet, environment or user-supplied config file.
@@ -52,6 +52,12 @@ async function probe(client, source, workspace, readOnly) {
     const { tools } = await connection.listTools();
     const { resources } = await connection.listResources();
     const { prompts } = await connection.listPrompts();
+    const [schema, start] = await Promise.all([
+      connection.readResource({ uri: 'sprintflare://schema/profile' }),
+      connection.getPrompt({ name: 'sprintflare_start', arguments: {} }),
+    ]);
+    assert(JSON.parse(schema.contents[0].text).properties && start.messages[0].content.text.includes('career_capabilities'),
+      'Bad onboarding resource or prompt.');
     const first = await connection.callTool({ name: 'career_capabilities', arguments: {} });
     assert(!first.isError, 'Could not inspect local server.');
     const caps = JSON.parse(first.content[0].text);
@@ -82,6 +88,7 @@ async function probe(client, source, workspace, readOnly) {
     );
     return {
       protocol: 'stdio',
+      sampleRead: true,
       onboarding: caps.onboarding.enabled,
       tools: tools.length,
       resources: resources.length,
@@ -270,14 +277,7 @@ function writeKit(folder, { name: client, source, check }) {
   };
   put('.gitignore', '*\n');
   put(target.config, source + '\n');
-  for (const relative of [
-    'SKILL.md',
-    'agents/openai.yaml',
-    'references/onboarding.md',
-    'references/campaign.md',
-    'references/writing.md',
-    'references/exceptions.md',
-  ]) {
+  for (const relative of skillFiles) {
     put(
       target.skill + '/sprintflare/' + relative,
       readSmall(join(root, 'skills', 'sprintflare', relative))
@@ -298,4 +298,61 @@ function writeKit(folder, { name: client, source, check }) {
     hostSettingsChanged: false,
     hostRuntimeVerified: false,
   };
+}
+
+export const skillFiles = [
+  'SKILL.md', 'agents/openai.yaml', 'references/onboarding.md', 'references/campaign.md',
+  'references/writing.md', 'references/exceptions.md',
+];
+
+// A recheck must never execute a command, read an arbitrary path or enable
+// discovery from an editable kit. Regenerate each expected first-use entry
+// from this trusted runtime and the selected local workspace instead.
+export async function checkInstall(client, folder, home) {
+  const targets = client === 'all' ? Object.keys(clientTargets) : [client];
+  const kits = realpathSync(folder), data = realpathSync(home);
+  const { openStore } = await import('../common/store.mjs');
+  const db = openStore(data, { readOnly: true });
+  let workspace, pending;
+  try {
+    workspace = bindWorkspace(data, !db.get('profile'));
+    pending = !!db.get('intake');
+    assert(!workspace.example, 'Do not use an example for a private installation check.');
+  } finally { db.close(); }
+  const results = [];
+  for (const name of targets) {
+    const target = targetFor(name);
+    const dir = client === 'all' ? join(kits, name) : kits;
+    const bytes = relative => {
+      const path = join(dir, relative);
+      assert(realpathSync(path) === path, 'Unexpected linked kit component.');
+      return readSmall(path);
+    };
+    const expected = launchConfig(name, process.execPath, [
+      join(root, 'bin', 'sprintflare.mjs'), 'mcp', '--home', data, '--workspace-id', workspace.id,
+    ], { bind: true, onboard: true });
+    assert(bytes(target.config).toString() === expected + '\n',
+      name + ': configuration changed. Check runtime, path, permissions and workspace. No command from the file was run.');
+    const checked = JSON.parse(bytes('check.json'));
+    assert(checked.client === name && checked.check.workspaceTag === workspace.id.slice(0, 12),
+      name + ': wrong workspace or kit.');
+    const verify = relative => assert(hash(bytes(relative)) === checked.manifest[relative],
+      name + ': kit component changed. Rebuild in a new folder.');
+    for (const file of ['CONNECT.md', '.gitignore', target.config]) verify(file);
+    for (const relative of skillFiles) {
+      const file = target.skill + '/sprintflare/' + relative;
+      verify(file);
+      assert(hash(bytes(file)) === hash(readSmall(join(root, 'skills', 'sprintflare', relative))),
+        name + ': installed Skill does not match the engine.');
+    }
+    const check = await probe(name, expected, workspace, false);
+    assert(!check.publicReaders.length && !check.shareEvidence && !check.sharePostings,
+      'First-use connection unexpectedly grants extra access.');
+    results.push({ client: name, project: dir, manualMerge: !!target.manual, skillFiles: skillFiles.length,
+      tools: check.tools, prompts: check.prompts, resources: check.resources, sampleRead: check.sampleRead });
+  }
+  return { workspaceTag: workspace.id.slice(0, 12), state: workspace.initialized ? 'active' :
+    pending ? 'awaiting-review' : 'needs-profile', verifiedConnections: results.length, clients: results,
+    hostSettingsChanged: false, hostRuntimeVerified: false, externalActions: 0,
+    next: 'Open the chosen project or merge its reviewed entry. In that client call career_capabilities, compare workspaceTag and check the Sprintflare Skill.' };
 }
