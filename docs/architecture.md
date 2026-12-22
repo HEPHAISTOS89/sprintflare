@@ -14,7 +14,7 @@ One host can perform all nine roles. These are responsibilities, **not** nine mo
 | --- | --- | --- |
 | Campaign strategist | Candidate constraints, spending limits and preferences → hard exclusions vs. soft priorities and review capacity | Compare exact, uncertain and contradictory offers; enforce both draft and minute budgets. |
 | Career analyst | Confirmed profile, authorized code and document observations → claims with disclosure and provenance | Hide a project, change a document or revoke a root: its stale or private facts no longer support a new packet. |
-| Opportunity scout | Approved public boards, lists and exports → normalized jobs, origins, status and duplicates | Test four fixed GET readers and six snapshot adapters; distinguish a lead, a partial response and a verified listing snapshot. |
+| Opportunity scout | Approved public boards, lists and exports → normalized jobs, origins, status and duplicates | Test six bounded public GET readers and ten offline formats (four import-only); distinguish a lead, a partial response and a verified listing snapshot. |
 | Eligibility reviewer | Posting wording, dates, place, terms and precise decisions → exclude, review or continue | Distinguish a right to work from a present or future sponsorship question. Never derive a legal answer from geography. |
 | Recruiter | Posted requirements → weighted coverage and missing examples | Required, preferred, alternatives and mentions differ; compare one profile across roles and several profiles for one role. |
 | Writer and page designer | Approved career evidence, personal tastes and job → natural draft, separate sections and fitted page | Compare monochrome body layouts, prevent silently changed metrics, check links, actual PDF text and omissions. |
