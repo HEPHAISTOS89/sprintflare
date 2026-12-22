@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { assert, parse } from '../common/safety.mjs';
+import { archiveMatches, protectedRequisitions, requisitionKey } from '../discovery/history.mjs';
+import { requiresPerson } from './participation.mjs';
+import { referenceRequirement } from './references.mjs';
 
 // The host owns the UI. Only opaque campaign IDs, temporary slot numbers and
 // bounded classifications cross this boundary. Nothing here executes a step.
@@ -180,6 +183,31 @@ const stop = new Set([
   'opt-in',
   'signature',
 ]);
+
+// Preserve the same cross-URL and preflight protections in an agent's
+// advisory review as in the drafting queue. Do not expose archived metadata.
+export function formTracks(items, jobs, archive, tracked) {
+  const tracks = archiveMatches(jobs, archive, tracked);
+  const owners = protectedRequisitions(jobs, tracks);
+  const ids = new Set(items.map((item) => item.id));
+  const inWave = new Map();
+  for (const job of jobs) {
+    if (!ids.has(job.id)) continue;
+    const ref = requisitionKey(job);
+    const prior = tracks[job.id];
+    if (prior && prior.state !== 'active') continue;
+    if (job.warnings.length || job.status === 'closed' || requiresPerson(job) ||
+        referenceRequirement(job) || (ref && owners.has(ref))) {
+      tracks[job.id] = { state: 'skip' };
+    }
+    if (ref) {
+      const peer = inWave.get(ref);
+      if (peer) tracks[peer] = tracks[job.id] = { state: 'skip' };
+      inWave.set(ref, job.id);
+    }
+  }
+  return tracks;
+}
 
 export function planFormWave(input, tracks = {}) {
   const { transport, order, limit, recent, items } = parse(formWave, input, 'form wave');

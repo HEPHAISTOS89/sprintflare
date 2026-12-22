@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { assert, safeMessage } from '../common/safety.mjs';
-import { planFormWave, formWave } from '../campaign/form-wave.mjs';
+import { planFormWave, formWave, formTracks } from '../campaign/form-wave.mjs';
 import { screening, screeningLanes } from '../campaign/screening.mjs';
 import { campaign, safeOverview, safeDetail } from '../campaign/engine.mjs';
 import { environment, hostContext, hostInventory, selectRoute } from '../simulation/environment.mjs';
@@ -208,7 +208,10 @@ export function createBridge(
       if (id) assert(job && !job.warnings.length, 'Unknown or quarantined posting.');
       return {
         capabilities: environment(discovered),
-        ...(forms ? { wave: w.db.read(() => planFormWave(forms, w.db.map('tracks'))) } : {}),
+        ...(forms ? { wave: w.db.read(() => {
+          const tracks = formTracks(forms.items, w.db.values('jobs'), w.db.values('archive'), w.db.map('tracks'));
+          return planFormWave(forms, tracks);
+        }) } : {}),
         advisoryRoute: job ? selectRoute(job, discovered) : null,
         saved: false,
         note: 'This is a scoped preview, not authorization or evidence of a real login.',

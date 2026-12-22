@@ -62,10 +62,10 @@ const filterGroups = [
   [
     'attention',
     'Action needed',
-    (j) => ['handoff', 'paused', 'verify-attempt'].includes(j.status) || j.packet.state === 'stale',
+    (j) => j.host?.phase === 'held' || ['handoff', 'paused', 'verify-attempt'].includes(j.status) || j.packet.state === 'stale',
   ],
   ['review', 'To review', (j) => ['review', 'deferred', 'researched'].includes(j.status)],
-  ['out', 'Set aside', (j) => ['excluded', 'skip', 'already-applied', 'quarantine'].includes(j.status)],
+  ['out', 'Set aside', (j) => j.host?.phase !== 'held' && ['excluded', 'skip', 'already-applied', 'quarantine'].includes(j.status)],
 ];
 const statusText = {
   'verify-attempt': 'Verify attempt',
@@ -78,7 +78,9 @@ const statusText = {
   rehearsed: 'Rehearsed',
   'already-applied': 'Reported applied',
 };
-const chip = (j) => span('status ' + j.status, span('dot'), statusText[j.status] || title(j.status));
+const chip = (j) => j.host?.phase === 'held'
+  ? span('status paused', span('dot'), 'On hold')
+  : span('status ' + j.status, span('dot'), statusText[j.status] || title(j.status));
 function openRole(id) {
   navigate('jobs', () => {
     selected = id;
@@ -1801,13 +1803,17 @@ function results() {
     const summary = div('ledger');
     for (const [label, n] of [
       ['Receipts', h.received],
+      ['Before submission', h.held],
       ['Unresolved', h.pending],
       ['Verify first', h.awaitingVerification],
       ['Validation errors', h.validationBlocked],
       ['Follow-ups open', h.followUp],
     ])
       summary.append(div('metric', span('sub', label), el('strong', '', n)));
-    page.append(summary, el('h2', 'subhead', 'Candidate reports and local folders'));
+    page.append(summary);
+    if (h.held) page.append(el('p', 'sub', 'On hold · ' +
+      Object.entries(h.holds).map(([key, count]) => title(key) + ' ' + count).join(' · ')));
+    page.append(el('h2', 'subhead', 'Candidate reports and local folders'));
   }
   const facts = [
     ['Current folders', s.packets.current + ' of ' + s.distinct],

@@ -4,13 +4,20 @@ import { assert, hash, parse, now } from '../common/safety.mjs';
 // Reports from a separately authorized host are neither candidate attestations
 // nor verified receipts. Keep raw artifacts, addresses, URLs, codes and text out.
 const listingId = z.string().regex(/^[a-f0-9]{24}$/);
+const preflightReason = z.enum([
+  'candidate', 'conflict', 'eligibility', 'account', 'authentication', 'consent',
+  'personal', 'duplicate', 'preference', 'source', 'restriction', 'document', 'references',
+]);
 const signal = z.strictObject({
   id: listingId,
   version: z.string().regex(/^[a-f0-9]{20}$/),
   document: z.string().regex(/^[a-f0-9]{64}$/),
   seq: z.number().int().min(1).max(100),
   observedAt: z.iso.datetime(),
+  reason: preflightReason.optional(),
   kind: z.enum([
+    'preflight-hold',
+    'preflight-resolved',
     'attempt',
     'validation-blocked',
     'verification-required',
@@ -28,6 +35,10 @@ export const observationsSchema = z.strictObject({
 
 function advance(record, event) {
   const { kind, version, document, seq, observedAt } = event;
+  const hold = kind === 'preflight-hold';
+  const resolution = kind === 'preflight-resolved';
+  assert((hold || resolution) === !!event.reason, 'Use a reason only for a preflight hold or resolution.');
+  assert(record.phase !== 'held' || resolution, 'Resolve the specific preflight hold before proceeding.');
   const last = record.events.at(-1);
   assert(seq === record.events.length + 1, 'Missing or out-of-order host observation.');
   assert(
@@ -35,14 +46,25 @@ function advance(record, event) {
     'Host observations must be chronological.'
   );
   const retry = last?.kind === 'validation-blocked' && kind === 'attempt';
+  const reopened = last?.kind === 'preflight-resolved';
   if (last && !retry)
     assert(
-      last.version === version && last.document === document,
+      last.version === version && (last.document === document || (reopened && (hold || kind === 'attempt'))),
       'This posting version or document changed. Reconcile separately.'
     );
   switch (kind) {
+    case 'preflight-hold':
+      assert(!last || reopened, 'A preflight hold cannot mask an existing attempt or receipt.');
+      record.phase = 'held';
+      record.reason = event.reason;
+      break;
+    case 'preflight-resolved':
+      assert(record.phase === 'held' && record.reason === event.reason, 'Resolve the exact preflight reason.');
+      record.phase = 'resolved';
+      delete record.reason;
+      break;
     case 'attempt':
-      assert(!last || retry, 'Do not repeat an unresolved or received application.');
+      assert(!last || retry || reopened, 'Do not repeat an unresolved or received application.');
       record.phase = 'pending';
       break;
     case 'validation-blocked':
@@ -81,8 +103,10 @@ function advance(record, event) {
 }
 
 function asTrack(r) {
+  const state = { held: 'skip', resolved: 'active', received: 'already-applied' }[r.phase] || 'verify-attempt';
   return {
-    state: r.phase === 'received' ? 'already-applied' : 'verify-attempt',
+    state,
+    ...(r.reason ? { reason: r.reason } : {}),
     source: 'host',
     version: r.events.at(-1).version,
     phase: r.phase,
@@ -95,6 +119,7 @@ function view(r) {
   return {
     id: last.id,
     phase: r.phase,
+    ...(r.reason ? { reason: r.reason } : {}),
     sequence: last.seq,
     observedAt: last.observedAt,
     portal: r.portal,
@@ -114,6 +139,11 @@ export function hostSummary(records, id) {
       ? { item: view(records[id]) }
       : {
           distinct: data.length,
+          held: count((r) => r.phase === 'held'),
+          resolved: count((r) => r.phase === 'resolved'),
+          holds: Object.fromEntries(preflightReason.options
+            .map((key) => [key, count((r) => r.phase === 'held' && r.reason === key)])
+            .filter(([, n]) => n)),
           received: count((r) => r.phase === 'received'),
           pending: count((r) => r.phase === 'pending'),
           awaitingVerification: count((r) => r.phase === 'verification'),
@@ -124,6 +154,13 @@ export function hostSummary(records, id) {
           followUp: count((r) => r.followUp),
         }),
   };
+}
+
+// A resolved preflight blocker is historical only. It is never a grant,
+// and never permits an attempt or a receipt to be cleared.
+export function protectedHost(db, id) {
+  const prior = db.get('host', id);
+  return !!prior && prior.phase !== 'resolved';
 }
 
 // A pure replay is useful to reconcile an external run before importing it.
