@@ -3,7 +3,14 @@ import { now } from '../common/safety.mjs';
 
 // Execution order is independent of match rank. A hint is not a login grant
 // or a reason to promote an unverified, duplicate or ineligible application.
-const lanes = ['direct', 'session', 'inspect', 'sign-in', 'verify', 'register', 'handoff'];
+export const lanes = Object.freeze(['direct', 'session', 'inspect', 'sign-in', 'verify', 'register', 'handoff']);
+export const formAccess = Object.freeze(lanes.map(l =>
+  l === 'direct' ? 'public' : l === 'inspect' ? 'unknown' : l));
+
+function priority(row) {
+  const index = row.access === undefined ? lanes.indexOf(row.lane) : formAccess.indexOf(row.access);
+  return index === -1 ? lanes.length : index;
+}
 
 export function routePlanner(input = {}, at = now()) {
   const caps = surfaces(input);
@@ -23,5 +30,5 @@ export function routePlanner(input = {}, at = now()) {
 export function executionOrder(ranked, policy) {
   if (policy.executionOrder === 'ranked') return ranked;
   // Stable within a lane. Never change the caller's ranked list.
-  return [...ranked].sort((a, b) => lanes.indexOf(a.lane) - lanes.indexOf(b.lane));
+  return [...ranked].sort((a, b) => priority(a) - priority(b));
 }

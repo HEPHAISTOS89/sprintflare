@@ -1,5 +1,6 @@
 {
   "name": "sprintflare",
+  "private": true,
   "version": "0.1.0",
   "description": "An evidence-based career campaign engine for agents. Read public boards, review exceptions, build a one-page resume and rehearse locally.",
   "type": "module",
@@ -30,6 +31,8 @@
     "test": "node --test --test-concurrency=3 test/*.test.mjs",
     "check": "node scripts/verify.mjs all",
     "demo": "node bin/sprintflare.mjs demo",
+    "verify:installer": "node scripts/verify-installer.mjs",
+    "bundle": "node scripts/bundle.mjs",
     "setup": "node bin/sprintflare.mjs setup",
     "studio": "node bin/sprintflare.mjs studio",
     "mcp": "node bin/sprintflare.mjs mcp",

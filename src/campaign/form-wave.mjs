@@ -1,3 +1,4 @@
+import { executionOrder, formAccess } from './routing.mjs';
 import { z } from 'zod';
 import { assert, parse } from '../common/safety.mjs';
 import { archiveMatches, protectedRequisitions, requisitionKey } from '../discovery/history.mjs';
@@ -127,7 +128,7 @@ function differencesFor(item) {
 const health = z.enum(['read-back', 'timeout', 'mismatch', 'busy']);
 export const formWave = z.strictObject({
   transport: z.enum(['independent-tabs', 'shared-focus']),
-  order: z.enum(['public-first', 'given']).default('public-first'),
+  order: z.enum(['public-first', 'given']).optional(),
   limit: z.number().int().min(1).max(4).default(2),
   recent: z.array(health).max(12).default([]),
   items: z
@@ -144,7 +145,7 @@ export const formWave = z.strictObject({
         challenge: challenge.optional(),
         account: account.optional(),
         readback: z.array(comparison).max(32).default([]),
-        access: z.enum(['public', 'session', 'sign-in', 'register', 'unknown']).default('unknown'),
+        access: z.enum(formAccess).default('unknown'),
         phase: z.enum(['inspect', 'draft', 'attachment', 'review', 'attempt', 'received', 'manual']),
         differences: z.array(discrepancy).max(20).default([]),
       })
@@ -152,7 +153,6 @@ export const formWave = z.strictObject({
     .min(1)
     .max(50),
 });
-const lane = ['public', 'session', 'unknown', 'sign-in', 'register'];
 const stop = new Set([
   'identity',
   'employer',
@@ -213,7 +213,7 @@ export function planFormWave(input, tracks = {}) {
   // not claim that tenant even if the first is waiting and occupies no slot.
   const pending = items.filter((i) => inFlight.has(i.account?.stage));
   const ranked =
-    order === 'given' ? items : [...items].sort((a, b) => lane.indexOf(a.access) - lane.indexOf(b.access));
+    order === 'given' ? items : executionOrder(items, {});
   for (const item of ranked) {
     const { id, phase, tab, tenant = 0, access, portal } = item;
     const differences = differencesFor(item);
@@ -229,7 +229,7 @@ export function planFormWave(input, tracks = {}) {
             : 'prior-hold';
     else if (phase === 'received') reason = 'received';
     else if (phase === 'attempt') reason = 'reconcile';
-    else if (phase === 'manual') reason = 'manual';
+    else if (phase === 'manual' || access === 'handoff') reason = 'manual';
     else if (duplicates.has(tab)) reason = 'ambiguous-tab';
     else reason = differences.find((d) => stop.has(d)) || accountHold(item);
     if (!reason && tenant && pending.some((other) => other.id !== id &&
@@ -241,7 +241,7 @@ export function planFormWave(input, tracks = {}) {
     }
     // A matching account alias is not proof of a completed sign-in. Missing
     // session evidence and even a matching challenge require an isolated check.
-    const checkAccess = item.challenge ||
+    const checkAccess = access === 'verify' || item.challenge ||
       (access === 'session' && (!item.target || !item.presented)) ||
       (item.account && (access !== 'session' || item.account.stage !== 'authenticated' ||
         item.account.listing !== 'match'));

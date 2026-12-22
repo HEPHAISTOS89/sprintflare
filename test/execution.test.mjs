@@ -463,3 +463,36 @@ test('A bank name is not a bank-details question; never relax the gate for sensi
   assert.deepEqual(fields.slice(0, 2).map((f) => f.value), ['No', 'No']);
   assert(fields.slice(2).every((f) => f.state === 'manual'));
 });
+
+test('resumption counts all lanes before paging, leaves restricted cases behind independent work and never dispatches', async t => {
+  const jobs = ['none', 'existing', 'email', 'new', 'mfa', 'unknown', 'none'].map((login, i) =>
+    offer(880 + i, { login, ...(i === 0 ? { fields: [{ label: 'Provide two professional references', required: true }] } : {}) }));
+  const { w } = setup(t, { jobs });
+  const { call } = await client(t, w);
+  const full = await call('resume_campaign', {});
+  assert.equal(full.advisoryOnly, true);
+  assert.deepEqual(full.items.slice(0, 5).map(i => i.lane), ['direct', 'inspect', 'sign-in', 'verify', 'register']);
+  assert.equal(full.byLane.direct.stopped, 1);
+  assert.equal(full.byLane.handoff.stopped, 1);
+  assert.equal(full.items.find(i => i.id === jobs[4].id).next, 'handoff');
+  assert.equal(full.byLane.session.total, 0);
+  assert.equal(Object.values(full.byLane).reduce((n, x) => n + x.total, 0), jobs.length);
+  const page = await call('resume_campaign', { limit: 1, offset: 1 });
+  assert.deepEqual(page.items, [full.items[1]]);
+  assert.deepEqual(page.byLane, full.byLane);
+  assert.throws(() => resumeCampaign(w, { limit: 0 }));
+});
+
+test('MCP form review inherits ranked policy unless the caller explicitly selects another order', async t => {
+  const jobs = [offer(910), offer(911), offer(912)];
+  const { w } = setup(t, { jobs, policy: { level: 1, executionOrder: 'ranked' } });
+  const { call } = await client(t, w);
+  const { items: ranked } = await call('resume_campaign', {});
+  const items = [2, 0, 1].map((idx, i) => ({ id: ranked[idx].id, phase: 'draft', tab: i + 1,
+    access: ['register', 'sign-in', 'public'][i] }));
+  const first = async (order) => (await call('environment', { inventory: {},
+    forms: { transport: 'shared-focus', items, order } })).wave.next[0].id;
+  assert.equal(await first(), items[1].id);
+  assert.equal(await first('given'), items[0].id);
+  assert.equal(await first('public-first'), items[2].id);
+});

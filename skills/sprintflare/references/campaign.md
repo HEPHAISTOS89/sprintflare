@@ -34,6 +34,11 @@ Only within an explicitly selected private workspace: `context`, `list`, `inspec
 
 ## Form review waves
 
+Read `career_resume_campaign` at the start and after changes. Its `byLane` is over the full selection, not just the current page. A receipt, unresolved attempt or barrier is not new work. Counts reflect recorded login hints, not verified passwords. Preserve unknowns; a shared provider is not a shared identity. During the live review use `public`, `session`, `unknown`, `sign-in`, `verify`, `register` or `handoff`. Omit wave order to inherit the campaign; set `given` only for an explicit sequence. An email challenge is not necessarily an account.
+
+If a browser shortcut did nothing, check the approved manager's normal site-specific autofill control. Confirm the active origin, employer, role and exact account before use; never reveal or copy the credential. A missing entry, origin warning, new permission, or unresolved identity requires a stop on that file. Verify sign-in on the resulting page. When swapping website slots, re-read both after blur and after advancing; a portal can reject a transient duplicate despite two distinct visible values. Do not silently drop either link.
+
+
 When reviewing website controls, inspect all active fields before proposing any link. Reserve scarce compatible URLs for required fields first. Fill dedicated slots only with the requested kind. Do not let an optional earlier slot consume the one address that fits a required field. Check length, contact type and duplicates after each conditional change. Use the person's preferences for ties. Direct the person to **Memory → Professional websites** in personal Studio to edit URLs or change optional placement. No optional marketing box is authorized by a link preference.
 
 If a public link is withheld, do not guess a selector or reuse a nearby posting's address. Reconcile the exact vacancy with its original public source. For every tab, compare the destination, employer, title and requisition again after redirects. Matching the employer or even the path alone is insufficient.
