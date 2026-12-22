@@ -11,6 +11,8 @@ node scripts/verify.mjs all --json > verification.local.json
 
 The last command checks the [54-row product contract](readiness.md) against actual named passing cases and implementation paths. Missing cases, unreferenced suites and broken implementation links fail the release. It also produces per-test receipts (group, file, case, state, duration) plus a distribution check. Use it instead of the other commands to get one machine-readable complete run. The runner fails on a missing or unregistered test suite, test failure, cancellation, skipped case, timeout or failed install check. Keep local receipts out of version control.
 
+For a sustained disconnected check, `npm run practice -- 1000 4` prepares one fictional campaign in batches of 300, 300, 300 and 100 and inspects every form with at most four isolated contexts. Each fictional delivery plan still has a 300-record cap. The first batch leaves three unresolved receipts while the later batches continue. Restart, replay **every** plan, check the number of duplicate holds and then reconcile the three simulated exceptions. No candidate data, online forms, mailbox, passwords or live clients are used.
+
 ## Requirements and evidence
 
 Each file below lives in `test` with the suffix `.test.mjs`. Run `node scripts/verify.mjs GROUP` to isolate a group. This table specifies the standard; it is not a claim that an unrun check passed.

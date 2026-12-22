@@ -15,8 +15,10 @@ import { expectedRoles } from './profiles.mjs';
 import { exercise } from '../test/practice.mjs';
 import { launchLocalBrowser, isolated } from '../test/browser.mjs';
 
-export async function fullExercise(n = 12, workers = 1) {
-  assert(Number.isInteger(n) && n >= 4 && n <= 300, 'Choose a sample from 4 to 300.');
+export async function fullExercise(n = 12, workers = 1, { batchSize = 300 } = {}) {
+  assert(Number.isInteger(n) && n >= 4 && n <= 1000, 'Choose a sample from 4 to 1000.');
+  assert(Number.isInteger(batchSize) && batchSize >= 4 && batchSize <= 300,
+    'Choose 4 to 300 roles per fictional batch.');
   assert(Number.isInteger(workers) && workers >= 1 && workers <= 4, 'Choose 1 to 4 isolated readers.');
   const start = performance.now();
   const clock = () => Math.round(performance.now() - start);
@@ -37,7 +39,7 @@ export async function fullExercise(n = 12, workers = 1) {
       headline: occupations[i][0] + ' · Developer tools and data systems',
     };
   try {
-    w.setup(persona, { ...demoPolicy(), humanMinutes: 2400, maxDrafts: 400, period: 'Summer 2027' }, true);
+    w.setup(persona, { ...demoPolicy(), humanMinutes: 2400, maxDrafts: Math.max(400, n), period: 'Summer 2027' }, true);
     w.capabilities({ browsers: ['sandbox'], connectors: ['os-keychain', 'mail'] }, true);
     const jobs = Array.from({ length: n }, (_, id) => {
       const index = codes[id % codes.length];
@@ -73,10 +75,19 @@ export async function fullExercise(n = 12, workers = 1) {
     const batch = w.run();
     assert.equal(batch.stats.byStatus.rehearsed, n);
     timings.answeredAndResumed = clock();
-    const packets = await w.batchResumes(n);
+    const packets = [];
+    // No changing inputs or outside writers in this disposable fixture.
+    // Preserve the same per-call limits as the normal CLI.
+    for (let offset = 0; offset < n; offset += batchSize) {
+      const limit = Math.min(n - offset, batchSize);
+      const part = await w.batchResumes(limit, { offset });
+      assert.equal(part.length, limit);
+      packets.push(...part);
+    }
     assert.equal(packets.length, n);
     assert.ok(packets.every((p) => p.verdict === 'ready-for-review' && p.version === 1 && p.pages === 1));
     const byID = new Map(packets.map((p) => [p.id, p]));
+    assert.equal(byID.size, n);
     timings.packetsReady = clock();
     w.close();
     w = new Workspace(home);
@@ -160,7 +171,7 @@ export async function fullExercise(n = 12, workers = 1) {
         opened--;
       }
       checked++;
-      if ([1, 10, 50, 100, n].includes(checked)) milestones.push({ forms: checked, cumulativeMs: clock() });
+      if ([1, 10, 50, 100, 300, n].includes(checked)) milestones.push({ forms: checked, cumulativeMs: clock() });
     };
     const review = createFormReviewer(async ({ id, action }) => {
       const i = slots.get(id);
@@ -199,18 +210,31 @@ export async function fullExercise(n = 12, workers = 1) {
     assert.equal(completed.size, n);
     assert(peak <= workers && peak >= 1);
     const forms = { workers, waves, peakContexts: peak, verified: completed.size, elapsedMs: timings.browserChecked - startForms };
-    const mandate = w.practicePlan(n);
-    mandate.items[0].exercise = 'interrupted';
-    mandate.items[1].exercise = 'wrong-account';
-    mandate.items[2].exercise = 'delayed';
-    const initial = w.practiceDelivery(mandate, true);
-    assert.equal(initial.results.length, n);
-    assert.equal(initial.externalWrites, 0);
+    const mandates = [];
+    for (let offset = 0; offset < n; offset += batchSize) {
+      const limit = Math.min(n - offset, batchSize);
+      const mandate = w.practicePlan(limit);
+      if (!offset) {
+        mandate.items[0].exercise = 'interrupted';
+        mandate.items[1].exercise = 'wrong-account';
+        mandate.items[2].exercise = 'delayed';
+      }
+      const initial = w.practiceDelivery(mandate, true);
+      assert.equal(initial.results.length, limit);
+      assert.equal(initial.externalWrites, 0);
+      assert.equal(w.practiceReport().attempts, offset + limit);
+      mandates.push(mandate);
+    }
     assert.equal(w.practiceReport().unresolved, 3);
     w.close();
     w = new Workspace(home);
-    const replayed = w.practiceDelivery(mandate, true);
-    assert.ok(replayed.results.every((r) => r.state === 'duplicate-held'));
+    let heldOnReplay = 0;
+    for (const mandate of mandates) {
+      const replayed = w.practiceDelivery(mandate, true);
+      assert.ok(replayed.results.every((r) => r.state === 'duplicate-held'));
+      heldOnReplay += replayed.results.length;
+    }
+    assert.equal(heldOnReplay, n);
     for (const record of w.practiceReport().records.filter((r) => r.state === 'needs-reconciliation')) {
       w.practiceReceipt({ mode: 'fictional-receipt', ticket: record.ticket, ...record.target }, true);
     }
@@ -235,7 +259,8 @@ export async function fullExercise(n = 12, workers = 1) {
       forms,
       attempts,
       initiallyUncertain: 3,
-      heldOnReplay: n,
+      heldOnReplay,
+      batches: mandates.map((m) => m.items.length),
       fictionalReceipts: receipts,
       unresolved,
       modelCalls: 0,
