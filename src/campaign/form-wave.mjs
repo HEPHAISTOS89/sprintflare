@@ -138,14 +138,12 @@ function differencesFor(item) {
   for (const entry of item.readback) if (!matchesReadback(entry)) out.add(entry.field);
   return [...out];
 }
+const health = z.enum(['read-back', 'timeout', 'mismatch', 'busy']);
 export const formWave = z.strictObject({
   transport: z.enum(['independent-tabs', 'shared-focus']),
   order: z.enum(['public-first', 'given']).default('public-first'),
   limit: z.number().int().min(1).max(4).default(2),
-  recent: z
-    .array(z.enum(['read-back', 'timeout', 'mismatch', 'busy']))
-    .max(12)
-    .default([]),
+  recent: z.array(health).max(12).default([]),
   items: z
     .array(
       z.strictObject({
@@ -294,5 +292,46 @@ export function planFormWave(input, tracks = {}) {
     next,
     held,
     deferred,
+  };
+}
+
+// Optional local host adapter. Dispatch ONLY observations. No callback is
+// exposed over MCP. Never detach a timed-out reader and start another wave
+// while it could still be reading the same tab.
+export function createFormReviewer(read) {
+  assert(typeof read === 'function', 'Provide a host-owned reader.');
+  let busy = false;
+  let recent = [];
+  return async function review(input, tracks = {}) {
+    assert(!busy, 'Wait for the current form readers to settle.');
+    busy = true;
+    try {
+      const spec = parse(formWave, input, 'form wave');
+      // Carry the instance's own failures forward. A second caller cannot
+      // reset the slowdown just by declaring a clean history.
+      const previous = recent.length ? recent : spec.recent;
+      const externalIssue = spec.recent.findLast((x) => x !== 'read-back');
+      const baseline = recent.length && externalIssue ? [...previous, externalIssue].slice(-12) : previous;
+      const plan = planFormWave({ ...spec, recent: baseline }, tracks);
+      const inspect = new Set(['inspect', 'review-draft', 'read-back']);
+      const rows = plan.next.filter((x) => inspect.has(x.action));
+      const readings = await Promise.all(rows.map(async ({ id, action }) => {
+        try {
+          const result = await read({ id, action });
+          if (health.safeParse(result).success) return { id, result };
+        } catch {
+          // Never echo provider error text, page contents or personal data.
+        }
+        return { id, result: 'mismatch' };
+      }));
+      // Parallel completions have no authority ordering. Failures win the
+      // whole wave, even if siblings finish with clean readbacks later.
+      const clean = readings.filter((x) => x.result === 'read-back');
+      const problems = readings.filter((x) => x.result !== 'read-back');
+      recent = [...baseline, ...clean.map((x) => x.result), ...problems.map((x) => x.result)].slice(-12);
+      return { plan, readings, recent: [...recent] };
+    } finally {
+      busy = false;
+    }
   };
 }

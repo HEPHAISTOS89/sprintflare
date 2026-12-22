@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planFormWave, formTracks } from '../src/campaign/form-wave.mjs';
+import { planFormWave, formTracks, createFormReviewer } from '../src/campaign/form-wave.mjs';
 import { normalize } from '../src/discovery/jobs.mjs';
 import { archiveRecords } from '../src/discovery/history.mjs';
 const item = (n, change = {}) => ({
@@ -15,6 +15,51 @@ const plan = (items, options = {}, tracks = {}) =>
   planFormWave({ transport: 'independent-tabs', items, ...options }, tracks);
 const account = { portal: 9, tenant: 1, identity: 4 };
 const signedIn = { access: 'session', portal: 9, target: account, presented: account };
+test('form readers contain exceptions, serialize recovery and never dispatch access or final controls', async () => {
+  let active = 0, peak = 0;
+  const visited = [], gate = Promise.withResolvers();
+  const read = createFormReviewer(async ({ id, action }) => {
+    visited.push(id);
+    active++;
+    peak = Math.max(active, peak);
+    try {
+      if (id === item(1).id) throw new Error('private error');
+      if (id === item(2).id) await gate.promise;
+      if (id === item(3).id) return { value: 'private observation' };
+      if (id === item(4).id) return 'timeout';
+      return 'read-back';
+    } finally {
+      active--;
+    }
+  });
+  const run = (items, opts = {}) => read({ transport: 'independent-tabs', limit: 4, items, ...opts });
+  const batch = [1, 2, 3, 4, 5].map((n) => item(n));
+  const promise = run(batch);
+  await assert.rejects(run(batch), /settle/);
+  assert.equal(active, 1);
+  gate.resolve();
+  const first = await promise;
+  assert.equal(peak, 2);
+  assert.deepEqual(visited, batch.slice(0, 4).map((x) => x.id));
+  assert.deepEqual(first.readings.map((r) => r.result), ['mismatch', 'read-back', 'mismatch', 'timeout']);
+  assert.doesNotMatch(JSON.stringify(first), /private/);
+  assert.equal(first.recent.at(-1), 'timeout');
+  first.recent.length = 0;
+  const fresh = [6, 7, 8, 9].map((n) => item(n));
+  for (let n = 0; n < 3; n++) {
+    const result = await run(fresh.slice(n), { recent: ['read-back', 'read-back', 'read-back'] });
+    assert.equal(result.plan.capacity, 1);
+    assert.equal(result.readings.length, 1);
+  }
+  const open = await run(fresh);
+  assert.equal(open.readings.length, 4);
+  assert.equal(open.plan.authorized, false);
+  for (const change of [{ phase: 'review' }, { phase: 'attachment' }, { access: 'sign-in' },
+    { phase: 'attempt' }, { access: 'register' }, { differences: ['consent'] }])
+    assert.deepEqual((await run([item(10, change)])).readings, []);
+  assert.equal((await run(fresh, { transport: 'shared-focus' })).readings.length, 1);
+  assert.equal(active, 0);
+});
 test('form review preserves workspace holds, prior exact requisitions and personal restrictions', () => {
   const source = (n) => ({
     title: 'Analyst', company: 'Example Lab', url: 'https://careers.example.org/' + n,

@@ -83,7 +83,7 @@ export function practicePages(job, variant = 'greenhouse', plan = null) {
     if (n % 2) controls.reverse();
     const html =
       '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; form-action \'none\'; base-uri \'none\'"><title>Offline rehearsal</title></head>' +
-      '<body><main><h1>Practice only</h1><p>' +
+      '<body><main data-posting="' + escape(job.id) + '"><h1>Practice only</h1><p>' +
       escape(job.title) +
       '</p>' +
       controls.join('') +

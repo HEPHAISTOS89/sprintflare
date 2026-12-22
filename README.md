@@ -178,7 +178,7 @@ The first three commands print host-specific configuration without editing your 
 
 - `npm test` runs the offline functional suites. Browser tests require a local Chrome or Chromium. Set `SPRINTFLARE_CHROMIUM` to a trusted executable if needed.
 - `npm run check` runs every suite and checks a new, offline production installation. Warm the package cache with the initial install and have `tar` available.
-- `npm run bench` runs synthetic campaigns; `node scripts/bench.mjs --pdfs 1000` renders and checks 1,000 sample PDFs. `npm run practice -- 300` exercises the disconnected browser and packet workflow separately.
+- `npm run bench` runs synthetic campaigns; `node scripts/bench.mjs --pdfs 1000` renders and checks 1,000 sample PDFs. `npm run practice -- 300 4` exercises the disconnected browser and packet workflow in up to four isolated contexts. Use `300 1` for a sequential baseline. No employer sites are involved.
 - `npm run parallel -- 1000 4` runs a separate 1,000-packet, four-client MCP recovery and file-integrity exercise.
 - [Run a paired pilot](docs/pilot.md) to measure reviewed quality and candidate time. Rendering speed alone cannot establish either.
 - [Verification matrix](docs/verification.md) · [Behavior, trust and data lifecycle](docs/behavior.md) · [Third-party notices](THIRD_PARTY_NOTICES.md).
