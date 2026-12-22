@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sprintflare Review</title>
+  <link href="popup.css" rel="stylesheet">
+</head>
+<body>
+  <header><strong><i></i>Sprintflare</strong><span>Local review</span></header>
+  <main>
+    <p id="site"></p>
+    <h1 id="task">Checking this tab…</h1>
+    <p id="posting"></p>
+    <p id="identity"></p>
+    <button id="watch" type="button" hidden>Route requests here for 30 minutes</button>
+    <button id="mail"  type="button" hidden>Return to Gmail</button>
+    <dl id="details" hidden></dl>
+    <p role="status" id="note">Looking for a matching request. No fields have been read.</p>
+    <label id="ack" hidden><input type="checkbox" id="agree">I checked the destination, document, answers and terms. Send this application once.</label>
+    <div class="actions"><button type="button" id="close">Close</button><button type="button" id="next" hidden></button></div>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

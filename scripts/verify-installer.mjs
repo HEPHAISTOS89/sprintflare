@@ -28,6 +28,17 @@ try {
   assert.equal(report.verifiedConnections, Object.keys(clientTargets).length);
   assert.equal(report.hostRuntimeVerified, false);
   assert.equal(report.hostSettingsChanged, false);
+  if (['darwin', 'linux'].includes(process.platform)) {
+    const [runtime, ...args] = report.optionalChromeKit.command;
+    assert.equal(runtime, process.execPath);
+    const staged = run(args);
+    assert(!staged.registered && !staged.initialized && !staged.hostRuntimeVerified);
+    const ext = join(staged.folder, 'Extension');
+    const manifest = JSON.parse(readFileSync(join(ext, 'manifest.json')));
+    assert.equal(manifest.manifest_version, 3);
+    for (const asset of ['popup.js', 'identity.js', 'inspect.js', 'router.js', 'router.html'])
+      assert.equal(hash(readFileSync(join(ext, asset))), hash(readFileSync(join(dest, 'engine', 'src', 'browser', 'extension', asset))));
+  }
   const config = join(report.open, 'codex', clientTargets.codex.config);
   const before = readFileSync(config, 'utf8');
   const again = spawnSync(process.execPath, [...runner, 'codex', dest], options);

@@ -1,0 +1,25 @@
+:root { font: 14px/1.5 system-ui, sans-serif; color: #172237; background: #fbfbf8 }
+body { margin: 0; width: 386px; max-height: 590px; overflow: auto; overflow-wrap: anywhere }
+header, .actions { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+header { padding: 14px 21px; border-bottom: 1px solid #dfe5e3; color: #516078; font-size: 12px }
+strong { color: #172237; font-size: 16px; letter-spacing: -.6px }
+i { display: inline-block; background: #078268; width: 9px; height: 14px; margin-right: 11px; transform: skew(-23deg); box-shadow: 5px -3px #85e5ba }
+main { padding: 19px 21px }
+h1 { margin: 2px 0 6px; font-size: 22px; line-height: 1.23; letter-spacing: -.6px }
+p { margin: 0 0 10px }
+#site { font: 12px/1.6 ui-monospace, monospace; color: #036953 }
+#note { margin: 16px 0; color: #48586c }
+dl { padding: 7px 12px; border-radius: 10px; background: #edf2ef; max-height: 195px; overflow: auto }
+dt { color: #495971; font-size: 12px; font-weight: 600; margin: 7px 0 1px }
+dd { margin: 0 0 6px; white-space: pre-wrap }
+label { color: #763a12 }
+input { vertical-align: middle; accent-color: #126751 }
+button { font: inherit; font-weight: 600; padding: 10px 14px; border: 0; border-radius: 9px; color: #394960; background: #e6eceb; cursor: pointer }
+.actions { margin-top: 17px }
+#next { color: white; background: #086453; flex: 1 }
+#next:disabled { opacity: .55; cursor: default }
+#next.send { background: #963901 }
+button:focus-visible, input:focus-visible { outline: 3px solid #1571cd; outline-offset: 3px }
+body.router { width: min(540px, 96%); margin: 10vh auto; background: white; border: 1px solid #dfe5e3; border-radius: 12px }
+#identity, #watch { font-size: 13px; color: #185f54 }
+#watch, #mail { margin: 3px 0 }

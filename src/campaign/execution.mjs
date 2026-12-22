@@ -219,6 +219,25 @@ function approvedPage(w, state, row) {
   }) };
 }
 
+// Trusted browser preview only: never expose the returned row, file or values over MCP.
+export function browserReview(w, id, action) {
+  const context = current(w);
+  const [row] = selected(context, [id]);
+  const { job, item } = row;
+  const { state } = context;
+  assert(!w.db.readOnly && !state.demo && !job.synthetic && !job.warnings.length && !barrier(row),
+    'Use an active, unprotected personal listing.');
+  const write = !['inspect', 'scan'].includes(action);
+  if (write) {
+    assert(job.login === 'none' && job.status === 'open' && item.band !== 'review' &&
+      item.status !== 'deferred' && state.policy.level >= 2 &&
+      (action !== 'submit_application' || state.policy.level === 4),
+      'Only eligible open direct forms with the required policy level are supported.');
+  }
+  return { job, revision: state.revision, stamp: executionStamp(state, job, action),
+    page: write ? approvedPage(w, state, row) : null };
+}
+
 function observe(w, state, job, document, kind) {
   const seq = (w.db.get('host', job.id)?.events.length || 0) + 1;
   const event = { id: job.id, version: job.version, document, kind, observedAt: now(), seq };

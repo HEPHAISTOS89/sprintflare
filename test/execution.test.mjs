@@ -6,6 +6,17 @@ import { createBridge, executionStamp, normalize, resolveQuestions, resumeCampai
 import { setup } from './support.mjs';
 import { basicFields } from '../src/simulation/fixtures.mjs';
 
+import { createChromeKit } from '../src/browser/kit.mjs';
+import { frame, messages } from '../src/browser/native.mjs';
+import { identify, nextPosting } from '../src/browser/identity.mjs';
+import { contactEvidence } from '../src/profile/contact.mjs';
+import { mailboxProof } from '../src/browser/extension/identity.js';
+import { pageOperation } from '../src/browser/extension/inspect.js';
+import { hash } from '../src/common/safety.mjs';
+import { spawn, spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+
 const select = (label) => ({ label, type: 'radio', options: ['Yes', 'No'], required: true });
 const choices = [
   select('Are you open to being considered for other roles?'),
@@ -495,4 +506,246 @@ test('MCP form review inherits ranked policy unless the caller explicitly select
   assert.equal(await first(), items[1].id);
   assert.equal(await first('given'), items[0].id);
   assert.equal(await first('public-first'), items[2].id);
+});
+
+test('Chrome routing separates approved resume contact, primary profile, mailbox and queued posting', async t => {
+  const a = offer(901, { login: 'existing' }), b = offer(902);
+  const { w } = setup(t, { jobs: [a, b] });
+  const email = w.db.get('profile').email;
+  assert.deepEqual(contactEvidence(email + ' ' + email, email), { count: 1, status: 'matched' });
+  assert.equal(contactEvidence(email + ' other@example.org', email).status, 'ambiguous');
+  assert.equal(contactEvidence('Not supplied', email).status, 'missing');
+  assert.equal(contactEvidence(email.replace('@', '+alt@'), email).status, 'different');
+  const nonce = '1'.repeat(64), match = hash(nonce + '\n' + email.toLowerCase());
+  const id = (primary, mailbox) => identify(w, nonce, { primary, mailbox, urlKey: null });
+  assert.equal(id(match, null).route.mailbox, 'unknown');
+  assert(!id(hash('other'), null).usable);
+  assert(!id(match, hash('another')).usable);
+  assert(id(null, match).usable);
+  assert(!id(hash('other'), match).canWrite);
+  assert(!id(hash('stale\n' + email), null).usable);
+  assert(!JSON.stringify(id(match, match)).includes(email));
+  const { call } = await client(t, w);
+  assert((await call('capabilities', {})).execution.chromeReview);
+  for (const job of [a,b]) await call('browser_request', { id: job.id, action: 'inspect' });
+  assert.equal(nextPosting(w, 'aaff1234', id(match, null).route).url, b.url);
+  assert.equal(nextPosting(w, 'aaff1234', id(match, null).route).url, b.url);
+  const hints = (await call('browser_status', { id: b.id })).sightings;
+  assert.deepEqual(hints.map(x => x.tag), ['aaff1234']);
+  assert(!JSON.stringify(hints).includes(email));
+  assert(!JSON.stringify(hints).includes(match));
+  await call('browser_request', { id: b.id, action: 'cancel' });
+  assert.equal(nextPosting(w).url, a.url);
+  const { launchLocalBrowser } = await import('./browser.mjs');
+  const browser = await launchLocalBrowser();
+  t.after(() => browser.close());
+  const tab = await browser.newPage({ serviceWorkers: 'block' });
+  const header = '<header role="banner"><a href="https://accounts.google.com/SignOutOptions" aria-label="Account (' +
+    email + ')">Profile</a></header>';
+  await tab.route('**/*', r => r.fulfill({ contentType: 'text/html', body: header + '<p>other@example.org</p>' }));
+  await tab.goto('https://mail.google.com/mail/u/2/#inbox');
+  assert.equal(await tab.evaluate(mailboxProof, nonce), match);
+  await tab.setContent(header + header);
+  assert.equal(await tab.evaluate(mailboxProof, nonce), null);
+  await tab.goto('https://mail.google.com.example.org/mail/u/2/');
+  assert.equal(await tab.evaluate(mailboxProof, nonce), null);
+});
+
+const posix = ['darwin', 'linux'].includes(process.platform);
+test('Chrome review traverses MCP, native frames, popup and an intercepted form with one durable attempt',
+  { skip: !posix, timeout: 60000 }, async t => {
+  const job = offer(921), { id } = job;
+  const { w, home, dir } = setup(t, { jobs: [job] });
+  const kit = createChromeKit(home, join(dir, "Candidate's kit"));
+  const host = JSON.parse(readFileSync(join(kit.folder, 'org.sprintflare.browser.json')));
+  const origin = 'chrome-extension://' + kit.extensionId + '/';
+  const root = join(kit.folder, 'Extension');
+  const manifest = JSON.parse(readFileSync(join(root, 'manifest.json')));
+  assert.deepEqual(host.allowed_origins, [origin]);
+  assert(!manifest.host_permissions && !manifest.background && !manifest.content_scripts && !kit.registered);
+  assert.throws(() => createChromeKit(home, join(home, 'forbidden')));
+  assert.throws(() => createChromeKit(home, kit.folder));
+  const denied = spawnSync(host.path, ['chrome-extension://' + 'a'.repeat(32) + '/'], { timeout: 4000 });
+  assert.equal(denied.status, 1);
+  assert.equal(denied.stdout.length, 0);
+  const { call } = await client(t, w);
+  const request = (action, fails = false) => call('browser_request', { id, action }, fails);
+  const status = () => call('browser_status', { id });
+  const { launchLocalBrowser } = await import('./browser.mjs');
+  const browser = await launchLocalBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ serviceWorkers: 'block' });
+  const html = '<h1>' + job.title + '</h1><form action="/submit" method="post" enctype="multipart/form-data">' +
+    '<label for="a">Full name</label><input name="name" required id="a">' +
+    '<label for="b">Email address</label><input name="email" required type="email" id="b">' +
+    '<label for="c">Resume</label><input name="pdf" type="file" required id="c">' +
+    '<button type="submit">Submit application</button></form>';
+  const attempts = [];
+  await page.route('**/*', route => {
+    const r = route.request();
+    if (r.method() === 'GET' && r.url() === job.url)
+      return route.fulfill({ contentType: 'text/html', body: html });
+    if (r.method() === 'POST' && r.url() === 'https://jobs.example.org/submit') {
+      attempts.push({ phase: w.db.get('host', id)?.phase, bytes: r.postDataBuffer() });
+      return route.fulfill({ status: 204 });
+    }
+    return route.abort();
+  });
+  await page.goto(job.url);
+  // Exercise the shipped popup with test doubles only for privileged Chrome APIs.
+  // The isolated HTTPS page, launcher, host and SQLite journal are real local components.
+  async function popup(options = {}) {
+    const child = spawn(host.path, [origin], { stdio: ['pipe', 'pipe', 'pipe'] });
+    t.after(() => { if (child.exitCode === null) child.kill(); });
+    const win = await browser.newPage({ serviceWorkers: 'block' });
+    win.setDefaultTimeout(10000);
+    await win.route('**/*', route => {
+      const url = new URL(route.request().url()), name = url.pathname.slice(1);
+      if (url.origin !== 'https://popup.example.org' || !['popup.html','popup.css','popup.js','inspect.js','identity.js','router.html','router.js'].includes(name))
+        return route.abort();
+      return route.fulfill({ path: join(root, name) });
+    });
+    const iterator = messages(child.stdout);
+    const events = [];
+    await win.exposeFunction('bridge', async value => {
+      const payload = frame(value);
+      child.stdin.write(payload.subarray(0, 3));
+      child.stdin.write(payload.subarray(3));
+    });
+    await win.exposeFunction('receive', async () => {
+      const { value } = await iterator.next();
+      events.push(value?.kind);
+      return value || null;
+    });
+    await win.exposeFunction('operate', async input => {
+      try { return await page.evaluate(pageOperation, input); }
+      catch { return null; }
+    });
+    await win.addInitScript(({ url, email }) => {
+      window.chrome = {
+        tabs: { query: async () => [{ id: 15, url }] },
+        storage: { session: { get: async () => ({}), set: async () => {} } },
+        identity: { getProfileUserInfo: async () => ({ email }) },
+        runtime: { connectNative(name) {
+          if (name !== 'org.sprintflare.browser') throw Error('Host mismatch');
+          let closed = false;
+          return { postMessage: x => window.bridge(x), disconnect() { closed = true; },
+            onDisconnect: { addListener() {} }, onMessage: { async addListener(h) {
+              while (!closed) {
+                const msg = await window.receive();
+                if (!msg) return;
+                h(msg);
+              }
+            } } };
+        } },
+        scripting: { executeScript: async ({ target, world, func, args }) => {
+          if (world !== 'ISOLATED' || target.tabId !== 15 || func.name !== 'pageOperation' ||
+              (args[0].shape && target.documentIds?.[0] !== 'doc')) throw Error('Target mismatch');
+          return [{ documentId: 'doc', frameId: 0, result: await window.operate(args[0]) }];
+        } },
+      };
+    }, { url: options.url || job.url, email: options.email || w.db.get('profile').email });
+    await win.goto('https://popup.example.org/' + (options.router ? 'router.html' : 'popup.html'));
+    const click = name => win.getByRole('button', { name, exact: true }).click();
+    const expect = async title => {
+      try { await win.getByRole('heading', { name: title, exact: true }).waitFor(); }
+      catch (e) { console.error(events, await win.locator('#task').textContent(), child.exitCode); throw e; }
+    };
+    const close = async () => { child.stdin.end(); await win.close(); };
+    return { win, click, expect, close, events };
+  }
+  await request('inspect');
+  const mismatch = await popup({ router: true, email: 'different@example.org' });
+  await mismatch.expect('Routing stopped');
+  assert(!('sightings' in await status()));
+  await mismatch.close();
+  const ready = await popup({ router: true });
+  await ready.expect('Posting ready for review');
+  assert.equal(await ready.win.locator('#site').textContent(), job.url);
+  assert.equal((await status()).sightings[0].primary, 'matched');
+  await ready.click('Stop routing');
+  await ready.expect('Routing stopped');
+  await ready.close();
+  const wrong = await popup({ email: 'different@example.org' });
+  await wrong.expect('No matching route');
+  await wrong.close();
+  const stale = await popup({ url: job.url + '/other' });
+  await stale.expect('Profile matched');
+  await stale.close();
+  const input = { step: 'inspect', urlKey: hash(job.url) };
+  await page.setContent('<input type="password" value="fictional" required>');
+  const login = await page.evaluate(pageOperation, input);
+  assert.equal(login.route, 'login');
+  assert(!JSON.stringify(login).includes('fictional'));
+  await assert.rejects(page.evaluate(pageOperation, { ...input, step: 'shape' }));
+  await page.setContent(html + '<p>I accept arbitration</p>');
+  await assert.rejects(page.evaluate(pageOperation, { ...input, step: 'shape' }));
+  await page.setContent(html);
+  const count = await popup();
+  await count.click('Inspect fields');
+  await count.expect('Status: inspected');
+  await count.close();
+  assert.equal((await status()).coverage.invalidRequired, 3);
+  await request('scan');
+  const scan = await popup();
+  await scan.click('Inspect fields');
+  await scan.expect('Status: matched');
+  await scan.close();
+  assert.equal((await w.resume(id)).verdict, 'ready-for-review');
+  await request('submit_application', true);
+  await request('fill_form');
+  const cancelled = await popup();
+  await cancelled.click('Inspect fields');
+  await cancelled.win.locator('#details').waitFor();
+  await request('cancel');
+  await cancelled.click('Fill and check');
+  await cancelled.expect('Review stopped');
+  await cancelled.close();
+  assert.equal(await page.locator('#a').inputValue(), '');
+  await request('fill_form');
+  const fill = await popup();
+  await fill.click('Inspect fields');
+  await fill.click('Fill and check');
+  await fill.expect('Status: filled');
+  assert.deepEqual(fill.events.filter(x => x === 'control'), ['control', 'control']);
+  await fill.close();
+  assert.equal(await page.locator('#b').inputValue(), w.db.get('profile').email);
+  await request('submit_application', true);
+  const validate = async () => {
+    await request('validate_application');
+    const v = await popup();
+    await v.click('Inspect fields');
+    await v.click('Check answers');
+    await v.expect('Status: validated');
+    await v.close();
+  };
+  await validate();
+  await request('submit_application');
+  await page.locator('form').evaluate(form => form.action = '/different');
+  const changed = await popup();
+  await changed.click('Inspect fields');
+  await changed.expect('Review stopped');
+  await changed.close();
+  assert(!w.db.get('host', id));
+  await request('cancel');
+  await page.locator('form').evaluate(form => form.action = '/submit');
+  await validate();
+  await request('submit_application');
+  const send = await popup();
+  await send.click('Inspect fields');
+  await send.win.locator('#ack').waitFor();
+  assert(await send.win.locator('#next').isDisabled());
+  assert.equal(attempts.length, 0);
+  await send.win.locator('#agree').check();
+  await send.click('Submit once');
+  await send.expect('Status: reconcile');
+  await send.close();
+  await page.waitForLoadState();
+  assert.equal(attempts.length, 1);
+  assert.equal(attempts[0].phase, 'pending');
+  assert(attempts[0].bytes.includes('Resume.pdf'));
+  assert.equal((await status()).status, 'reconcile');
+  await request('submit_application', true);
+  assert.equal(w.db.get('host', id).events.length, 1);
+  assert(!JSON.stringify(await status()).includes(w.db.get('profile').email));
 });
