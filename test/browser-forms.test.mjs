@@ -8,6 +8,38 @@ import { decisionFor, resolveFields } from '../src/campaign/questions.mjs';
 import { renderResume } from '../src/resume/pdf.mjs';
 import { evaluate } from '../src/campaign/evaluate.mjs';
 
+test('settled form rejects a different attachment with the same name and length after blur', async (t) => {
+  const browser = await launchLocalBrowser();
+  t.after(() => browser.close());
+  const { context, page, refused, errors } = await isolated(browser);
+  try {
+    const job = exampleJob(0, { changes: { fields: [{ label: 'Resume', type: 'file', required: true }] } });
+    const plan = resolveFields(job, sample(), demoPolicy());
+    assert.equal(plan[0].state, 'attachment');
+    const load = page.setContent.bind(page);
+    t.mock.method(page, 'setContent', async (html) => {
+      await load(html);
+      await page.locator('input[type=file]').evaluate((input) => {
+        input.addEventListener('change', () => input.focus(), { once: true });
+        input.addEventListener('blur', () => {
+          const file = input.files[0];
+          const transfer = new DataTransfer();
+          transfer.items.add(new File([new Uint8Array(file.size)], file.name, { type: file.type }));
+          input.files = transfer.files;
+          input.dataset.swapped = 'yes';
+        }, { once: true });
+      });
+    });
+    const approved = Buffer.from('Fictional packet for this listing');
+    const failure = await exercise(page, job, 'custom', plan, approved).then(() => null, (e) => e);
+    assert.equal(await page.locator('input[type=file]').getAttribute('data-swapped'), 'yes');
+    assert.match(failure?.message || 'replacement went undetected', /settled form.*document/i);
+    assert.deepEqual([refused, errors], [[], []]);
+  } finally {
+    await context.close();
+  }
+});
+
 test('website controls: four URL inputs settle without duplicate links or disclosures to unrelated slots', async (t) => {
   const browser = await launchLocalBrowser();
   t.after(() => browser.close());

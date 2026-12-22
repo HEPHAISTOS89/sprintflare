@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planFormWave, formTracks, createFormReviewer } from '../src/campaign/form-wave.mjs';
+import { bindFormPage } from '../src/campaign/readback.mjs';
 import { normalize } from '../src/discovery/jobs.mjs';
 import { archiveRecords } from '../src/discovery/history.mjs';
 const item = (n, change = {}) => ({
@@ -15,6 +16,72 @@ const plan = (items, options = {}, tracks = {}) =>
   planFormWave({ transport: 'independent-tabs', items, ...options }, tracks);
 const account = { portal: 9, tenant: 1, identity: 4 };
 const signedIn = { access: 'session', portal: 9, target: account, presented: account };
+test('local snapshots seal the baseline, compare independent values and return only slot numbers', () => {
+  const role = 'fixture-posting-A';
+  const cv = Buffer.from('bytes for one particular role');
+  const expected = {
+    posting: role,
+    controls: [
+      { key: 'cv', label: 'Your PDF', field: 'document', type: 'file', required: true, values: [cv] },
+      { key: 's', label: 'Stack', field: 'skills', type: 'select', required: true, values: ['Red', 'Blue'] },
+      { key: 'l', label: 'Profiles', field: 'links', type: 'url', required: false, values: ['first', 'second'] },
+      { key: 'v', label: 'Terms', field: 'consent', type: 'checkbox', required: false, values: [] },
+      { key: 'p', label: 'Annual', field: 'pay', type: 'number', required: true,
+        values: ['81250', 'USD', 'year', 'base'] },
+    ],
+  };
+  const settle = bindFormPage(expected);
+  const fresh = structuredClone(expected);
+  const review = (raw) => plan([item(1, { phase: 'review', ...settle(raw) })]);
+  const clean = settle(fresh);
+  assert.deepEqual(clean.readback[2], { field: 'document', expected: [1], observed: [1] });
+  assert.doesNotMatch(JSON.stringify(clean), /fixture|Your PDF|81250|Blue|first|USD|[a-f0-9]{24}/);
+  cv.fill(0);
+  expected.controls[4].values[0] = '4040';
+  assert.deepEqual(review(expected).next[0].differences, ['document', 'pay']);
+  fresh.controls[1].values.reverse();
+  fresh.controls.reverse();
+  assert.equal(review(fresh).next[0].action, 'review-only');
+  const get = (k) => fresh.controls.find((c) => c.key === k);
+  get('l').values.reverse();
+  get('s').values.push('Red');
+  get('cv').values = null;
+  assert.deepEqual(review(fresh).next[0].differences, ['document', 'skills', 'links']);
+  get('v').values = [true];
+  assert.equal(review(fresh).held[0].reason, 'consent');
+  assert.equal(review({ ...fresh, posting: 'fixture-posting-B' }).held[0].reason, 'posting');
+  assert.equal(review(null).held[0].reason, 'posting');
+  assert.equal(review(null).authorized, false);
+});
+test('local snapshots catch new, relabelled and missing controls and hold unanswered required items', () => {
+  const q = { key: 't', label: 'This summer?', type: 'radio', required: true, field: 'answer', values: ['Yes'] };
+  const page = (...controls) => ({ posting: 'example', controls });
+  const compare = bindFormPage(page(q));
+  for (const controls of [[{ ...q, label: 'Permanently?' }], [{ ...q, required: false }],
+    [q, { ...q, key: 'new' }], [{ ...q, type: 'select' }], []]) {
+    const result = plan([item(1, { ...compare(page(...controls)), phase: 'review' })]);
+    assert.equal(result.next[0].action, 'read-back');
+    assert.ok(result.next[0].differences.includes('field-set'));
+  }
+  const blank = page({ ...q, values: [] });
+  for (const observed of [blank, page(q), page({ ...q, values: null })]) {
+    const held = plan([item(1, bindFormPage(blank)(observed)), item(2)]);
+    assert.deepEqual(held.held, [{ id: item(1).id, reason: 'required' }]);
+    assert.equal(held.next[0].id, item(2).id);
+  }
+  assert.throws(() => bindFormPage(page()));
+  assert.throws(() => bindFormPage(page({ ...q, values: null })));
+  assert.throws(() => bindFormPage(page({ ...q, values: ['  '] })));
+  const many = new Uint8Array(1000000);
+  assert.throws(() => compare(page({ ...q, field: 'document', type: 'file', values: Array(17).fill(many) })));
+  assert.throws(() => compare(page(q, q)));
+  assert.throws(() => compare(page(...Array.from({ length: 31 }, (_, i) => ({ ...q, key: String(i) })))));
+  assert.throws(() => compare(page({ ...q, type: 'password' })));
+  assert.throws(() => compare(page({ ...q, field: 'document', type: 'file', values: ['same.pdf'] })));
+  assert.throws(() => compare(page({ ...q, field: 'document', type: 'file', values: [new Uint8Array()] })));
+  assert.throws(() => compare(page({ ...q, session: 'ignored' })));
+  assert.throws(() => plan([item(1, { readback: page(q) })]));
+});
 test('form readers contain exceptions, serialize recovery and never dispatch access or final controls', async () => {
   let active = 0, peak = 0;
   const visited = [], gate = Promise.withResolvers();
