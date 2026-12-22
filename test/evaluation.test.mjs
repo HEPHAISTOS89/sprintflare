@@ -324,8 +324,7 @@ test('normalize only known employment labels, respect a full-time internship and
     'priority'
   );
   assert.equal(
-    fit({ employment: 'Intern', workplace: 'Hybrid' }, { employment: 'internship', workMode: 'hybrid' })
-      .band,
+    fit({ employment: 'Intern', workplace: 'Hybrid' }, { employment: 'internship', workMode: 'hybrid' }).band,
     'priority'
   );
   assert.equal(
@@ -337,8 +336,7 @@ test('normalize only known employment labels, respect a full-time internship and
     'excluded'
   );
   assert.equal(
-    fit({ employment: 'Full-time', title: 'Internship Program Manager' }, { employment: 'internship' })
-      .band,
+    fit({ employment: 'Full-time', title: 'Internship Program Manager' }, { employment: 'internship' }).band,
     'excluded'
   );
   assert.equal(fit({ employment: 'Temporary to permanent' }, { employment: 'full_time' }).band, 'review');
@@ -678,4 +676,106 @@ test('a degree field or an interest is not evidence of a hard technical skill re
     description: 'Minimum qualifications: Interest in machine learning with hands-on experience in PyTorch.',
   });
   assert.ok(strict.missing.includes('PyTorch'));
+});
+
+test('a neighboring preference or negation cannot downgrade a hard skill or create a requirement', () => {
+  const terms = (clause) =>
+    Object.fromEntries(fit({ description: clause }).requirements.map((r) => [r.skill, r.status]));
+  for (const text of [
+    'Python required, Java preferred.',
+    'Python is required and Java is preferred.',
+    'Java (preferred), Python (required).',
+    'Python obligatoire et Java serait un plus.',
+    'Compétences requises : Python. Une connaissance de Java serait un plus.',
+  ])
+    assert.deepEqual(terms(text), { Python: 'required', Java: 'preferred' }, text);
+  for (const text of [
+    'Required: Python, not Java.',
+    'Required: Python. Java is not needed.',
+    'Python required, Java is not required.',
+    'We need Python but you will not need experience with Java.',
+    'Python est requis. Java n’est pas exigé.',
+  ])
+    assert.deepEqual(terms(text), { Python: 'required' }, text);
+  assert.deepEqual(terms('Python and Java required, SQL and Kotlin a plus.'), {
+    Python: 'required',
+    Java: 'required',
+    SQL: 'preferred',
+    Kotlin: 'preferred',
+  });
+  assert.deepEqual(terms('You will excel in the role and spark new interest in our work.'), {});
+  assert.deepEqual(terms('Required: Microsoft Excel in a team. Use Apache Spark in this role.'), {
+    Excel: 'required',
+    Spark: 'mentioned',
+  });
+});
+
+test('an ambiguous technology slash does not silently impose both or grant a perfect score', () => {
+  for (const pair of ['Python/Rust', 'C/C++', 'PostgreSQL / MySQL']) {
+    const result = fit({ description: 'Experience required: ' + pair + '. Build services.' });
+    assert.ok(result.issueCodes.includes('alternatives'), pair);
+    assert.equal(result.score, null);
+    assert.equal(result.band, 'review');
+  }
+  const clean = fit({ description: 'Required: Python, CI/CD and A/B testing with Java.' });
+  assert.ok(!clean.issueCodes.includes('alternatives'));
+});
+
+test('eligibility distinguishes passive bans from no need, visa-specific exceptions and narrower horizons', () => {
+  const current = {
+    kind: 'sponsorship',
+    confirmed: '2026-12-10',
+    expires: '2027-01-02',
+    period: null,
+    value: true,
+    horizon: 'now',
+    country: 'US',
+  };
+  const classify = (clause, decisions = []) =>
+    fit({ description: description(clause) }, {}, p, { decisions });
+  for (const text of [
+    'Sponsorship for this position is not available.',
+    'Sponsorship is unavailable.',
+    'We are unable to sponsor applicants.',
+    'You must be eligible to work without current or future sponsorship.',
+    'Visa sponsorship will not be provided.',
+    'We do not offer employment visa sponsorship.',
+    'We are unable to provide sponsorship for this role.',
+  ]) {
+    assert.equal(classify(text).band, 'review', text);
+    assert.equal(classify(text, [current]).band, 'excluded', text);
+  }
+  for (const text of [
+    'You do not need visa sponsorship.',
+    'We do not require visa sponsorship.',
+    'Visa sponsorship is not required.',
+    'No sponsorship is needed.',
+    'We do not discriminate based on sponsorship status.',
+  ])
+    assert.equal(classify(text, [current]).band, 'priority', text);
+  for (const text of [
+    'We cannot sponsor H-1B visas.',
+    'We do not offer sponsorship in the future.',
+    'We cannot offer sponsorship except for some positions.',
+    'We do not provide sponsorship for this job. Visa sponsorship may be available.',
+  ])
+    assert.equal(classify(text, [current]).band, 'review', text);
+});
+
+test('later mandatory cutoffs survive optional ones; alternative dates, degrees and ranges require review', () => {
+  const check = (s) => fit({ description: description(s) });
+  assert.equal(check('Preferred: graduate by June 2026. Must graduate after May 2028.').band, 'excluded');
+  assert.equal(check('Must graduate before June 2026 or after March 2028.').band, 'review');
+  assert.equal(check('Must graduate before June 2026 or be pursuing a master’s.').band, 'review');
+  assert.equal(
+    check('Must graduate between May 2029 and August 2029 or be enrolled in a doctoral program.').band,
+    'review'
+  );
+  assert.equal(check('Required: 2-5 years of experience.').band, 'review');
+  assert.equal(check('Preferred: 2-5 years of experience.').band, 'priority');
+  assert.ok(
+    check('Required: degree in computer science or equivalent experience.').issueCodes.includes('discipline')
+  );
+  assert.equal(check('Preferred: degree in computer science or equivalent experience.').band, 'priority');
+  assert.equal(check('Experience with Python in a data science team.').band, 'priority');
 });

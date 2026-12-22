@@ -250,8 +250,9 @@ export function skillTerms(text, extra = []) {
     'C++': /\bObjective-C\+\+/g,
     Testing: /\b(?:A\/B|usability|hypothesis) testing\b/gi,
     React: /\bReact (?:Native|to|quickly|promptly|appropriately)\b/gi,
-    Spark: /\bspark (?:innovation|creativity|curiosity|change|interest|conversation|joy|collaboration)\b/gi,
-    Excel: /\bexcel (?:at|in a|in an|in this|under|as a|as an)\b/gi,
+    Spark:
+      /(?<!Apache )\bspark (?:(?:new|renewed|greater|a|the|your) )?(?:innovation|creativity|curiosity|change|interest|conversations?|joy|collaboration|ideas?|debate)\b/gi,
+    Excel: /(?<!Microsoft )\bexcel (?:at|in (?:a|an|this|the|our|their|your)|under|as (?:a|an))\b/gi,
     Swift: /\bswift (?:action|response|resolution|delivery|decisions?|turnaround)\b/gi,
     Marketing: /\bEmail marketing\b/gi,
     Analysis:

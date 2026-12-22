@@ -115,7 +115,7 @@ export function optionalCondition(text, index) {
   const lead = prefix.split(split).at(-1).slice(-120);
   const clause = lead + text.slice(index, index + 240).split(split)[0];
   if (
-    /\b(?:not required|not mandatory|optional|recommended|preferred|preferably|ideally|desired|nice.to.have|a plus|would be a plus|souhait[ée]e?s?|facultati(?:f|ve)s?)\b/i.test(
+    /\b(?:not required|not mandatory|not needed|optional|recommended|preferred|preferably|ideally|desired|nice.to.have|a plus|would be a plus|un plus|un atout|souhait[ée]e?s?|facultati(?:f|ve)s?)(?!\p{L})/iu.test(
       clause
     )
   )
@@ -136,8 +136,18 @@ export function sponsorshipBan(text) {
       /(?:without |no )?(?:visa )?sponsorship (?:for |of )?(?:an? )?export (?:license|licence|authorization)/gi,
       ''
     );
-  return /(?:no (?:visa |employer |employment |immigration )?sponsorship|(?:cannot|can.not|unable to|does not|will not|do not|not able to)\b[^.]{0,48}\b(?:offer |provide )?(?:visa |employment |work |immigration )?sponsor(?:ship)?\b|without (?:the need for )?(?:visa |employer |employment )?sponsorship|sponsorship (?:is )?not (?:available|provided|offered))/i.test(
+  // "You do not need sponsorship" and "we do not provide
+  // sponsorship" are not interchangeable. Bind the negation to its verb.
+  return /\b(?:no (?:(?:visa|employer|employment|immigration) ){0,2}sponsorship|(?:cannot|can not|can['’]t|unable to|does not|will not|do not|not able to|don['’]t|doesn['’]t|won['’]t)\s+(?:(?:currently|at this time|offer|provide|support|arrange|any|a|visa|employment|employer|work|immigration|be able to) ){0,6}sponsor(?:ship|ing)?|without (?:the need for |requiring |any )?(?:current (?:or|and) future )?(?:visa |employer |employment )?sponsorship|sponsorship (?:is )?unavailable|sponsorship(?: for (?:this|the) (?:position|job|role|internship))? (?:(?:is|will be) not |will not be |not )(?:available|provided|offered))\b/i.test(
     clean
+  );
+}
+// Do not decide eligibility on the first branch of a date alternative.
+export function graduationAlternative(text, match) {
+  const end = match.index + match[0].length;
+  return (
+    /\bor\s*$/i.test(text.slice(Math.max(0, match.index - 15), match.index)) ||
+    /^\s*[,;]?\s*(?:or\b|and\/or\b|\/)/i.test(text.slice(end, end + 30))
   );
 }
 export function constraintChecks(job, profile, policy) {
@@ -151,15 +161,19 @@ export function constraintChecks(job, profile, policy) {
     if (optionalCondition(text, exp.index) || /\bno\s+(?:prior )?$/i.test(text.slice(0, exp.index))) continue;
     const n = Number(exp[2]);
     const before = text.slice(Math.max(0, exp.index - 100), exp.index);
+    const range = /\d\s*(?:[-–—]|to)\s*$/i.test(before);
     const strict =
       !!(exp[1] || exp[3]) ||
       /\b(?:required|mandatory)\b/i.test(exp[0]) ||
       /\b(?:minimum|basic|required) (?:requirements|qualifications)\s*:?\s*•?\s*$/i.test(before);
-    if (!strict && !/\b(?:experience|requirements?|qualifications?)\s*:\s*$/i.test(before)) continue;
+    if (!range && !strict && !/\b(?:experience|requirements?|qualifications?)\s*:\s*$/i.test(before))
+      continue;
     const qualified =
       /\b(?:related|relevant|equivalent|in |with |full.time|prior|industry|or|including|preferred)\b/i.test(
         exp[0]
-      ) || /(?:\d\s*(?:[-–—]|to)\s*|\bor\s*)$/i.test(before);
+      ) ||
+      range ||
+      /\bor\s*$/i.test(before);
     const status =
       !strict || typeof profile.experienceYears !== 'number' || qualified
         ? 'verify'
@@ -172,7 +186,9 @@ export function constraintChecks(job, profile, policy) {
         ? 'Below the stated experience minimum'
         : status === 'satisfied'
           ? 'Experience minimum met'
-          : 'Check the ' + n + '-year experience requirement',
+          : range
+            ? 'Review the stated experience range'
+            : 'Check the ' + n + '-year experience requirement',
       exp[0],
       status
     );
@@ -184,10 +200,12 @@ export function constraintChecks(job, profile, policy) {
     if (!optionalCondition(text, gpa.index))
       add('grade', 'Compare the required GPA, scale and program personally', gpa[0]);
   }
-  const rule = text.match(
-    /\b(?:must (?:graduate|be graduating)|graduat(?:ion|e|ing)(?: date)?(?: must be)?) (before|after|by|no earlier than|no later than) ([a-z]{3,10}) (20\d\d)/i
-  );
-  if (rule && monthNumber(rule[2]) && !optionalCondition(text, rule.index)) {
+  const cutoffs = [
+    ...text.matchAll(
+      /\b(?:must (?:graduate|be graduating)|graduat(?:ion|e|ing)(?: date)?(?: must be)?) (before|after|by|no earlier than|no later than) ([a-z]{3,10}) (20\d\d)/gi
+    ),
+  ].filter((rule) => monthNumber(rule[2]) && !optionalCondition(text, rule.index));
+  for (const rule of cutoffs) {
     const date = rule[3] + '-' + String(monthNumber(rule[2])).padStart(2, '0');
     const actual = profile.educationDate?.slice(0, 7) || profile.educationMonth;
     const op = key(rule[1]);
@@ -199,7 +217,11 @@ export function constraintChecks(job, profile, policy) {
           : op === 'no earlier than'
             ? actual >= date
             : actual <= date;
-    const ambiguous = Object.hasOwn(seasons, key(rule[2])) || !actual;
+    const ambiguous =
+      cutoffs.length > 1 ||
+      graduationAlternative(text, rule) ||
+      Object.hasOwn(seasons, key(rule[2])) ||
+      !actual;
     add(
       'graduation',
       ambiguous
@@ -240,6 +262,15 @@ export function constraintChecks(job, profile, policy) {
       study[0],
       known ? 'satisfied' : 'verify'
     );
+  }
+  if (!checks.some((item) => item.kind === 'discipline')) {
+    const field = [
+      ...text.matchAll(
+        /\b(?:degree|degree program|major|master['’]?s|bachelor['’]?s|ph\.?d\.?)\s+in\s+[a-z][^.;•]{0,100}/gi
+      ),
+    ].find((m) => !optionalCondition(text, m.index));
+    if (field)
+      add('discipline', 'Check the required degree field or permitted equivalent experience', field[0]);
   }
   if (!study) {
     const student = text.match(
