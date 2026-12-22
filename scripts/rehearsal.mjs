@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import { Workspace } from '../src/campaign/workspace.mjs';
+import { createFormReviewer } from '../src/campaign/form-wave.mjs';
 import { hash, loadJson } from '../src/common/safety.mjs';
 import { PROVIDERS } from '../src/discovery/boards.mjs';
 import { sample, exampleJob, occupations, demoPolicy } from '../src/simulation/fixtures.mjs';
@@ -14,8 +15,9 @@ import { expectedRoles } from './profiles.mjs';
 import { exercise } from '../test/practice.mjs';
 import { launchLocalBrowser, isolated } from '../test/browser.mjs';
 
-export async function fullExercise(n = 12) {
+export async function fullExercise(n = 12, workers = 1) {
   assert(Number.isInteger(n) && n >= 4 && n <= 300, 'Choose a sample from 4 to 300.');
+  assert(Number.isInteger(workers) && workers >= 1 && workers <= 4, 'Choose 1 to 4 isolated readers.');
   const start = performance.now();
   const clock = () => Math.round(performance.now() - start);
   const home = mkdtempSync(join(tmpdir(), 'Sprintflare disconnected lab '));
@@ -84,7 +86,10 @@ export async function fullExercise(n = 12) {
     const indexed = new Map(replay.results.map((r) => [r.id, r]));
     browser = await launchLocalBrowser();
     const testedLayouts = new Set();
-    for (const [i, job] of jobs.entries()) {
+    let opened = 0, peak = 0, checked = 0, waves = 0;
+    const completed = new Set(), errorsByRole = new Map();
+    const slots = new Map(jobs.map((job, i) => [job.id, i]));
+    const inspect = async (i, job) => {
       const { path } = byID.get(job.id);
       const folder = dirname(path);
       const report = loadJson(join(folder, 'review.json'));
@@ -131,8 +136,11 @@ export async function fullExercise(n = 12) {
         expected
       );
       counts.verifiedDocuments++;
-      // New isolated context per job: storage and controls cannot leak.
+      // No shared picker or focus: an offline context, in-memory fixture
+      // and simulation-only controls per job. Never reuse a session.
       const { context, page, refused, errors } = await isolated(browser);
+      opened++;
+      peak = Math.max(peak, opened);
       try {
         await context.setOffline(true);
         const done = await exercise(page, job, job.provider, row.fields, pdf);
@@ -149,10 +157,48 @@ export async function fullExercise(n = 12) {
         testedLayouts.add(job.provider);
       } finally {
         await context.close();
+        opened--;
       }
-      if ([1, 10, 50, 100, n].includes(i + 1)) milestones.push({ forms: i + 1, cumulativeMs: clock() });
+      checked++;
+      if ([1, 10, 50, 100, n].includes(checked)) milestones.push({ forms: checked, cumulativeMs: clock() });
+    };
+    const review = createFormReviewer(async ({ id, action }) => {
+      const i = slots.get(id);
+      try {
+        assert.equal(action, 'review-draft');
+        assert(!completed.has(id));
+        await inspect(i, jobs[i]);
+        completed.add(id);
+        return 'read-back';
+      } catch (error) {
+        errorsByRole.set(id, error);
+        return 'mismatch';
+      }
+    });
+    const startForms = clock();
+    for (let i = 0; i < n; i += workers) {
+      const items = jobs.slice(i, i + workers).map((job, slot) => {
+        const binding = { portal: slot + 1, tenant: slot + 1, identity: 1 };
+        return {
+          id: job.id, tab: slot + 1, portal: binding.portal, tenant: binding.tenant, phase: 'draft',
+          ...(job.login === 'new'
+            ? { access: 'session', target: binding, presented: binding,
+                account: { stage: 'authenticated', listing: 'match' } }
+            : { access: 'public' }),
+        };
+      });
+      const { plan, readings } = await review({ transport: 'independent-tabs', limit: workers, items });
+      waves++;
+      if (errorsByRole.size) throw errorsByRole.values().next().value;
+      assert.equal(plan.authorized, false);
+      assert.equal(readings.length, items.length);
+      assert(readings.every((r) => r.result === 'read-back'));
+      assert.equal(opened, 0);
     }
     timings.browserChecked = clock();
+    assert.equal(completed.size, n);
+    assert(peak <= workers && peak >= 1);
+    const forms = { workers, waves, peakContexts: peak, verified: completed.size, elapsedMs: timings.browserChecked - startForms };
     const mandate = w.practicePlan(n);
     mandate.items[0].exercise = 'interrupted';
     mandate.items[1].exercise = 'wrong-account';
@@ -186,6 +232,7 @@ export async function fullExercise(n = 12) {
       checkpoints: 2,
       duplicateImports: 1,
       counts,
+      forms,
       attempts,
       initiallyUncertain: 3,
       heldOnReplay: n,
@@ -208,4 +255,4 @@ export async function fullExercise(n = 12) {
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  console.log(JSON.stringify(await fullExercise(Number(process.argv[2] || 12))));
+  console.log(JSON.stringify(await fullExercise(Number(process.argv[2] || 12), Number(process.argv[3] || 1))));
