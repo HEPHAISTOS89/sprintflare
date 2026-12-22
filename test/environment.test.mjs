@@ -177,3 +177,20 @@ test('a conditional form has acyclic prerequisites and stops using earlier answe
     /controlling field/
   );
 });
+
+test('Engine machine is local to the process: installed apps never imply remote device access', () => {
+  for (const [platform, browser] of [['darwin', 'brave'], ['win32', 'edge'], ['linux', 'chromium']]) {
+    const seen = [];
+    const env = environment(hostInventory({ tools: ['gmail_search', 'browser_open'], browsers: ['in-app'] }),
+      file => { seen.push(file); return file.toLowerCase().includes(browser); }, platform);
+    assert.deepEqual(env.observed.browsers, [browser]);
+    assert.equal(env.observed.scope, 'engine-machine');
+    assert.equal(env.observed.candidateDevice, 'unconfirmed');
+    assert.deepEqual(env.declared.browsers, ['in-app']);
+    assert.equal(env.sessionClaims, 0);
+    assert(!seen.some(p => /profile|history|cache|cookie|passwords|home|users/i.test(p)));
+  }
+  const remote = environment({}, () => false, 'linux');
+  assert.deepEqual(remote.observed.applications, []);
+  assert.equal(remote.plan.mailbox, 'candidate handoff');
+});

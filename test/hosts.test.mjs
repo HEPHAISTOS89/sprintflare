@@ -299,6 +299,22 @@ test('the installed Skill and all four playbooks reference tools that a real MCP
       'allow-public': true,
     });
   const names = new Set((await session.c.listTools()).tools.map((x) => x.name));
+  const { createBridge, browserDirectory, nativeFormPortal, nativeRegistration } = await import('../src/index.mjs');
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const fixture = new Workspace(home);
+  const deny = () => null;
+  const paired = createBridge(fixture, { bound: true, portal: {
+    ...nativeFormPortal({ lookup: deny, grant: deny }),
+    ...nativeRegistration({ lookup: deny, accountStatus: deny }),
+    directory: browserDirectory({ profiles: [{ family: 'in-app', url: 'https://mail.example.org/',
+      page: {}, authorized: deny, selector: 'header' }] }),
+  } });
+  const pairedClient = new Client({ name: 'host', version: '1' });
+  await paired.connect(b);
+  await pairedClient.connect(a);
+  t.after(async () => { await pairedClient.close(); await paired.close(); fixture.close(); });
+  for (const tool of (await pairedClient.listTools()).tools) names.add(tool.name);
   const skill = join(root, 'skills', 'sprintflare'),
     main = readFileSync(join(skill, 'SKILL.md'), 'utf8');
   const refs = [...main.matchAll(/\]\((references\/[a-z]+\.md)\)/g)].map((m) => m[1]);

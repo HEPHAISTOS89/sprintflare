@@ -73,6 +73,14 @@ For `field: "pay"`, pass four temporary aliases in order: **amount, currency, pe
 7. For an application-only email code, keep it inside the approved host. Match the pending form, recipient, authenticated issuer, freshness and one outstanding challenge. A segmented control may accept one character per box; verify settled input and the enabled action locally. Never record or relay the value. Never reuse this authority for login, account recovery, MFA, signing, or a different application. Check the actual receipt separately.
 8. Required does not mean approved. Use the candidate's exact decision for a mandatory application clause only in its reviewed batch and scope. Keep the employer, listing, full wording, terms version and any bundled commitments together. An additional waiver, new signature, changed terms, optional choice or separate contract requires its own review. Never convert a legal decision into a reusable Yes to a factual conflict, government-employment, family or availability question. Do not reinterpret a protected MCP control as an ordinary answer.
 
+### Paired hosts only
+
+Use only methods listed by the connected server. The standard kits do not have these adapters.
+
+- If the person authorized the paired account views, use `career_browser_profiles` with the listing ID. Match the approved contact, not a name. The host selects a preferred view or a single match. Never substitute another account on conflict or sign out the user. Confirm the employer session independently.
+- Only for a separately authorized new account on a confirmed absent tenant, use `career_create_account` once. A pending verification, timeout or ambiguous reply is a hold. Check account status before resuming. Registration never approves a sign-in, a legal clause or a submission.
+- For independent direct forms, `career_fill_forms` takes two to four posting IDs, each with its own fill approval. Check each result; never repeat an entire wave to fix one failure. Validate separately and never send a batch.
+
 ### Optional Chrome routing
 
 - Check the approved contact against the actual resume. When authorized mail connectors are already available, match a unique account by exact address and verify that account's profile before looking for an expected message. Do not read unrelated inboxes, infer a Chrome identity from a mail connector or use a mailbox match as proof of employer sign-in.

@@ -41,6 +41,27 @@ export function createBridge(
   } = {}
 ) {
   const readOnly = w.db.readOnly;
+  const profiles = typeof portal?.directory?.route === 'function';
+  const register = profiles && typeof portal?.account_status === 'function' &&
+    typeof portal?.create_account === 'function';
+  const parallel = ['isolationKey', 'scan', 'fill_form', 'validate_application']
+    .every(k => typeof portal?.[k] === 'function');
+  function machine() {
+    const { mode, registered, grants } = w.access();
+    return {
+      client: clientContext(server.server),
+      localFiles: { mode, registered, grants: grants.length },
+      adapters: {
+        profiles, register, parallelDrafts: parallel ? 4 : 0,
+        login: typeof portal?.authenticate === 'function',
+        verifyAccount: typeof portal?.verify_email === 'function',
+        verifyApplication: verificationHost(portal),
+        submit: typeof portal?.submit_application === 'function',
+        receipt: typeof portal?.verify_submission === 'function',
+      },
+      permission: 'Presence is not a grant. Only the engine machine is observable. Reread on reconnect.',
+    };
+  }
   const chromeReview = !!(bound && !readOnly && !portal && w.db.get('profile') && !w.db.get('demo'));
   assert(!portal || (bound && !onboard && !readOnly && !w.db.get('demo') &&
     !!w.db.get('profile') && typeof portal.grant === 'function'),
@@ -181,6 +202,7 @@ export function createBridge(
     return {
       readOnly,
       host: clientContext(server.server),
+      machine: machine(),
       onboarding: current.onboarding,
       bound,
       workspaceTag: w.db.workspaceId.slice(0, 12),
@@ -226,14 +248,15 @@ export function createBridge(
   );
   tool(
     'environment',
-    'Preview a simulated route or plan a non-executing form review wave. Use opaque listing IDs, local slot numbers and categories only. No values, secrets, messages, URLs or user identifiers.',
-    { inventory: hostContext, id: id.optional(), forms: formWave.optional() },
+    'Check the engine machine and attached adapters first. Optionally preview a simulated route or non-executing form wave. Use opaque listing IDs, local slot numbers and categories only. No values, secrets, messages, URLs or user identifiers.',
+    { inventory: hostContext.optional(), id: id.optional(), forms: formWave.optional() },
     ({ inventory, id, forms }) => {
-      const discovered = hostInventory(inventory),
+      const discovered = hostInventory(inventory || {}),
         job = id ? w.db.get('jobs', id) : null;
       if (id) assert(job && !job.warnings.length, 'Unknown or quarantined posting.');
       return {
         capabilities: environment(discovered),
+        machine: machine(),
         ...(forms ? { wave: workspaceWave(w, forms) } : {}),
         advisoryRoute: job ? selectRoute(job, discovered) : null,
         saved: false,
@@ -310,7 +333,15 @@ export function createBridge(
     { key: id, value: z.union([z.boolean(), z.number(), z.string().max(2000)]) },
     (input) => w.propose({ kind: 'answer', source: clientContext(server.server).family, ...input }),
     { write: true });
+  if (profiles) tool('browser_profiles',
+    'Check authorized account views against the approved contact. No addresses, message content, URLs or session authority.',
+    { id }, ({ id }, { signal }) => execute('browser_profiles', id, signal), { network: true });
+  if (parallel) tool('fill_forms',
+    'Fill two to four isolated public drafts, each with a distinct fill grant. No sign-in, registration or submission.',
+    { ids: z.array(id).min(2).max(4) }, ({ ids }, { signal }) => execute('fill_forms', ids, signal),
+    { network: true, write: true, idempotent: false, destructive: true });
   for (const [name, description] of Object.entries({
+    ...(register && { create_account: 'Request one new account on a pinned employer tenant through a host broker. Separate mailbox, status and creation grants required.' }),
     account_status: 'Check account status via the authorized host. No credentials.',
     authenticate: 'Request the host-managed sign-in step. Never pass passwords, codes or account identifiers.',
     verify_email: 'Check a pre-authorized verification. The host may complete one approved application link or application code challenge. Verify submission separately. No mail, URL or code inputs.',

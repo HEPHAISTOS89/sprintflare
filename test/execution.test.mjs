@@ -926,3 +926,151 @@ test('a new required control changes campaign routing, optional and conditional 
   assert.equal((await call('resolve_questions',{ids})).groups.length,1);
   assert.equal(w.state().decisions.length,0);
 });
+
+test('Machine preflight distinguishes declared tools, paired views and registration across a restart', async t => {
+  const { launchLocalBrowser } = await import('./browser.mjs');
+  const { browserDirectory, nativeRegistration } = await import('../src/index.mjs');
+  const browser = await launchLocalBrowser();
+  t.after(() => browser.close());
+  const jobs = [11, 12].map(n => offer(n, { login: 'new', tenant: 'exampleHR' }));
+  const { w, home } = setup(t, { jobs });
+  const [job, other] = jobs, { id } = job;
+  const direct = await client(t, w);
+  const declared = await direct.call('environment', { inventory: {
+    tools: ['gmail_search', 'browser_open'], agent: 'codex', browsers: ['edge'],
+  } });
+  assert.equal(declared.capabilities.declared.sessions, 0);
+  assert.equal(declared.machine.adapters.profiles, false);
+  assert.equal(declared.machine.client.family, 'other');
+  assert(!direct.tools.some(x => /browser_profiles|create_account|fill_forms/.test(x.name)));
+  const email = w.state().profile.email;
+  const url = 'https://mail.example.org/account';
+  let paired = true;
+  const profiles = [];
+  for (const family of ['firefox', 'in-app']) {
+    const page = await browser.newPage({ serviceWorkers: 'block' });
+    const address = profiles.length ? email : 'different@example.org';
+    await page.route('**/*', r => r.request().url() === url ?
+      r.fulfill({ contentType: 'text/html', body: '<header>' + address +
+        '</header><main>Message mentioning ' + email + '</main>' }) : r.abort());
+    await page.goto(url);
+    profiles.push({ family, page, url, selector: 'header', authorized: () => paired });
+  }
+  const directory = browserDirectory({ profiles });
+  const page = await browser.newPage({ serviceWorkers: 'block' });
+  const origin = new URL(job.url).origin;
+  const signup = origin + '/signup';
+  const action = origin + '/register';
+  let posts = 0;
+  await page.route('**/*', r => {
+    if (r.request().url() === signup && r.request().method() === 'GET')
+      return r.fulfill({ contentType: 'text/html', body:
+        '<form method="post" action="/register"><input type="email" name="email" value="' +
+        email + '" required><button type="submit">Create account</button></form>' });
+    if (r.request().url() === action && r.request().method() === 'POST' &&
+        new URLSearchParams(r.request().postData()).get('email') === email) {
+      posts++;
+      return r.fulfill({ contentType: 'text/html', body: '<h1>Verify email</h1>' });
+    }
+    return r.abort();
+  });
+  await page.goto(signup);
+  let tenant = 'other';
+  const binding = { page, job, url: signup, action, email, notice: 'Create account',
+    mailbox: profiles[1].page, authorized: () => true };
+  const adapter = { ...permissions(w), directory, ...nativeRegistration({
+    lookup: () => binding,
+    accountStatus: async t => ({ posting: t.id, version: t.version, company: t.company,
+      tenant, origin, identityMatched: true, status: posts ? 'awaiting-verification' : 'absent' }),
+  }) };
+  const { call } = await client(t, w, adapter);
+  assert.equal((await call('environment', {})).machine.adapters.register, true);
+  assert.equal((await call('browser_profiles', { id })).status, 'not-authorized');
+  await call('browser_profiles', { id, email }, true);
+  await w.resume(id);
+  adapter.allow(id, 'browser_profiles', 'account_status');
+  const route = await call('browser_profiles', { id });
+  assert.equal(route.selected, 2);
+  assert.equal(route.contact, 'matched');
+  assert.equal(route.profiles[0].mailbox, 'different');
+  assert.doesNotMatch(JSON.stringify(route), /@|https:|Message/);
+  const change = text => profiles[0].page.locator('header').evaluate((el, t) => { el.innerText = t; }, text);
+  await change(email);
+  assert.equal((await call('browser_profiles', { id })).status, 'choose-profile');
+  assert.equal((await browserDirectory({ profiles, preferred: 2 }).route(email)).summary.selected, 2);
+  await change('different@example.org');
+  assert.equal((await browserDirectory({ profiles, preferred: 1 }).route(email)).summary.selected, null);
+  const conflict = profiles.map(v => ({ ...v, primary: async () => 'different' }));
+  assert.equal((await browserDirectory({ profiles: conflict }).route(email)).page, null);
+  const unpinned = profiles.map(v => ({ ...v, url: 'https://another.example.org/account' }));
+  assert.equal((await browserDirectory({ profiles: unpinned }).route(email)).page, null);
+  paired = false;
+  assert.equal((await call('browser_profiles', { id })).status, 'no-match');
+  paired = true;
+  assert.equal((await call('create_account', { id })).status, 'not-authorized');
+  adapter.allow(id, 'create_account');
+  assert.equal((await call('create_account', { id })).status, 'check-account');
+  assert.equal(posts, 0);
+  tenant = job.tenant;
+  assert.equal((await call('create_account', { id })).status, 'awaiting-verification');
+  assert.equal(posts, 1);
+  const reopened = new Workspace(home);
+  t.after(() => reopened.close());
+  adapter.allow(other.id, 'create_account', 'account_status', 'browser_profiles');
+  const again = await client(t, reopened, adapter);
+  assert.equal((await again.call('create_account', { id: other.id })).status, 'check-account');
+  assert.equal(reopened.db.values('registrations').length, 1);
+  assert.doesNotMatch(JSON.stringify(reopened.db.values('registrations')), /@|https:/);
+  assert.equal(posts, 1);
+});
+
+test('Isolated public draft wave fills two native pages concurrently and never shares a context', async t => {
+  const { launchLocalBrowser } = await import('./browser.mjs');
+  const { nativeFormPortal, inspectNativeForm } = await import('../src/index.mjs');
+  const browser = await launchLocalBrowser();
+  t.after(() => browser.close());
+  const jobs = [81, 82, 83].map(n => offer(n, { company: 'Example ' + n }));
+  const { w } = setup(t, { jobs });
+  const ids = jobs.map(j => j.id);
+  const grants = permissions(w), pages = new Map();
+  let posts = 0, active = 0, peak = 0;
+  for (const job of jobs) {
+    await w.resume(job.id);
+    const page = await browser.newPage({ serviceWorkers: 'block' });
+    await page.route('**/*', r => {
+      if (r.request().method() !== 'GET') posts++;
+      if (r.request().url() !== job.url) return r.abort();
+      return r.fulfill({ contentType: 'text/html', body:
+        '<h1>' + job.title + '</h1><form action="/submit" method="post" enctype="multipart/form-data">' +
+        '<label>Full name<input name="name" required></label>' +
+        '<label>Email address<input name="email" required type="email"></label>' +
+        '<label>Resume<input name="pdf" required type="file"></label>' +
+        '<button type="submit">Apply</button></form>' });
+    });
+    await page.goto(job.url);
+    const { seal } = await inspectNativeForm(page, job);
+    pages.set(job.id, { job, page, seal });
+  }
+  const portal = nativeFormPortal({ lookup: id => pages.get(id), grant: grants.grant });
+  const fill = portal.fill_form;
+  portal.fill_form = async (...input) => {
+    peak = Math.max(peak, ++active);
+    try { await fill(...input); } finally { active--; }
+  };
+  const { call } = await client(t, w, portal);
+  for (const id of ids.slice(0, 2)) grants.allow(id, 'fill_form');
+  await call('fill_forms', { ids: [ids[0], ids[0]] }, true);
+  await call('fill_forms', { ids: [...ids, ...ids] }, true);
+  const original = portal.isolationKey;
+  portal.isolationKey = () => 'shared';
+  const blocked = await call('fill_forms', { ids: ids.slice(0, 2) });
+  assert(blocked.items.every(r => r.status === 'shared-context'));
+  assert.equal(peak, 0);
+  portal.isolationKey = original;
+  const result = await call('fill_forms', { ids });
+  assert.equal(result.filled, 2, JSON.stringify(result));
+  assert.equal(peak, 2);
+  assert.equal(result.items.find(i => i.id === ids[2]).status, 'not-authorized');
+  assert.equal(await pages.get(ids[2]).page.locator('[name=email]').inputValue(), '');
+  assert.equal(posts, 0);
+});
