@@ -165,15 +165,15 @@ export function interpret(field, job, policy) {
       ? { skip: 'Protected optional field' }
       : { manual: 'Provider ' + field.protection + ' control requires personal review' };
   const background = backgroundField(field, s);
-  const usefulLink =
-    ['useful-links', 'useful-evidence'].includes(policy.optionalFields) &&
-    simple.some(([k, r]) => k.startsWith('links.') && r.test(s));
+  const website = !field.group && simple.some(([k, r]) => k.startsWith('links.') && r.test(s));
+  const usefulLink = ['useful-links', 'useful-evidence'].includes(policy.optionalFields) && website;
   const usefulEvidence =
     policy.optionalFields === 'useful-evidence' &&
     ['recognitions', 'spoken', 'levels'].includes(background?.kind) &&
     ['long', 'text'].includes(field.type);
   if (field.required === false && !usefulLink && !usefulEvidence) return { skip: 'Optional field' };
   if (field.required == null) return { manual: 'Required status not established' };
+  if (field.type === 'url' && !website) return { manual: 'Check the purpose of this URL field' };
   if (protectedLabel.test(s) || sensitive.test(s))
     return { manual: 'Individual decision; cannot be delegated' };
   if (background) return { background };
@@ -448,6 +448,46 @@ function mapValue(value, field) {
     return { manual: 'Format mismatch' };
   return { value: answer };
 }
+// Allocate *active* controls together. An earlier optional website cannot
+// consume the only answer to a later required one. Three profile destinations
+// give at most eight sets of already-used URLs, even for long repeaters.
+function websiteAssignments(active, profile, used) {
+  const bits = new Map();
+  const sites = [];
+  for (const name of orderedLinks(profile.preferences.linkOrder)) {
+    const value = profile.links?.[name];
+    if (!value || profile.preferences.avoid.some((term) => key(value).includes(key(term)))) continue;
+    const href = new URL(value).href;
+    if (used.has(href)) continue;
+    if (!bits.has(href)) bits.set(href, 1 << bits.size);
+    sites.push({ name, value, href, bit: bits.get(href) });
+  }
+  let suffix = Array.from({ length: 1 << bits.size }, () => ({ score: 0, picks: [] }));
+  for (const { index, field, path } of [...active].reverse()) {
+    const dedicated = !['links.generic', 'links.choice'].includes(path);
+    const compatible = sites.filter(({ name, value }) =>
+      ['text', 'long', 'url'].includes(field.type) && !field.options.length &&
+      (!field.limit || value.length <= field.limit) &&
+      (!dedicated || path === 'links.' + name) && (path !== 'links.choice' || name !== 'linkedin'));
+    // Base four: maximize required fills, dedicated required fills, optional
+    // fills, then dedicated optional fills. Ties keep earlier fields and the
+    // candidate's preferred order. Each count is at most three.
+    const points = field.required ? 64 + (dedicated ? 16 : 0) : 4 + (dedicated ? 1 : 0);
+    suffix = suffix.map((skip, mask) => {
+      let best = skip;
+      for (const site of compatible) {
+        if (mask & site.bit) continue;
+        const next = suffix[mask | site.bit];
+        const score = next.score + points;
+        if (score > best.score || (score === best.score && best === skip))
+          best = { score, picks: [[index, site], ...next.picks] };
+      }
+      return best;
+    });
+  }
+  return new Map(suffix[0].picks);
+}
+
 export function resolveFields(
   job,
   profile,
@@ -457,23 +497,15 @@ export function resolveFields(
   profile = forProfession(profile, domainSummary(job.title, policy.customDomain).code);
   const resolved = [];
   const rules = { ...policy, optionalFields: profile.preferences.optionalFields };
-  // Reserve dedicated destinations before allocating generic spaces. A
-  // requested repository is not interchangeable with a portfolio.
   const concepts = job.fields.map((field) => interpret(field, job, rules));
-  const reserved = new Set(
-    concepts.flatMap(({ path }) =>
-      ['links.linkedin', 'links.github', 'links.portfolio'].includes(path)
-        ? [profile.links?.[path.slice(6)]]
-        : []
-    )
-  );
+  const active = (field) => {
+    if (!field.when) return true;
+    const parent = resolved[field.when.field];
+    return parent?.state === 'filled' && key(parent.value) === key(field.when.equals);
+  };
   const resolveOne = (field, index) => {
     const base = { index, label: fold(field.label), required: field.required, type: field.type };
-    if (field.when) {
-      const parent = resolved[field.when.field];
-      if (!parent || parent.state !== 'filled' || key(parent.value) !== key(field.when.equals))
-        return { ...base, state: 'inactive', reason: 'A prerequisite was not satisfied' };
-    }
+    if (!active(field)) return { ...base, state: 'inactive', reason: 'A prerequisite was not satisfied' };
     const concept = concepts[index];
     if (concept.skip) return { ...base, state: 'skipped', reason: concept.skip };
     const manual = (reason) => ({ ...base, state: 'manual', reason });
@@ -544,36 +576,8 @@ export function resolveFields(
       delete concept.path;
     }
     if (concept.path === 'file') return { ...base, state: 'attachment', source: 'reviewed-resume' };
-    if (['links.generic', 'links.choice'].includes(concept.path)) {
-      if (!['text', 'long'].includes(field.type) || field.options.length)
-        return manual('Check the website control type');
-      const used = new Set(resolved.filter((v) => v.state === 'filled').map((v) => v.value));
-      const kind = orderedLinks(profile.preferences.linkOrder).find((name) => {
-        const value = profile.links?.[name];
-        return (
-          value &&
-          !used.has(value) &&
-          !reserved.has(value) &&
-          (concept.path !== 'links.choice' || name !== 'linkedin') &&
-          !profile.preferences.avoid.some((s) => key(value).includes(key(s)))
-        );
-      });
-      if (!kind)
-        return field.required
-          ? manual('No distinct approved website available')
-          : { ...base, state: 'skipped', reason: 'No additional approved website' };
-      concept.path = 'links.' + kind;
-    }
     if (concept.path) {
       const value = concept.path.split('.').reduce((obj, k) => obj?.[k], profile);
-      if (
-        concept.path.startsWith('links.') &&
-        value &&
-        profile.preferences.avoid.some((x) => key(value).includes(key(x)))
-      )
-        return field.required
-          ? manual('Link excluded by candidate')
-          : { ...base, state: 'skipped', reason: 'Link excluded by candidate' };
       const mapped = mapValue(value, field);
       if (mapped.manual && field.required === false)
         return { ...base, state: 'skipped', reason: 'Optional link not set' };
@@ -607,7 +611,32 @@ export function resolveFields(
       ? manual(mapped.manual)
       : { ...base, state: 'filled', source: 'decision.' + q.key, ...mapped };
   };
-  for (const [index, field] of job.fields.entries()) resolved.push(resolveOne(field, index));
+  const used = new Set();
+  // Conditional fields always refer to an earlier control. Revisit children
+  // only after their actual parent value is known; never reassign a parent.
+  for (;;) {
+    const websites = [];
+    for (const [index, field] of job.fields.entries()) {
+      if (resolved[index] || (field.when && !resolved[field.when.field])) continue;
+      const { path } = concepts[index];
+      if (path?.startsWith('links.') && active(field)) websites.push({ index, field, path });
+      else resolved[index] = resolveOne(field, index);
+    }
+    if (!websites.length) break;
+    const choices = websiteAssignments(websites, profile, used);
+    for (const { index, field } of websites) {
+      const base = { index, label: fold(field.label), required: field.required, type: field.type };
+      const site = choices.get(index);
+      if (site) {
+        used.add(site.href);
+        resolved[index] = { ...base, state: 'filled', source: 'profile.links.' + site.name, value: site.value };
+      } else {
+        resolved[index] = { ...base, state: field.required ? 'manual' : 'skipped',
+          reason: 'No distinct approved website fits this control' };
+      }
+    }
+  }
+  assert(resolved.length === job.fields.length && !resolved.includes(undefined), 'Invalid field dependency.');
   return resolved;
 }
 

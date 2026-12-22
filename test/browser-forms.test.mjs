@@ -8,6 +8,29 @@ import { decisionFor, resolveFields } from '../src/campaign/questions.mjs';
 import { renderResume } from '../src/resume/pdf.mjs';
 import { evaluate } from '../src/campaign/evaluate.mjs';
 
+test('website controls: four URL inputs settle without duplicate links or disclosures to unrelated slots', async (t) => {
+  const browser = await launchLocalBrowser();
+  t.after(() => browser.close());
+  const { context, page, refused, errors } = await isolated(browser);
+  try {
+    const profile = sample();
+    profile.preferences.optionalFields = 'useful-links';
+    const fields = ['Website', 'Relevant website', 'GitHub', 'Current employer website'].map((label, i) =>
+      ({ label, type: 'url', required: i === 1 || i === 2 }));
+    const job = exampleJob(0, { changes: { fields } });
+    const plan = resolveFields(job, profile, demoPolicy());
+    assert.deepEqual(plan.map((f) => f.value), [undefined, profile.links.portfolio, profile.links.github, undefined]);
+    assert.deepEqual(plan.map((f) => f.state), ['skipped', 'filled', 'filled', 'skipped']);
+    const done = await exercise(page, job, 'custom', plan);
+    assert.equal(done.filled, 2);
+    assert.equal(done.preserved, 2);
+    const wrong = exampleJob(0, { changes: { fields: [{ label: 'Name', type: 'url', required: true }] } });
+    assert.equal(resolveFields(wrong, profile, demoPolicy())[0].state, 'manual');
+    assert.deepEqual([refused, errors], [[], []]);
+  } finally {
+    await context.close();
+  }
+});
 test('isolated browser rehearsals: typed values survive reordering and hidden external effects are denied', async (t) => {
   const browser = await launchLocalBrowser();
   t.after(() => browser.close());

@@ -850,6 +850,68 @@ test('the main download returns the exact saved PDF, rejects stale views and nev
   assert.equal((await get(address(second, after))).status, 409);
   assert.equal(w.versions(second.id).length, 0);
 });
+test('private websites: order, named fields, optional links and human approval work together on mobile', async (t) => {
+  const { normalize, resolveFields } = await import('../src/index.mjs');
+  const { w } = setup(t, { jobs: [] });
+  const s = await serveStudio(w);
+  t.after(() => s.close());
+  const { origin, hash } = new URL(s.url);
+  const browser = await launchLocalBrowser();
+  t.after(() => browser.close());
+  const { page, context, errors, refused } = await isolated(browser, { origin });
+  const links = {
+    portfolio: 'https://portfolio.example.org/',
+    github: 'https://github.com/some-profile',
+    linkedin: 'https://www.linkedin.com/in/some-profile',
+  };
+  const headers = { Authorization: 'Bearer ' + hash.slice(1), Origin: origin, 'Content-Type': 'application/json' };
+  const revision = w.db.revision();
+  const save = (patch) => fetch(origin + '/api/websites', {
+    method: 'POST', headers, body: JSON.stringify({
+      approved: true, links, revision, linkOrder: Object.keys(links), optionalFields: 'useful-links', ...patch,
+    }),
+  });
+  try {
+    assert.equal((await fetch(origin + '/api/websites')).status, 401);
+    for (const patch of [
+      { approved: false }, { extra: 'anything' }, { linkOrder: ['portfolio', 'portfolio', 'github'] },
+      { linkOrder: ['github'] }, { links: {} }, { links: { ...links, portfolio: links.github } },
+      { links: { ...links, portfolio: 'https://website.example.org/?key=tracking' } },
+      { links: { ...links, linkedin: 'https://linkedin.com.example.org/in/test' } },
+      { links: { ...links, github: 'https://github.com/login' } },
+    ]) assert.equal((await save(patch)).status, 400);
+    assert.equal(w.db.revision(), revision);
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.goto(s.url);
+    await page.getByRole('button', { name: 'Memory', exact: true }).click();
+    await page.getByText('Professional websites', { exact: true }).click();
+    for (const [name, value] of Object.entries(links))
+      await page.getByLabel(new RegExp('^' + name + '$', 'i')).fill(value);
+    const order = page.getByLabel('Preferred order');
+    assert.equal(await order.inputValue(), 'portfolio,github,linkedin');
+    assert.ok(await page.locator('.websites').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await order.selectOption('github,portfolio,linkedin');
+    await page.getByLabel('Optional form fields').selectOption('useful-links');
+    await page.getByRole('button', { name: 'Review websites' }).click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    assert.equal(w.db.revision(), revision);
+    await page.getByRole('button', { name: 'Review websites' }).click();
+    await page.getByRole('button', { name: 'Save websites' }).click();
+    await page.getByText('Website settings saved locally.').waitFor();
+    assert.equal((await save({})).status, 409);
+    const { profile, policy } = w.state();
+    assert.deepEqual(profile.links, links);
+    const fixture = normalize({ title: 'Analyst', company: 'Office', url: 'https://careers.example.org/72',
+      fields: ['Relevant websites', 'Portfolio', 'LinkedIn', 'Newsletter'].map((label) => ({ label, required: false })) });
+    const values = resolveFields(fixture, profile, policy);
+    assert.deepEqual(values.map((f) => f.value), [links.github, links.portfolio, links.linkedin, undefined]);
+    const general = await (await fetch(origin + '/api/data', { headers })).text();
+    for (const url of Object.values(links)) assert.ok(!general.includes(url));
+    assert.deepEqual([errors, refused], [[], []]);
+  } finally {
+    await context.close();
+  }
+});
 test('history preview: cancel, confirm a reviewed import, and never open a portal', async (t) => {
   const { normalize } = await import('../src/index.mjs');
   const { hash } = await import('../src/common/safety.mjs');

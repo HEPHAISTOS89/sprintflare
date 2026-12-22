@@ -818,6 +818,16 @@ details[open] > summary {
   gap: 7px;
   font-weight: 500;
 }
+.websites, .websites label {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.websites {
+  gap: 14px;
+  margin: 14px 0;
+}
 .field {
   border: 1px solid #ccd4d2;
   border-radius: 7px;
