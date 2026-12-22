@@ -949,15 +949,25 @@ test('history preview: cancel, confirm a reviewed import, and never open a porta
       assert.ok(await review.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
       assert.ok(await page.locator('.history-list').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
     }
+    const contacts = review.getByRole('checkbox', { name: /no relatives or personal contacts/i });
+    assert.equal(await contacts.isChecked(), false);
+    await contacts.check();
     const start = page.getByRole('button', { name: 'Import local history' });
     await start.click();
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     assert.equal(w.db.values('host').length, 0);
+    assert.equal(w.state().profile.noCurrentConnections, undefined);
     await start.click();
     await page.getByRole('button', { name: 'Save history', exact: true }).click();
     await page.locator('.job-row').first().waitFor();
     assert.equal(await review.count(), 0);
     assert.equal(w.db.values('host').length, 2);
+    assert.deepEqual(w.state().profile.noCurrentConnections.postings,
+      Object.fromEntries(events.map(({ id }) => [id, 'Meadow'])));
+    w.forget('jobs', events[0].id, true);
+    assert.deepEqual(w.state().profile.noCurrentConnections.postings, { [events[1].id]: 'Meadow' });
+    w.forget('jobs', events[1].id, true);
+    assert.equal(w.state().profile.noCurrentConnections, undefined);
     assert.deepEqual([refused, errors], [[], []]);
   } finally {
     await context.close();

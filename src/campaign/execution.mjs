@@ -1,4 +1,5 @@
 import { assert, hash, now } from '../common/safety.mjs';
+import { verificationHost, matchedProof, verifyApplication } from './verification.mjs';
 import { campaign } from './engine.mjs';
 import { executionOrder, routePlanner } from './routing.mjs';
 import { referenceRequirement } from './references.mjs';
@@ -49,7 +50,7 @@ function outline(row) {
   const stop = barrier(row);
   const manual = item.fields.filter((f) => f.state === 'manual').map((f) => f.index);
   const unknown = item.fields.filter((f) => f.state === 'ask').length;
-  const reused = item.fields.filter((f) => f.source?.startsWith('decision.')).length;
+  const reused = item.fields.filter((f) => f.source?.startsWith('decision.') || f.source === 'candidate.noCurrentConnections').length;
   const next = stop || (item.band === 'review' || job.status !== 'open' ? 'screen' :
     !job.fields.length ? 'scan' : item.status === 'deferred' ? 'deferred' :
     !item.fields.length ? 'check-policy' : manual.length || unknown ? 'resolve' :
@@ -219,19 +220,38 @@ export function executionBridge(w, portal) {
       const { job, item } = row;
       const stop = barrier(row);
       const verify = action === 'verify_submission';
-      if (stop && !(verify && stop === 'reconcile')) return { id, status: stop };
-      if (!portal?.[action]) return { id, status: 'host-required', available: false };
+      const follow = action === 'verify_email' && stop === 'reconcile' && verificationHost(portal);
+      if (stop && !(verify && stop === 'reconcile') && !follow) return { id, status: stop };
+      if (!follow && !portal?.[action]) return { id, status: 'host-required', available: false };
       if (state.demo || job.synthetic || job.warnings.length || signal?.aborted ||
           !permitted(portal, state, job, action)) return { id, status: 'not-authorized' };
       const t = target(job);
+      if (follow) {
+        const events = w.db.get('host', id)?.events;
+        const last = events?.at(-1);
+        return await verifyApplication({
+          portal, state, target: t, last, attempt: events?.at(-2), signal,
+          current: () => !signal?.aborted && w.db.revision() === state.revision &&
+            permitted(portal, state, job, action),
+          lock: () => observe(w, state, job, last.document, 'verification-dispatched'),
+        });
+      }
       if (verify) {
         const last = w.db.get('host', id)?.events.at(-1);
-        if (!last || !['attempt', 'verification-required'].includes(last.kind) || last.version !== job.version)
+        if (!last || !['attempt', 'verification-required', 'verification-code-required', 'verification-dispatched'].includes(last.kind) || last.version !== job.version)
           return { id, status: 'no-matching-attempt' };
         const receipt = await portal.verify_submission(t, signal);
-        if (receipt?.posting !== id || receipt.version !== job.version ||
-            receipt.document !== last.document || receipt.identityMatched !== true ||
-            receipt.received !== true || signal?.aborted) return { id, status: 'reconcile' };
+        if (!matchedProof(receipt, t, last.document) || signal?.aborted ||
+            !permitted(portal, state, job, action)) return { id, status: 'reconcile' };
+        if (receipt.verificationRequired === true) {
+          if (last.kind === 'attempt' && receipt.received === false && ['link', 'application-code'].includes(receipt.method)) {
+            observe(w, state, job, last.document,
+              receipt.method === 'link' ? 'verification-required' : 'verification-code-required');
+            return { id, status: 'awaiting-verification' };
+          }
+          return { id, status: 'reconcile' };
+        }
+        if (receipt.received !== true) return { id, status: 'reconcile' };
         observe(w, state, job, last.document, 'portal-receipt');
         return { id, status: 'received', source: 'host' };
       }
@@ -285,7 +305,7 @@ export function executionBridge(w, portal) {
       return { id, status: 'reconcile' };
     } catch {
       // No raw host errors, tokens, form data or provider URLs across MCP.
-      return { id, status: w.db.get('host', id)?.phase === 'pending' ? 'reconcile' : 'unverified' };
+      return { id, status: ['pending', 'verification'].includes(w.db.get('host', id)?.phase) ? 'reconcile' : 'unverified' };
     } finally { busy = false; }
   };
 }

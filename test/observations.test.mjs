@@ -51,6 +51,7 @@ test('host handoff binds an immutable file to a reviewed profile, empty workspac
   for (const value of [file.profileHash, file.workspace, events[0].document, listings[0].url])
     assert.ok(!JSON.stringify(staged.preview()).includes(value));
   assert.throws(() => setupFile({ workspace: 'c'.repeat(32) }));
+  assert.throws(() => setupFile({ noCurrentConnections: true }));
   assert.throws(() => setupFile({ events: events.slice(0, 2) }));
   assert.throws(() => setupFile({ events: [...events, ...events] }));
   assert.throws(() => setupFile({ listings: [...listings, listings[0]] }));
@@ -84,6 +85,7 @@ test('host handoff binds an immutable file to a reviewed profile, empty workspac
   const next = new Workspace(home, { readOnly: true });
   try {
     assert.equal(next.db.get('jobs', a.id).title, 'Role 1');
+    assert.equal(next.state().profile.noCurrentConnections, undefined);
     assert.equal(next.origins(a.id).length, 1);
     assert.deepEqual(campaign(next.state()).results.map((x) => x.status).sort(),
       ['already-applied', 'skip', 'verify-attempt']);

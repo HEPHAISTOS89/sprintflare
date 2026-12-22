@@ -1,3 +1,4 @@
+import { verificationHost } from '../campaign/verification.mjs';
 import { executionBridge, formScanner, resolveQuestions, resumeCampaign } from '../campaign/execution.mjs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -298,14 +299,14 @@ export function createBridge(
   for (const [name, description] of Object.entries({
     account_status: 'Check account status via the authorized host. No credentials.',
     authenticate: 'Request the host-managed sign-in step. Never pass passwords, codes or account identifiers.',
-    verify_email: 'Check a pre-authorized matching verification through the host. No inbox content or code.',
+    verify_email: 'Check a pre-authorized verification. The host may complete one approved application link or application code challenge. Verify submission separately. No mail, URL or code inputs.',
     fill_form: 'Stage the exact reviewed packet via the host and compare a fresh readback. Can change a live draft.',
     validate_application: 'Compare the settled host page against the current reviewed packet without sending.',
     submit_application: 'Request one separately approved L4 host submission. Never retry an uncertain result.',
     verify_submission: 'Reconcile a pending attempt with a host receipt bound to the posting, identity and document.',
   })) {
     const write = name !== 'account_status' && name !== 'validate_application';
-    const active = !!portal?.[name];
+    const active = !!portal?.[name] || (name === 'verify_email' && verificationHost(portal));
     tool(name, description + (active ? ' A distinct host grant is mandatory.' : ' Unavailable here: returns the hold or host-required.'),
       { id }, ({ id }, { signal }) => execute(name, id, signal),
       { write, network: active, idempotent: !write, destructive: active && write });

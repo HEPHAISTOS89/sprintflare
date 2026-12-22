@@ -261,3 +261,186 @@ test('Native host reads a real browser page, checks the PDF and dispatches just 
   assert(posts[0].includes(Buffer.from('%PDF-')));
   assert(!posts[0].includes(Buffer.from('name="news"')));
 });
+
+test('A confirmed batch has no blanket effect on external, former or financial connections', async (t) => {
+  const { sample } = await import('../src/simulation/fixtures.mjs');
+  const known = [
+    select('Do you know anyone at Example?'),
+    select('Do you have any family members working at Example?'),
+    select('Are you related to anyone who works at Example?'),
+  ];
+  const jobs = [offer(12, { fields: [...known,
+    select('Do you know anyone at Example or an affiliate?'),
+    select('Do you know anyone at Vendor?'),
+    select('Do you have any family members working at Example or who previously worked there?'),
+    select('Do you have any financial interests at Example?'),
+    select('Do you know anyone at Example? If yes, provide their name.'),
+    { ...known[0], options: ['Yes', 'No', 'Unknown'] },
+  ] }), offer(13, { fields: known })];
+  const profile = { ...sample(), noCurrentConnections: {
+    postings: { [jobs[0].id]: 'Example' }, confirmed: '2026-01-01',
+  } };
+  const { home, w } = setup(t, { jobs, profile });
+  const second = new Workspace(home);
+  t.after(() => second.close());
+  for (const workspace of [w, second]) {
+    const result = resolveQuestions(workspace, jobs.map((j) => j.id));
+    assert.equal(result.items.find((x) => x.id === jobs[0].id).reused, 3);
+    assert.equal(result.items.find((x) => x.id === jobs[1].id).reused, 0);
+    const values = workspace.run({ persist: false }).results.find((r) => r.id === jobs[0].id).fields;
+    assert.deepEqual(values.slice(0, 3).map((f) => f.value), ['No', 'No', 'No']);
+    assert(values.slice(3).every((f) => f.state !== 'filled'));
+  }
+});
+
+async function pendingLink(t, index = 21, method = 'link') {
+  const { hash } = await import('../src/common/safety.mjs');
+  const job = offer(index), { id, version } = job;
+  const { w, home } = setup(t, { jobs: [job] });
+  const document = 'e'.repeat(64);
+  w.observe({ workspace: w.state().workspaceId, events: [
+    { id, version, document, kind: 'attempt', observedAt: new Date().toISOString(), seq: 1 },
+  ] }, true);
+  const base = { posting: id, version, document, identityMatched: true };
+  let receipt = { ...base, received: false, verificationRequired: true, method };
+  const host = { ...permissions(w), verify_submission: async () => receipt };
+  host.allow(id, 'verify_submission');
+  const { call } = await client(t, w, host);
+  assert.equal((await call('verify_submission', { id })).status, 'awaiting-verification');
+  const href = 'https://jobs.example.org/confirm-application?token=fictional_value_123';
+  host.allow(id, 'verify_email');
+  const rule = host.grant(id, 'verify_email').application = {
+    sender: 'jobs@example.org', employer: job.company, recipient: w.state().profile.email,
+    sequence: 2, document, purpose: 'application-confirmation', path: '/confirm-application',
+    linkDigest: hash(href),
+  };
+  const message = { ...base, ...rule, senderAuthenticated: true, receivedAt: new Date().toISOString(),
+    expires: new Date(Date.now() + 60000).toISOString(), actionCount: 1, href };
+  return { id, job, w, home, host, rule, message, href, hash,
+    received() { receipt = { ...base, received: true }; } };
+}
+
+test('Application link checks precede navigation; uncertain click locks survive restart and replay', async (t) => {
+  const { host, id, w, home, message, href, hash, rule, received } = await pendingLink(t);
+  let inbox = [], clicks = 0;
+  host.inspectApplicationMail = async () => inbox;
+  host.openApplicationLink = async () => {
+    clicks++;
+    assert.equal(w.db.get('host', id).events.at(-1).kind, 'verification-dispatched');
+    throw Error(href);
+  };
+  const { call } = await client(t, w, host);
+  const check = () => call('verify_email', { id });
+  await call('verify_email', { id, href }, true);
+  assert.equal((await check()).status, 'awaiting-verification');
+  inbox = [message, message];
+  assert.equal((await check()).status, 'manual');
+  for (const mismatch of [{ purpose: 'password-reset' }, { sender: 'unknown' }, { recipient: 'other' },
+    { employer: 'Another' }, { actionCount: 2 }, { senderAuthenticated: false }, { posting: 'wrong' },
+    { version: 'other' }, { document: 'wrong' }, { receivedAt: '1998-01-01T00:00:00Z' },
+    { receivedAt: 'bad' }, { expires: '2001-01-01T00:00:00Z' }, { href: href + 'extra' }]) {
+    inbox = [{ ...message, ...mismatch }];
+    assert.equal((await check()).status, 'manual');
+  }
+  for (const url of [href.replace('https:', 'http:'), href.replace('org/', 'org.other/'),
+    href.replace('confirm-application', 'reset'), href + '&next=other', href + '#fragment']) {
+    inbox = [{ ...message, href: url }];
+    rule.linkDigest = hash(url);
+    assert.equal((await check()).status, 'manual');
+  }
+  rule.linkDigest = hash(href);
+  assert.equal(clicks, 0);
+  inbox = [message];
+  assert.deepEqual(await check(), { id, status: 'reconcile' });
+  assert.equal(clicks, 1);
+  const reopened = new Workspace(home);
+  t.after(() => reopened.close());
+  const second = (await client(t, reopened, host)).call;
+  host.allow(id, 'verify_email', 'verify_submission');
+  assert.equal((await second('verify_email', { id })).status, 'reconcile');
+  assert.equal((await second('verify_submission', { id })).status, 'reconcile');
+  assert.equal(clicks, 1);
+  assert(!JSON.stringify(reopened.db.get('host', id)).includes('fictional_value'));
+  received();
+  assert.equal((await second('verify_submission', { id })).status, 'received');
+});
+
+test('A real browser follows one intercepted application link, then requires a separate receipt', async (t) => {
+  const { launchLocalBrowser } = await import('./browser.mjs');
+  const { nativeApplicationMail } = await import('../src/index.mjs');
+  const { host, id, w, href, message, received } = await pendingLink(t, 22);
+  const browser = await launchLocalBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ javaScriptEnabled: false, serviceWorkers: 'block' });
+  let requests = 0;
+  await page.route('**/*', async (route) => {
+    if (route.request().url() !== href) return route.abort();
+    requests++;
+    return route.fulfill({ contentType: 'text/html', body: '<p>Application confirmed.</p>' });
+  });
+  const link = '<a href="' + href + '">Confirm my application</a>';
+  await page.setContent(link + link);
+  Object.assign(host, nativeApplicationMail({
+    read: async () => [{ page, proof: message }],
+    confirm: async (p) => ({ ...message, confirmed: await p.locator('p').innerText() === 'Application confirmed.' }),
+  }));
+  const { call } = await client(t, w, host);
+  assert.equal((await call('verify_email', { id })).status, 'manual');
+  assert.equal(requests, 0);
+  await page.setContent(link);
+  assert.deepEqual(await call('verify_email', { id }), { id, status: 'verified', next: 'verify_submission' });
+  assert.equal(w.observed(id).item.phase, 'pending');
+  assert.equal(requests, 1);
+  received();
+  host.allow(id, 'verify_submission');
+  assert.equal((await call('verify_submission', { id })).status, 'received');
+  assert.equal((await call('verify_email', { id })).status, 'received');
+  assert.equal(requests, 1);
+});
+
+test('Application codes stay inside the host; no link, login, changed form or retry can substitute', async (t) => {
+  const { host, id, w, home, message, rule, received } = await pendingLink(t, 23, 'application-code');
+  let actions = 0;
+  const challengeId = 'opaque-challenge-id-23';
+  const receipt = { ...message, origin: 'https://jobs.example.org', method: 'application-code',
+    applicationOnly: true, formUnchanged: true, challengeId };
+  for (const key of ['linkDigest', 'path', 'href']) delete receipt[key];
+  let inbox = [receipt];
+  host.inspectApplicationMail = host.openApplicationLink = host.verify_email = async () => {
+    actions += 10;
+  };
+  host.inspectApplicationCode = async () => inbox;
+  host.confirmApplicationCode = async (target, handle) => {
+    actions++;
+    assert.equal(handle, challengeId);
+    assert.equal(w.db.get('host', id).events.at(-1).kind, 'verification-dispatched');
+    return { ...receipt, confirmed: true, redirected: false };
+  };
+  const { call } = await client(t, w, host);
+  const check = () => call('verify_email', { id });
+  await call('verify_email', { id, code: 'never-a-code' }, true);
+  assert.equal((await check()).status, 'not-authorized');
+  delete rule.linkDigest;
+  delete rule.path;
+  Object.assign(rule, { method: 'application-code', challengeId });
+  for (const mismatch of [{ origin: 'https://other.example.org' }, { recipient: 'somebody' },
+    { method: 'mfa' }, { purpose: 'login' }, { applicationOnly: false }, { formUnchanged: false },
+    { challengeId: 'unrelated-challenge' }, { code: 'never-a-code' }, { href: 'bad' }]) {
+    inbox = [{ ...receipt, ...mismatch }];
+    assert.equal((await check()).status, 'manual');
+  }
+  assert.equal(actions, 0);
+  inbox = [receipt];
+  assert.deepEqual(await check(), { id, status: 'verified', next: 'verify_submission' });
+  assert.equal(w.observed(id).item.phase, 'pending');
+  assert.equal(actions, 1);
+  const reopened = new Workspace(home);
+  t.after(() => reopened.close());
+  const second = (await client(t, reopened, host)).call;
+  host.allow(id, 'verify_email', 'verify_submission');
+  assert.equal((await second('verify_email', { id })).status, 'reconcile');
+  assert.equal(actions, 1);
+  received();
+  assert.equal((await second('verify_submission', { id })).status, 'received');
+  assert(!JSON.stringify(reopened.db.get('host', id)).includes(challengeId));
+});
