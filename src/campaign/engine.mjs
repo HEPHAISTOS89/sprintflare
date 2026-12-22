@@ -40,7 +40,7 @@ export function campaign({
   // Bound cached fits to the posting, date, actual policy and approved evidence.
   // No account, form or question state is served from this optimization.
   const epoch = hash([
-    'fit-v16',
+    'fit-v17',
     today,
     effective,
     policy,

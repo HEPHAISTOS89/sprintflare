@@ -5,6 +5,7 @@ import { languageChecks } from './languages.mjs';
 import { titleMatches, listingLink } from '../discovery/jobs.mjs';
 import {
   constraintChecks,
+  graduationAlternative,
   optionalCondition,
   seasonMatches,
   seasonTerms,
@@ -275,9 +276,9 @@ export function postedPay(job) {
   return parseCompensation(job).pay;
 }
 const must =
-  /\b(?:must|mandatory|required|requires?|essential|minimum qualifications?|requirements?|obligatoires?|requis(?:e|es|s)?|exig[ée]s?)\b/i;
+  /\b(?:must|mandatory|required|requires?|we need|essential|minimum qualifications?|requirements?|obligatoires?|requis(?:e|es|s)?|exig[ée]e?s?)(?!\p{L})/iu;
 const plus =
-  /\b(?:preferred|bonus|a plus|optional|ideally|nice.to.have|not required|souhait[ée]e?s?|facultati(?:f|ve)s?)\b/i;
+  /\b(?:preferred|bonus|a plus|optional|ideally|nice.to.have|not required|un plus|un atout|souhait[ée]e?s?|facultati(?:f|ve)s?)(?!\p{L})/iu;
 // A normalized public posting can have HTML list boundaries but no colons.
 // Keep headings ordered: for example, physical requirements are not skills.
 // Each alternative below supplies one capture for the corresponding section.
@@ -338,8 +339,10 @@ export function requirementsFor(job, extra = []) {
   }
   for (const [heading, chunk] of [['mentioned', job.title], ...sections(text)]) {
     if (heading === 'ignore') continue;
+    // Split on a *completed* predicate, not every comma/conjunction in
+    // a list. "Python and SQL required, Java preferred" has two clauses.
     const scopes = chunk.split(
-      /(?<=[.!?])\s+|[•▪]\s*|;|\s+(?:but|whereas|mais|tandis que)\s+|,\s*(?=(?:preferred|bonus|optional|required|must|nice.to.have)\b)/iu
+      /(?<=[.!?])\s+|[•▪]\s*|;|\s+(?:but|whereas|while|mais|tandis que)\s+|,\s*(?=(?:preferred|bonus|optional|required|must|nice.to.have|not(?! only)|non)\b)|(?<=\b(?:required|preferred|mandatory|optional|essential|a plus|un plus|obligatoires?|requis(?:e|es)?|souhaitée?s?)\)?)(?:,\s*(?:(?:and|et)\s+)?|\s+(?:and|et)\s+)/iu
     );
     let inline;
     for (const scope of scopes) {
@@ -349,7 +352,7 @@ export function requirementsFor(job, extra = []) {
       if (/[.!?]\s*$/.test(scope)) inline = null;
       if (
         !scope.trim() ||
-        /\b(?:non (?:requis|exigé)|pas (?:obligatoire|nécessaire)|without (?:any )?prior|no (?:prior )?.{0,55} (?:is )?(?:required|needed)|not (?:required|necessary|mandatory)|not a requirement)(?!\p{L})/iu.test(
+        /^\s*(?:not(?! only)|non)\s+|\b(?:non (?:requise?s?|exigée?s?)|pas (?:obligatoire|nécessaire|exigée?s?|requise?s?)|without (?:any )?prior|no (?:prior )?.{0,55} (?:is )?(?:required|needed)|not (?:required|necessary|mandatory|need(?:ed)?|require)|not a requirement)(?!\p{L})/iu.test(
           scope
         )
       )
@@ -388,18 +391,32 @@ export function requirementsFor(job, extra = []) {
       // "Python and SQL, demonstrated through coursework or projects" is
       // a choice of evidence, not a choice of technologies. Locate an "or"
       // between actual skills instead of treating the whole sentence as OR.
-      const separators = terms.length > 1 ? choiceText.split(/\b(?:or|ou)\b/i, 16) : [];
+      const separatesTerms = (delimiter) => {
+        const parts = choiceText.split(delimiter, 16);
+        return (
+          parts.length > 1 &&
+          parts.filter((part) => skillTerms(part, extra).some((skill) => terms.includes(skill))).length > 1
+        );
+      };
+      // "C/C++" may mean either or both. Unlike "or", the slash
+      // cannot settle eligibility. Never split an atomic term like CI/CD.
+      const slash =
+        terms.length > 1 &&
+        [...choiceText.matchAll(/([\p{L}\p{N}+#.-]{1,45})\s*\/\s*([\p{L}\p{N}+#.-]{1,45})/gu)].some(
+          ([, left, right]) =>
+            terms.includes(canonical(left)) && terms.includes(canonical(right.replace(/\.$/, '')))
+        );
       const alternatives =
         terms.length > 1 &&
-        (/\b(?:one of|one or more|any of|either|au moins une? (?:des|parmi))\b/i.test(choiceText) ||
-          (separators.length > 1 &&
-            separators.filter((part) => skillTerms(part, extra).some((skill) => terms.includes(skill)))
-              .length > 1));
+        (slash ||
+          /\b(?:one of|one or more|any of|either|au moins une? (?:des|parmi))\b/i.test(choiceText) ||
+          separatesTerms(/\b(?:or|ou)\b/i));
       const choice = alternatives ? 'choice-' + ++choiceId : undefined;
       const complex =
-        alternatives &&
-        /\b(?:and|et)\b/i.test(scope) &&
-        !/\b(?:one or more|at least one|one of|any of)\b/i.test(scope);
+        slash ||
+        (alternatives &&
+          /\b(?:and|et)\b/i.test(scope) &&
+          !/\b(?:one or more|at least one|one of|any of)\b/i.test(scope));
       const group = [];
       for (const term of terms) {
         const at = Math.max(0, key(scope).indexOf(key(term)) - 70);
@@ -444,10 +461,14 @@ export function requirementsFor(job, extra = []) {
 
 const month = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 function gradRange(text) {
-  const m = text.match(
-    /\b(?:graduat(?:e|ing|ion)(?: date)?|degree completion)\b[^.]{0,38}\b(?:between|from)\s+([a-z]{3,10})\s+(20\d\d)\s+(?:and|to|through|[-–])\s+([a-z]{3,10})\s+(20\d\d)/i
-  );
-  if (!m || optionalCondition(text, m.index)) return null;
+  const windows = [
+    ...text.matchAll(
+      /\b(?:graduat(?:e|ing|ion)(?: date)?|degree completion)\b[^.•;]{0,38}\b(?:between|from)\s+([a-z]{3,10})\s+(20\d\d)\s+(?:and|to|through|[-–])\s+([a-z]{3,10})\s+(20\d\d)/gi
+    ),
+  ].filter((m) => !optionalCondition(text, m.index));
+  if (!windows.length) return null;
+  const [m] = windows;
+  if (windows.length > 1 || graduationAlternative(text, m)) return 'review';
   const n = [m[1], m[3]].map((a) => month.indexOf(a.slice(0, 3).toLowerCase()) + 1);
   return n.every(Boolean)
     ? [m[2] + '-' + String(n[0]).padStart(2, '0'), m[4] + '-' + String(n[1]).padStart(2, '0')]
@@ -576,7 +597,9 @@ export function evaluate(
       else flag('period', 'Confirm hiring period');
     }
   }
-  const window = gradRange(job.description);
+  const range = gradRange(job.description);
+  if (range === 'review') flag('graduation', 'Check multiple or alternative graduation windows');
+  const window = Array.isArray(range) ? range : null;
   if (window) {
     const grad = profile.educationDate?.slice(0, 7) || profile.educationMonth;
     if (window[1] < window[0]) flag('graduation', 'Review contradictory graduation dates');
@@ -609,9 +632,15 @@ export function evaluate(
     flag('authorization', 'Confirm work eligibility for this role before proceeding');
   if (sponsorshipBan(job.description)) {
     const known = decisions.filter((d) => d.kind === 'sponsorship' && applies(d));
-    const special = /\b(?:CPT|OPT|F[ -]?1|STEM[ -]OPT|work permit|obtain or maintain)\b/i.test(
-      job.description
-    );
+    // A generic decision cannot settle a narrower visa, an exception,
+    // a future-only restriction or conflicting offers of sponsorship.
+    const special =
+      /\b(?:CPT|OPT|F[ -]?1|H[ -]?1B|J[ -]?1|STEM[ -]OPT|work permit|obtain or maintain)\b/i.test(
+        job.description
+      ) ||
+      /\b(?:sponsor(?:ship)?\b[^.•;]{0,80}\b(?:except|unless|only|case.by.case|(?:may be|is) available|is offered|is provided|in the future)|(?:exceptions?|future|some|certain)\b[^.•;]{0,52}\bsponsor(?:ship)?|(?:may|can|will|we)\s+(?:provide|offer)\s+(?:visa )?sponsorship)\b/i.test(
+        job.description.replace(/\b(?:now (?:or|and) in the|current (?:or|and)) future\b/gi, '')
+      );
     if (special)
       flag(
         'sponsorship',

@@ -686,6 +686,10 @@ test('host memory uses only selected Codex and Claude hints across clients, neve
       message('I used Scala and Vue.js.'),
       message('I no longer use Scala.'),
       message('Enlever Vue.js.'),
+      message('I use Kotlin, Elixir and Ruby.'),
+      message('Je n’utilise plus Kotlin.'),
+      message('Remove Elixir: that was a mistake.'),
+      message('Update:\nI stopped using Ruby.'),
       message('I use Go.\n<environment_context>Never stage</environment_context>'),
     ])
   );

@@ -226,18 +226,19 @@ export function hostMemoryReader(w, input) {
           continue;
         }
         if (n < (s.from ?? 1) || fenced || line.length > 32768) continue;
-        const messages = (markdown ? [line] : ownMessages(line, s.kind)).filter(brief);
-        // Even a later withdrawal cannot turn into a positive assertion.
+        const messages = (markdown ? [line] : ownMessages(line, s.kind)).filter((msg) => !/[<>]/.test(msg));
+        // A withdrawal can include punctuation, multiple lines or explanations.
+        // Such text can veto a hint, never generate one or leave this reader.
         // A false negative is preferable to pitching another person's skill.
         for (const msg of messages) {
           if (
-            /\b(?:never|do not|don['’]t|haven['’]t|didn['’]t|no longer|not used|remove|exclude|avoid|jamais|plus utiliser|retire[rz]?|enl[eè]ve[rz]?|sans|pas)\b/i.test(
+            /\b(?:never|do not|don['’]t|haven['’]t|didn['’]t|no longer|stopped using|not (?:used|one of my skills)|remove|exclude|avoid|jamais|n['’]utilise plus|plus utiliser|retire[rz]?|enl[eè]ve[rz]?|sans|pas)\b/i.test(
               msg
             )
           )
             for (const term of skillTerms(msg)) disputed.add(term);
         }
-        for (const msg of messages)
+        for (const msg of messages.filter(brief))
           for (const hint of hintsFor(msg, markdown)) {
             if (hint.skill && (explicit.has(hint.skill) || withheld(hint.skill, profile.preferences.avoid)))
               continue;
