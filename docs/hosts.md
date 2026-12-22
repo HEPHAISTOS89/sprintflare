@@ -96,7 +96,7 @@ A demo or unbound default connection exposes **27 tools**. A bound writable pers
 
 | Startup opt-in | Extra capability |
 | --- | --- |
-| `--boards ABSOLUTE_FILE --allow-public` | `career_discover`, fixed board list, one page per board per call. Add `--questions 2` for up to two public Greenhouse field schemas (0–10). |
+| `--boards ABSOLUTE_FILE --allow-public` | `career_discover`, fixed board list, one page per board by default. Use --pages 1–10 and --details 0–10 to bound deeper reads. Add `--questions 2` for up to two public Greenhouse field schemas (0–10). |
 | `--lead-list internships --allow-public` or `--lead-list graduates --allow-public` | `career_leads`, a fixed public GitHub list of leads. |
 | `--allow-import` | `career_import` accepts up to 25 typed leads per call, never an arbitrary path, trusted open status or an update to an existing listing. No network request. |
 | `--inline-review` | `career_ask` can pass up to eight eligible decision **keys** to a host supporting MCP form elicitation. The client must present the questions and obtain the person's response; the tool cannot pass the answers. |
@@ -209,3 +209,15 @@ characters, unrelated to the code). Never store, hash or send a short code to Sp
 Studio's history preview offers this as an optional, initially unchecked confirmation for **all** listed
 roles. A history file cannot supply the answer. Cancel leaves the profile untouched. Forgetting a posting
 removes its entry; forgetting the final posting drops the rule. A prior rule is never silently replaced.
+
+## Bounded discovery after profile review
+
+Use your own approved selection of public boards. The following template is for a new project folder. It does not grant browser or submission access. Never treat a source suggestion as permission.
+
+~~~sh
+node bin/sprintflare.mjs setup cursor "/private/new-search-client" --home "/private/approved-workspace" --allow-public --boards "/private/approved-boards.json" --pages 3 --details 3 --questions 1 --lead-list internships
+~~~
+
+The example format is in [expanded boards](../examples/boards-expanded.json). Confirm each employer and site. The operator chooses up to 25 boards, 1–10 pages per paginated provider (default 1 on MCP), up to 10 shared detail reads and a separate budget for Greenhouse questions. Workday needs a positive detail budget and reads only explicitly published sitemaps and matching public job pages. Never guess an employer API. A Workday listing remains unverified until reviewed. A Workday site can consume the detail budget before SmartRecruiters enrichment; split large sets. A 429, unsupported response or missing sitemap is not an empty board.
+
+Use career_capabilities to check discoveryBudget. With career_discover, query matches titles, keywords matches titles or descriptions, and | separates alternatives. Both filters are local. The MCP result caps the selected rows at 1,000 per call. Report partial boards, incomplete descriptions, rejected rows and truncation. A public list is not an application or proof of eligibility. Cross-client inspection of the first-use installation is described in [installation](install.md).

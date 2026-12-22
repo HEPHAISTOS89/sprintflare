@@ -63,10 +63,10 @@ for (const [spec, document] of boards) {
   });
 }
 test('only allowlisted public endpoints, no overrides or traversal', () => {
-  const urls = LIVE.map((provider) => boardURL({ provider, company: 'A', board: 'unit' }));
+  const urls = LIVE.map((provider) => boardURL({ provider, company: 'A', board: 'unit', ...(provider === 'workday' && { shard: 'wd1', site: 'External' }) }));
   assert.deepEqual(
     urls.map((s) => new URL(s).hostname),
-    ['boards-api.greenhouse.io', 'api.lever.co', 'api.ashbyhq.com', 'api.smartrecruiters.com']
+    ['boards-api.greenhouse.io', 'api.lever.co', 'api.ashbyhq.com', 'api.smartrecruiters.com', 'apply.workable.com', 'unit.wd1.myworkdayjobs.com']
   );
   assert.ok(
     urls.every((s) => s.startsWith('https://') && !/submit|application|password|credential/.test(s))
@@ -383,6 +383,8 @@ test('board suggestions group by tenant, withhold conflicting names and cannot g
     lead('jobs.ashbyhq.com/wharf.io/' + code + '/application'),
     lead('jobs.lever.co/north/' + code + '/apply'),
     lead('jobs.smartrecruiters.com/Wharf/123-analyst'),
+    lead('apply.workable.com/harbor/j/ABC123DEF/'),
+    lead('harbor.wd12.myworkdayjobs.com/en-US/Students/job/Boston/Intern_R12'),
     lead('boards.greenhouse.io/ambig/jobs/26'),
     lead('boards.greenhouse.io/ambig/jobs/27', { company: 'Different Employer' }),
     lead('job-boards.greenhouse.io.bad.invalid/evil/jobs/51'),
@@ -399,7 +401,7 @@ test('board suggestions group by tenant, withhold conflicting names and cannot g
   const result = boardPlan(entries);
   assert.equal(result.requests, 0);
   assert.equal(result.untrusted, true);
-  assert.equal(result.total, 4);
+  assert.equal(result.total, 6);
   assert.equal(result.ignored, 10);
   assert.equal(result.ambiguous, 1);
   assert.deepEqual(result.suggestions[0], {
@@ -422,4 +424,57 @@ test('board suggestions group by tenant, withhold conflicting names and cannot g
   assert.deepEqual(boardPlan(entries, { limit: 1 }).suggestions, [result.suggestions[0]]);
   assert.throws(() => boardPlan([], { limit: 26 }));
   assert.equal(JSON.stringify(result).includes(code), false);
+});
+
+test('Public Workday uses published on-site sitemaps and matching JSON-LD, not API guesses or application links', async () => {
+  const spec = { company: 'Wharf', board: 'harbor', shard: 'wd12', site: 'Students', provider: 'workday' };
+  const base = 'https://harbor.wd12.myworkdayjobs.com';
+  const map = base + '/Students/siteMap.xml', robots = base + '/robots.txt';
+  const job = base + '/Students/job/Austin/Software-Intern_J123-2';
+  const data = { '@type': 'JobPosting', hiringOrganization: { name: 'Wharf' }, title: 'Software Intern',
+    identifier: { value: 'J123' }, description: 'Run compiler benchmarks' };
+  const html = '<script type="application/ld+json">' + JSON.stringify(data) + '</script>';
+  const urls = [base + '/Students/job/NY/Other_J99', job, job, job + '/apply',
+    job.replace('Students', 'Different'), job + '?redirect=evil',
+    job.replace('harbor.', 'other.'), job.replace('Austin','%2F..%2F')];
+  const content = '<urlset>' + urls.map(u => '<url><loc>' + u + '</loc></url>').join('') + '</urlset>';
+  const seen = [];
+  const result = await scanBoards([spec], { query: 'intern', keywords: 'compiler', details: 1 },
+    async (url, type) => {
+      seen.push([url, type]);
+      return url === robots ? 'Sitemap: ' + map : url === map ? content : html;
+    });
+  assert.deepEqual(seen, [[robots, 'text'], [map, 'text'], [job, 'text']]);
+  assert.equal(result.boards[0].listed, 2);
+  assert(result.boards[0].partial);
+  assert.equal(result.jobs.length, 1);
+  assert.equal(result.jobs[0].status, 'unknown');
+  assert.equal(result.jobs[0].requisition, 'J123');
+  for (const patch of [{ shard: 'wd1.example.org' }, { board: 'tenant.example' }, { origin: base }, { site: '../../' }])
+    assert.throws(() => boardURL({ ...spec, ...patch }));
+  const stopped = await scanBoards([spec], { details: 1 }, async () => 'Disallow: /\nSitemap: ' + map);
+  assert.equal(stopped.boards[0].requests, 1);
+  assert(stopped.boards[0].partial);
+  const wrong = await scanBoards([spec], { details: 1 },
+    async url => url === robots ? 'Sitemap: ' + map : url === map ? content : html);
+  assert.equal(wrong.jobs.length, 0);
+  assert(wrong.boards[0].rejected);
+  assert.equal((await scanBoards([spec], {}, () => assert.fail())).boards[0].requests, 0);
+});
+
+test('Workable widget is pinned and keywords match descriptions locally without exposing the query', async () => {
+  const spec = { provider: 'workable', board: 'example', company: 'Example' };
+  const seen = [];
+  const result = await scanBoards([spec], { keywords: 'kubernetes|compiler', query: 'intern', limit: 1 },
+    async url => {
+      seen.push(url);
+      return { jobs: ['compiler', 'Kubernetes', 'other'].map((description,i) => ({
+        title: 'Platform intern', shortlink: 'https://apply.workable.com/j/AB120DE' + i, description,
+      })) };
+    });
+  assert.deepEqual(seen, ['https://apply.workable.com/api/v1/widget/accounts/example?details=true']);
+  assert.equal(result.matched, 2);
+  assert.equal(result.selected, 1);
+  assert.equal(result.truncated, true);
+  assert.throws(() => boardURL({ ...spec, origin: 'https://fake.example.org' }));
 });

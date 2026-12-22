@@ -4,7 +4,7 @@
 
 Sprintflare is a free, MIT-licensed, local-first tool for candidates and their agents. It reads public opportunities, checks constraints against evidence, groups recurring questions and builds one-page resumes. A human approves the facts. An agent can change without losing the local record.
 
-**The default installation cannot apply.** A [host integration](docs/hosts.md#execution-and-recovery) can bind a separately reviewed browser page. An optional [Chrome Review kit](docs/chrome.md) separately supports matching participating profiles, linking a selected Gmail tab and reviewing narrowly supported direct forms. Staging the kit does not install or authorize it. By default: No real employer account creation, sign-in, OTP, mailbox access, credential retrieval, CAPTCHA handling, upload or submission. Browser exercises use fictional, disconnected pages. A rehearsal is not a sent application.
+**The default installation cannot apply.** A [host integration](docs/hosts.md#execution-and-recovery) can bind a separately reviewed browser page. An optional [Chrome Review kit](docs/chrome.md) separately supports matching participating profiles, linking a selected Gmail tab and reviewing narrowly supported direct forms. Staging the kit does not install or authorize it. By default: no real employer account creation, sign-in, OTP, mailbox access, credential retrieval, CAPTCHA handling, upload or submission. Browser exercises use fictional, disconnected pages. A rehearsal is not a sent application.
 
 Use the **agent**, **terminal** or optional **Studio**. They share one candidate-owned workspace. No Sprintflare account, required model, API key, cloud service or paid plan. [Product and architecture](docs/architecture.md) · [Agent setup](docs/hosts.md) · [Resume design](docs/resumes.md) · [Verification](docs/verification.md).
 
@@ -117,12 +117,13 @@ sf replay /private/authorized-board-response.json
 | Source | Implemented boundary |
 | --- | --- |
 | [Greenhouse](https://docs.greenhouse.io/job-board.html) · [Lever](https://github.com/lever/postings-api) · [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api) · [SmartRecruiters](https://developers.smartrecruiters.com/docs/posting-api) | GET to fixed public listing endpoints. Optional `--details 1` to `10` for SmartRecruiters details, `--questions 1` to `10` for public Greenhouse field schemas. Reads are bounded; inspect partial, failed and rejected counts. |
-| Workday · iCIMS · BambooHR · Workable · SAP SuccessFactors · UKG | Local snapshots only. Supply one `[board, payload]` pair as in `fixtures/boards/public-shapes.json`. Workday accepts a list or authorized public jobPostingInfo detail. No session discovery or live Workday crawler. |
+| Workable · Workday | Fixed Workable public widget, or advertised Workday sitemap plus budgeted public JobPosting pages. See [discovery limits](docs/hosts.md#bounded-discovery-after-profile-review). No credentialed ATS API. |
+| iCIMS · BambooHR · SAP SuccessFactors · UKG | Local snapshots only. Supply one `[board, payload]` pair as in `fixtures/boards/public-shapes.json`. Workday accepts a list or authorized public jobPostingInfo detail. No session discovery or live Workday crawler. |
 | [SimplifyJobs internships](https://github.com/SimplifyJobs/Summer2027-Internships) · [new graduates](https://github.com/SimplifyJobs/New-Grad-Positions) | Two public GitHub lists, or `sf leads FILE` for an authorized local snapshot. Active, visible rows are unverified **leads**, not proof of availability or a private Simplify API. No third-party job corpus is distributed. |
 
 The board plan groups public list leads by recognized employer board. It makes **zero** requests. Verify each employer and board independently before adding a spec to an allowlist. Conflicting identities are withheld. In a personal Studio, use **Add a posting** or **Check source** to review an individual lead; a pasted link is not followed.
 
-Queries are local title filters with `|` alternatives, not an exhaustive search of the internet. No private hiring API is assumed. Read only sources you may use. Stop on blocking or access restrictions. Never route around them. A stale record needs a recheck, and an omitted record on a partial page does not prove a closure.
+Queries are local title filters. Add --keywords to filter titles and descriptions, with `|` alternatives, not an exhaustive search of the internet. No private hiring API is assumed. Read only sources you may use. Stop on blocking or access restrictions. Never route around them. A stale record needs a recheck, and an omitted record on a partial page does not prove a closure.
 
 ## Personalization and evidence
 

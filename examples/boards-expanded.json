@@ -1,0 +1,8 @@
+[
+  { "provider": "greenhouse", "board": "cloudflare", "company": "Cloudflare" },
+  { "provider": "ashby", "board": "notion", "company": "Notion" },
+  { "provider": "lever", "board": "palantir", "company": "Palantir" },
+  { "provider": "smartrecruiters", "board": "BoschGroup", "company": "Bosch Group" },
+  { "provider": "workable", "board": "tmeic-corporation-americas", "company": "TMEIC" },
+  { "provider": "workday", "board": "salesforce", "shard": "wd12", "site": "Futureforce_Internships", "company": "Salesforce" }
+]

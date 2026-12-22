@@ -186,9 +186,13 @@ test('MCP capabilities are opt-in at startup and local writing briefs disclose e
     '--share-postings',
     '--allow-refresh',
     '--boards',
-    join(root, 'examples/boards.json'),
-    '--allow-public',
+    join(root, 'examples/boards-expanded.json'),
+    '--allow-public', '--pages', '3', '--details', '4',
   ]);
+  const caps = await call('capabilities');
+  assert.deepEqual(caps.discoveryBudget, { pages: 3, details: 4, questionSets: 0 });
+  assert(caps.configuredBoards.includes('workday:salesforce:wd12:Futureforce_Internships'));
+  await call('discover', { pages: 10 }, true);
   const { tools } = await client.listTools();
   assert.equal(tools.filter((x) => x.annotations.openWorldHint).length, 1);
   assert.equal(tools.find((x) => x.annotations.openWorldHint).name, 'career_discover');
