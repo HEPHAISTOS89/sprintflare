@@ -7,7 +7,7 @@ import { screening, screeningLanes } from '../campaign/screening.mjs';
 import { campaign, safeOverview, safeDetail } from '../campaign/engine.mjs';
 import { environment, hostContext, hostInventory, selectRoute } from '../simulation/environment.mjs';
 import { scanBoards, discoverLeads, boardURL } from '../discovery/boards.mjs';
-import { jobInput, normalize } from '../discovery/jobs.mjs';
+import { jobInput, normalize, listingLink } from '../discovery/jobs.mjs';
 import { trialSchema } from '../resume/gallery.mjs';
 import { structurePreview } from '../resume/editor.mjs';
 import { inputSchema, schemaNames } from './schemas.mjs';
@@ -448,7 +448,7 @@ export function createBridge(
           posting: job.description.slice(offset, offset + 6000),
           offset,
           length: job.description.length,
-          publicLink: job.url,
+          publicLink: listingLink(job),
           observed: job.seenAt,
         };
       }

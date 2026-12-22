@@ -1,4 +1,5 @@
 import { reviewPosting, reviewable } from './posting.mjs';
+import { listingLink } from '../discovery/jobs.mjs';
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
@@ -177,7 +178,7 @@ function details(w, state, batch, id) {
     captured: job.fields.length,
     workplace: job.workplace,
     checks: item.evaluation.checks,
-    publicUrl: job.url,
+    publicUrl: listingLink(job),
     canReviewSource: !state.demo && reviewable(job, item),
   };
 }

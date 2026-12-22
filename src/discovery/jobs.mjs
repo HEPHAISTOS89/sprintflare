@@ -105,6 +105,32 @@ const workplaceAliases = new Map(
 const normalizedLabel = (field, choices) =>
   choices.get(key(field).replace(/[\s_\u2010-\u2013-]+/g, '')) || fold(field);
 
+const routeId = (url) => {
+  const identity = canonicalJobKey(url) || normalizeUrl(url);
+  return identity ? hash(identity).slice(0, 24) : null;
+};
+
+// A redacted URL can point at a board or at an entirely different job.
+// Reveal it only when it still identifies the imported listing. This check
+// also covers older records with no recoverable public routing parameters.
+export function listingLink(job) {
+  return job.id && job.url && routeId(job.url) === job.id ? job.url : null;
+}
+function postingRoute(input, url, id) {
+  if (input === url || routeId(url) === id) return url;
+  const link = new URL(url);
+  const seen = new Set();
+  for (const [k, v] of new URL(input).searchParams) {
+    if ((k === 'vacancyNo' && /^VN[0-9]{1,12}$/.test(v)) ||
+        (k === 'ats' && v === 'successfactors') || (k === 'team' && v === 'STDNT')) {
+      if (seen.has(k)) return url;
+      seen.add(k);
+      link.searchParams.append(k, v);
+    }
+  }
+  return seen.size && routeId(link.href) === id ? link.href : url;
+}
+
 export function normalize(input, { provider = 'import', seenAt = now(), synthetic = false } = {}) {
   const raw = parse(jobInput, input, 'listing');
   assert(!raw.starts || !raw.ends || raw.starts <= raw.ends, 'Inconsistent posting dates.');
@@ -141,8 +167,8 @@ export function normalize(input, { provider = 'import', seenAt = now(), syntheti
   );
   assert(!warnings.includes('credential-like content'), 'Refusing possible secret in listing.');
   // Hash the original functional identity: redacting unknown query keys must not merge unrelated jobs.
-  const identity = canonicalJobKey(raw.url) || normalizeUrl(raw.url);
-  assert(identity, 'Listing requires a stable public URL.');
+  const id = routeId(raw.url);
+  assert(id, 'Listing requires a stable public URL.');
   const item = {
     ...raw,
     employment: normalizedLabel(raw.employment, employmentAliases),
@@ -155,7 +181,10 @@ export function normalize(input, { provider = 'import', seenAt = now(), syntheti
   };
   return {
     ...item,
-    id: hash(identity).slice(0, 24),
+    id,
+    // Route selectors are covered by id. Preserve the content version for
+    // previously reviewed records, including existing holds and receipts.
+    url: postingRoute(raw.url, url, id),
     version: hash(item).slice(0, 20),
     provider,
     seenAt,

@@ -34,6 +34,8 @@ Only within an explicitly selected private workspace: `context`, `list`, `inspec
 
 ## Form review waves
 
+If a public link is withheld, do not guess a selector or reuse a nearby posting's address. Reconcile the exact vacancy with its original public source. For every tab, compare the destination, employer, title and requisition again after redirects. Matching the employer or even the path alone is insufficient.
+
 When a host reports several forms, pass only the categories in `career_environment.forms` with the existing inventory. Use the exact listing IDs, numbered tab aliases, and one tenant alias per shared portal identity. Do not pass form values or tab URLs. Use shared-focus for native controls, key input and file pickers. Treat a timeout as a request to inspect visible state, never as proof a field or a click failed. Include the timeout both in recent history and as a difference on the affected draft. Do not silently drop outstanding discrepancies.
 
 Compare every prefilled city, contact, professional link, order of schools, actual employer, date, attachment and consent with the approved dossier after parsing and after leaving each field. An exact file name shared across roles is not evidence of an exact file. Check the bound local source before the upload. Keep candidate text and signed file links out of portal alert matching. A success notice for a file is not an application receipt. Use phase `attempt` when an external action may have started; do not switch it back to draft based on a timeout. Clear discrepancies only after matching readback. The advice is not execution or permission.

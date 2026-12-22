@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { loadJson, root, hash } from '../src/common/safety.mjs';
 import { boardPlan } from '../src/discovery/plan.mjs';
 import { boardURL, scanBoards, LIVE, PROVIDERS, replayBoard } from '../src/discovery/boards.mjs';
-import { normalize, uniqueListings, importListings, findListings } from '../src/discovery/jobs.mjs';
+import { normalize, listingLink, uniqueListings, importListings, findListings } from '../src/discovery/jobs.mjs';
 import { setup, temp, write } from './support.mjs';
 
 const boards = loadJson(join(root, 'fixtures/boards/public-shapes.json'));
@@ -176,6 +176,31 @@ test('canonical identity distinguishes functional parameters but strips click tr
   const conflict = uniqueListings([one, different]);
   assert.match(conflict.jobs[0].warnings.join(' '), /conflicting/);
   assert.equal(findListings([one, different], { query: 'analyst' }).length, 1);
+});
+test('posting routes preserve safe selectors and never substitute a redacted board for an exact vacancy', (t) => {
+  const posting = (q) => normalize({ ...row, url: row.url + '?' + q, status: 'open' });
+  const one = posting('vacancyNo=VN104&utm_source=sample');
+  const two = posting('vacancyNo=VN105');
+  assert.notEqual(one.id, two.id);
+  assert.equal(one.version, normalize({ ...row, status: 'open' }).version);
+  assert.equal(listingLink(one), row.url + '?vacancyNo=VN104');
+  assert.equal(listingLink(two), row.url + '?vacancyNo=VN105');
+  assert.equal(listingLink({ ...one, url: row.url }), null);
+  assert.equal(listingLink({ ...one, url: two.url }), null);
+  for (const q of ['team=STDNT', 'ats=successfactors'])
+    assert.equal(listingLink(posting(q)), row.url + '?' + q);
+  for (const q of ['vacancyNo=VN104&vacancyNo=VN105', 'vacancyNo=personal', 'team=other',
+    'customJob=321', 'ats=unknown', 'vacancyNo=VN104&user=hidden']) {
+    const j = posting(q);
+    assert.equal(listingLink(j), null);
+    assert.equal(j.url, row.url);
+    assert.ok(!JSON.stringify(j).includes('user=hidden'));
+  }
+  const withheld = posting('customJob=321');
+  const { w } = setup(t, { jobs: [one, two, withheld], policy: {} });
+  assert.equal(w.origins(withheld.id)[0].url, null);
+  assert.equal(w.origins(two.id)[0].url, two.url);
+  assert.match(w.run().results.find((j) => j.id === withheld.id).reason, /exact posting/);
 });
 test('CSV and JSON imports are explicit, bounded, strict and quoted correctly', (t) => {
   const dir = temp(t);
