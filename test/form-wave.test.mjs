@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planFormWave } from '../src/campaign/form-wave.mjs';
+import { planFormWave, formTracks } from '../src/campaign/form-wave.mjs';
+import { normalize } from '../src/discovery/jobs.mjs';
+import { archiveRecords } from '../src/discovery/history.mjs';
 const item = (n, change = {}) => ({
   id: n.toString(16).padStart(24, '0'),
   tab: n,
@@ -13,6 +15,25 @@ const plan = (items, options = {}, tracks = {}) =>
   planFormWave({ transport: 'independent-tabs', items, ...options }, tracks);
 const account = { portal: 9, tenant: 1, identity: 4 };
 const signedIn = { access: 'session', portal: 9, target: account, presented: account };
+test('form review preserves workspace holds, prior exact requisitions and personal restrictions', () => {
+  const source = (n) => ({
+    title: 'Analyst', company: 'Example Lab', url: 'https://careers.example.org/' + n,
+    requisition: 'J-' + n,
+  });
+  const jobs = [source(1), { ...source(2), requisition: 'J-1' }, source(3),
+    { ...source(4), status: 'closed' },
+    { ...source(5), description: 'Do not use AI to apply.' },
+    { ...source(6), fields: [{ type: 'text', required: true, label: 'Reference name' }] },
+    source(7), source(8), { ...source(9), requisition: 'J-8' }].map((x) => normalize(x));
+  const items = jobs.map((j, i) => item(i + 1, { id: j.id }));
+  const locked = { [jobs[0].id]: { state: 'skip', phase: 'held', source: 'host' } };
+  const past = archiveRecords([{ ...source(3), state: 'already-applied' }]);
+  const result = plan(items, {}, formTracks(items, jobs, past, locked));
+  assert.deepEqual(result.next.map((x) => x.id), [jobs[6].id]);
+  assert.equal(result.held.length, 8);
+  assert.deepEqual(result.held.find((x) => x.id === jobs[2].id), { id: jobs[2].id, reason: 'received' });
+  assert.equal(Object.keys(locked).length, 1);
+});
 test('shared sign-in origins serialize different tenants, but never share a suggested login', () => {
   const other = { ...account, tenant: 2 };
   const x = item(1, signedIn);

@@ -1,4 +1,4 @@
-import { importObservations, hostSummary } from './observations.mjs';
+import { importObservations, hostSummary, protectedHost } from './observations.mjs';
 import { realpathSync, lstatSync } from 'node:fs';
 import { assert, hash, key, now, within } from '../common/safety.mjs';
 import { openStore } from '../common/store.mjs';
@@ -596,7 +596,7 @@ export class Workspace {
       () => {
         assert(this.db.get('jobs', id), 'Unknown posting.');
         const job = this.db.get('jobs', id);
-        assert(!this.db.get('host', id), 'Reconcile the protected host observation first.');
+        assert(!protectedHost(this.db, id), 'Reconcile the protected host observation first.');
         assert(
           !archiveMatches([job], this.db.values('archive'), {})[id],
           'This role is protected by a historical record. Review the archive first.'

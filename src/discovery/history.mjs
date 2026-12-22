@@ -33,6 +33,16 @@ export function readHistory(file) {
 }
 const identity = (job) => hash([key(job.company), key(job.title)]);
 const reference = (job) => (job.requisition ? hash([key(job.company), key(job.requisition)]) : null);
+export { reference as requisitionKey };
+export function protectedRequisitions(jobs, tracks) {
+  const owners = new Map();
+  for (const job of jobs) {
+    const prior = tracks[job.id];
+    if (job.requisition && (['already-applied', 'verify-attempt'].includes(prior?.state) ||
+      prior?.phase === 'held')) owners.set(reference(job), job.id);
+  }
+  return owners;
+}
 export function archiveRecords(rows) {
   return parse(historySchema, rows, 'application history').map(({ state, ...raw }) => {
     const job = normalize(raw);

@@ -858,7 +858,13 @@ test('host reports: read-only list detail and separate responsive results, with 
     status: 'open',
     description: 'Work with the engineering team to help analysts run useful experiments.',
   });
-  const { w } = setup(t, { jobs: [a] });
+  const b = normalize({
+    url: 'https://jobs.example.org/needs-review',
+    title: 'Design Intern',
+    company: 'Oak Office',
+    status: 'open',
+  });
+  const { w } = setup(t, { jobs: [a, b] });
   const event = {
     id: a.id,
     version: a.version,
@@ -871,6 +877,7 @@ test('host reports: read-only list detail and separate responsive results, with 
       events: [
         { ...event, seq: 1, kind: 'portal-receipt' },
         { ...event, seq: 2, kind: 'follow-up' },
+        { ...event, id: b.id, version: b.version, seq: 1, kind: 'preflight-hold', reason: 'candidate' },
       ],
     },
     true
@@ -884,14 +891,19 @@ test('host reports: read-only list detail and separate responsive results, with 
   const { page, context, refused, errors } = await isolated(browser, { origin: new URL(s.url).origin });
   try {
     await page.goto(s.url);
-    await page.locator('.job-row').first().click();
+    await page.locator('.job-row').filter({ hasText: 'Lake Office' }).click();
     await page.getByText('Host report · follow-up open', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: /Remove applied marker|Log event/ }).count(), 0);
+    await page.locator('.job-row').filter({ hasText: 'On hold' }).click();
+    await page.getByText('Host report · Held', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: /Remove applied marker|Log event/ }).count(), 0);
     await page.getByRole('button', { name: 'Results' }).click();
     await page.getByText('Reported by an external host', { exact: true }).waitFor();
     const metric = async (label) =>
       page.locator('.metric').filter({ hasText: label }).locator('strong').textContent();
     assert.equal(await metric('Follow-ups open'), '1');
+    assert.equal(await metric('Before submission'), '1');
+    await page.getByText('On hold · Candidate 1', { exact: true }).waitFor();
     assert.equal(await metric('Reported confirmations'), '0');
     for (const width of [320, 390, 1024]) {
       await page.setViewportSize({ width, height: 768 });

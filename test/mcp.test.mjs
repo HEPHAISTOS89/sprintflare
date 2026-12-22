@@ -417,7 +417,13 @@ test('host observations stay read-only, minimal and separate from candidate conf
     title: 'Engineer',
     company: 'Example Company',
   });
-  const { w, home } = setup(t, { jobs: [job] });
+  const other = normalize({
+    url: 'https://careers.example.org/43', title: 'Engineer', company: 'Example Company',
+  });
+  const prior = { url: 'https://careers.example.org/44', title: 'Engineer', company: 'Example Company' };
+  const old = normalize(prior);
+  const { w, home } = setup(t, { jobs: [job, other, old] });
+  w.archive([{ ...prior, state: 'already-applied' }], true);
   const { client, call } = await connect(t, home, ['--read-only']);
   const event = {
     id: job.id,
@@ -427,10 +433,16 @@ test('host observations stay read-only, minimal and separate from candidate conf
     document: 'd'.repeat(64),
     observedAt: '2025-01-01T00:00:00Z',
   };
-  w.observe({ workspace: w.db.workspaceId, events: [event] }, true);
+  w.observe({ workspace: w.db.workspaceId, events: [event, {
+    ...event, id: other.id, version: other.version, kind: 'preflight-hold', reason: 'eligibility',
+  }] }, true);
   assert.equal((await call('progress')).confirmed, 0);
   const summary = await call('progress', { view: 'host' });
   assert.equal(summary.received, 1);
+  assert.equal(summary.held, 1);
+  assert.deepEqual(summary.holds, { eligibility: 1 });
+  const hold = await call('progress', { view: 'host', id: other.id });
+  assert.equal(hold.item.reason, 'eligibility');
   assert.equal(summary.verifiedByEngine, false);
   const detail = await call('progress', { view: 'host', id: job.id });
   assert.equal(detail.item.phase, 'received');
@@ -440,6 +452,10 @@ test('host observations stay read-only, minimal and separate from candidate conf
   assert.deepEqual(planned.wave.held, [{ id: job.id, reason: 'received' }]);
   assert.equal(planned.wave.next.length, 0);
   assert.equal(planned.saved, false);
+  const priorWave = await call('environment', { inventory: {}, forms: {
+    ...forms, items: [old, other].map(({ id }, i) => ({ id, phase: 'draft', tab: i + 1 })),
+  } });
+  assert.deepEqual(priorWave.wave.held.map((x) => x.reason), ['received', 'prior-hold']);
   const account = { portal: 2, tenant: 1, identity: 9 };
   const scoped = {
     ...forms,

@@ -6,6 +6,7 @@ import { evaluate, staleSnapshot } from './evaluate.mjs';
 import { groupQuestions, resolveFields, withConfirmedEducation } from './questions.mjs';
 import { validateDecisions } from '../profile/memory.mjs';
 import { uniqueListings } from '../discovery/jobs.mjs';
+import { protectedRequisitions, requisitionKey as reference } from '../discovery/history.mjs';
 import { packetState } from '../resume/packet.mjs';
 import { journey, registrationScope } from '../simulation/journey.mjs';
 
@@ -95,7 +96,8 @@ export function campaign({
               : 'Set aside by the candidate';
         if (prior.source === 'host') {
           const changed = prior.version !== job.version;
-          record.host = { phase: prior.phase, followUp: prior.followUp, changed };
+          record.host = { phase: prior.phase, followUp: prior.followUp, changed,
+            ...(prior.reason ? { reason: prior.reason } : {}) };
           if (changed) record.status = 'verify-attempt';
           record.reason = changed
             ? 'Host report for another listing version; reconcile before proceeding'
@@ -108,6 +110,11 @@ export function campaign({
                   : prior.phase === 'blocked'
                     ? 'Validation blocked the attempt. Review the specific error before another attempt'
                     : 'Host attempt unresolved. Do not repeat it';
+          if (prior.phase === 'held') {
+            record.status = 'skip';
+            record.reason = 'Before submission: ' + prior.reason +
+              (changed ? ' hold on a different posting version. Reconcile separately.' : ' hold. No attempt reported.');
+          }
         }
       }
       return record;
@@ -143,7 +150,7 @@ export function campaign({
   // A deterministic review-time allowance, not an observed human speed.
   const queue = new Set(),
     next = {},
-    batch = new Map(),
+    batch = protectedRequisitions(unique, tracks),
     registrations = new Map();
   for (const checkpoint of Object.values(checkpoints)) {
     const reg = checkpoint.state?.registration;
@@ -151,10 +158,6 @@ export function campaign({
   }
   const laneFor = routePlanner(caps, at),
     eligible = [];
-  const reference = (job) => (job.requisition ? key(job.company) + '|' + key(job.requisition) : null);
-  for (const job of unique)
-    if (reference(job) && ['already-applied', 'verify-attempt'].includes(tracks[job.id]?.state))
-      batch.set(reference(job), job.id);
   for (const item of results) {
     const job = index.get(item.id);
     count(stats.byBand, item.band);
@@ -284,6 +287,7 @@ export function safeOverview(batch, { limit = 50, offset = 0, status, band, quer
           lane,
           status,
           reason,
+          host,
           evaluation,
           packet,
         }) => ({
@@ -298,6 +302,7 @@ export function safeOverview(batch, { limit = 50, offset = 0, status, band, quer
           lane,
           status,
           reason,
+          ...(host ? { host } : {}),
           packet,
           profession: evaluation.domain.name,
           missing: evaluation.missing,

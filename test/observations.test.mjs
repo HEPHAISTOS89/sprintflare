@@ -53,6 +53,9 @@ test('host replay distinguishes exact receipts, generic mail, requests and unres
     verifiedByEngine: false,
     sentByEngine: 0,
     distinct: 5,
+    held: 0,
+    resolved: 0,
+    holds: {},
     received: 2,
     pending: 1,
     awaitingVerification: 1,
@@ -71,6 +74,66 @@ test('host replay distinguishes exact receipts, generic mail, requests and unres
   for (const j of [a, d, f]) assert.equal(find(j).status, 'verify-attempt');
   assert.equal(find(g).host, undefined);
   assert.equal(replayObservations(jobs, [...rows, e(b, 4, 'follow-up-done')]).summary.followUp, 0);
+});
+test('host preflight holds persist before any attempt and only resume after a matching local resolution', async (t) => {
+  const a = job(8, { requisition: 'BUS-3' }), b = job(9, { requisition: 'BUS-3' });
+  const { w, home } = setup(t, { jobs: [a, b], policy: {} });
+  const second = new Workspace(home);
+  t.after(() => second.close());
+  const hold = e(a, 1, 'preflight-hold', { reason: 'consent' });
+  const clear = e(a, 2, 'preflight-resolved', { reason: 'consent' });
+  const before = w.state();
+  assert.equal(record(w, hold).summary.held, 1);
+  assert.equal(record(second, hold).duplicates, 1);
+  assert.deepEqual(second.observed().holds, { consent: 1 });
+  assert.equal(second.observed().pending, 0);
+  assert.equal(second.observed().received, 0);
+  assert.equal(second.observed(a.id).item.reason, 'consent');
+  const list = second.run({ persist: false }).results;
+  assert.equal(list.find((r) => r.id === a.id).status, 'skip');
+  assert.equal(list.find((r) => r.id === b.id).possibleDuplicate, a.id);
+  assert.throws(() => guardPacket(second.db, before, a.id), /changed/);
+  assert.equal(second.queue().counts.eligible, 0);
+  await assert.rejects(w.resume(a.id));
+  assert.throws(() => w.track(a.id, 'active', true), /protected/);
+  for (const bad of [{ ...clear, reason: 'candidate' }, { ...clear, document: 'c'.repeat(64) },
+    { ...clear, reason: undefined }, e(a, 2, 'attempt'), e(a, 2, 'portal-receipt')]) {
+    assert.throws(() => record(second, bad));
+    assert.equal(w.observed(a.id).item.sequence, 1);
+  }
+  const rev = w.db.revision();
+  const { summary } = record(w, clear);
+  assert.equal(summary.resolved, 1);
+  assert.deepEqual(summary.holds, {});
+  assert.equal(summary.received, 0);
+  assert.equal(second.state().tracks[a.id].state, 'active');
+  assert.throws(() => second.observe(body(second, clear), true, rev), /changed/);
+  const correction = { document: 'c'.repeat(64) };
+  record(second, e(a, 3, 'attempt', correction));
+  assert.equal(w.observed().pending, 1);
+  assert.throws(() => record(w, { ...hold, ...correction, seq: 4 }));
+  record(w, e(a, 4, 'portal-receipt', correction));
+  assert.throws(() => record(w, { ...clear, ...correction, seq: 5 }));
+  assert.equal(second.observed().received, 1);
+  assert.equal(second.progress().confirmed, 0);
+});
+test('host preflight resolutions never override an archive or revive a candidate skip', (t) => {
+  const a = job(1), b = job(2), c = job(3);
+  for (const bad of [e(a, 1, 'preflight-resolved', { reason: 'personal' }),
+    e(a, 1, 'attempt', { reason: 'authentication' }), e(a, 1, 'preflight-hold', { reason: 'private text' }),
+    e(a, 1, 'preflight-hold')]) assert.throws(() => replayObservations([a], [bad]));
+  const { w } = setup(t, { jobs: [a, b, c] });
+  const hold = (j) => e(j, 1, 'preflight-hold', { reason: 'authentication' });
+  const clear = (j) => e(j, 2, 'preflight-resolved', { reason: 'authentication' });
+  w.track(a.id, 'skip', true);
+  record(w, hold(b));
+  w.archive([{ url: b.url, title: b.title, company: b.company, state: 'already-applied' }], true);
+  assert.throws(() => record(w, hold(a), clear(a)), /Reconcile/);
+  assert.throws(() => record(w, clear(b)), /Reconcile/);
+  record(w, hold(c), clear(c));
+  w.track(c.id, 'skip', true);
+  assert.throws(() => record(w, hold(c), clear(c)), /Reconcile/);
+  assert.equal(w.state().tracks[c.id].state, 'skip');
 });
 test('a host signal round trip is bound, append-only, durable across connections and protects a shared requisition', (t) => {
   const a = job(1, { requisition: 'A-42' }),

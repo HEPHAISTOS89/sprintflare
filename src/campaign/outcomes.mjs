@@ -1,3 +1,4 @@
+import { protectedHost } from './observations.mjs';
 import { z } from 'zod';
 import { assert, parse, key, hash, isoDate, guardText, now } from '../common/safety.mjs';
 
@@ -83,7 +84,7 @@ export function recordEvents(db, state, batch, rows) {
           const last = past.findLast((h) => !['selection', 'accepted'].includes(h.kind));
           const track = db.get('tracks', item.id)?.state;
           if (event.kind !== 'selection')
-            assert(!db.get('host', item.id), 'Keep host observations separate from candidate reports.');
+            assert(!protectedHost(db, item.id), 'Keep host observations separate from candidate reports.');
           entry.listing = item.version;
           entry.synthetic = item.synthetic;
           entry.packet = item.packet.version;

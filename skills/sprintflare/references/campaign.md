@@ -24,6 +24,7 @@ This is a decision guide, not a script to execute blindly.
 - Reread the queue and relevant status after an interruption, correction or host switch. A lost response is not proof nothing was prepared. Do not reuse a previous ranking offset. Each unpinned prepare call can advance more work. Reuse the same selection when reconciling a missing response. After an input change, request a fresh queue and reconcile IDs first. If the response was lost and the user's numerical limit cannot be reconciled, ask before continuing.
 - Stop on the agreed limit, a read-only connection, a cancellation, no ready work or a request for review. Do not spin on busy workers. Keep the exact role and reason for each hold. A fresh folder may still have content errors. A blocked draft needs separate human review.
 - Use `career_progress` and name the denominators: discovered, excluded, held, current folders, reviewed by a person, reported outcomes. Never combine rehearsals with applications. Never count current as submitted.
+- Check `career_progress` with `view: "host"` separately, including `held` and `holds`. A preflight hold is a block **before** an attempt. Group matching decisions, not every row with the same blocker category. A held role requires reconciliation of the exact issue and a reviewed local resolution. Do not clear it yourself. A resolution only returns the role to normal screening. Report a still-open follow-up once, not as a second application.
 
 ## Terminal fallback
 

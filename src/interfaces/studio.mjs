@@ -57,6 +57,7 @@ function bundle(w, state, batch) {
     score: r.score,
     band: r.band,
     status: r.status,
+    ...(r.host ? { host: r.host } : {}),
     location: r.location,
     duplicate: !!r.possibleDuplicate,
     provider: r.provider,
