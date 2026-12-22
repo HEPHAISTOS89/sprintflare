@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { root, assert, safeMessage, now, hash } from '../common/safety.mjs';
 import { safeDetail, campaign } from '../campaign/engine.mjs';
 import { screening } from '../campaign/screening.mjs';
-import { hostSummary } from '../campaign/observations.mjs';
+import { hostSummary, stageHistory } from '../campaign/observations.mjs';
 import { activity, readActivity } from '../campaign/activity.mjs';
 import { queueView } from '../campaign/queue.mjs';
 import { isOnboarding, onboardingReview, decideProfile, reviewDates } from '../profile/onboarding.mjs';
@@ -200,7 +200,8 @@ async function body(req, max = 32_000) {
     throw new Error('Invalid JSON.');
   }
 }
-export async function serveStudio(w) {
+export async function serveStudio(w, { handoff } = {}) {
+  const history = handoff === undefined ? null : stageHistory(w.db, handoff);
   // Warm the offline checker and static fonts before offering the first
   // download. Do not touch a profile or render a document at startup.
   warmFonts();
@@ -271,7 +272,10 @@ export async function serveStudio(w) {
               w.db.revision() === state.revision,
               'Workspace changed. Refresh to see the latest data.'
             );
-            return bundle(w, state, batch);
+            const result = bundle(w, state, batch);
+            if (history && !state.jobs.length)
+              result.handoff = history.preview() || { mismatch: true };
+            return result;
           });
           return json(res, 200, result);
         }
@@ -347,6 +351,12 @@ export async function serveStudio(w) {
             200,
             decideProfile(w.db, input.id, input.action, input.approved, input.revision)
           );
+        }
+        if (path === '/api/handoff') {
+          assert(history, 'Start Studio with a private campaign history file first.');
+          const summary = history.accept(input);
+          cache = null;
+          return json(res, 200, summary);
         }
         if (sourceAction) {
           const { state, batch } = load();

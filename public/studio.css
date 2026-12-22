@@ -2096,6 +2096,60 @@ dialog p {
 .start-column .intro {
   margin: 15px 0 22px;
 }
+.history-preview {
+  margin-top: clamp(12px, 4vh, 36px);
+  overflow-wrap: anywhere;
+}
+.history-counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-block: 1px solid var(--line);
+  padding: 14px 0;
+}
+.history-counts strong {
+  display: block;
+  font: 600 26px/1.2 Source, Georgia, serif;
+}
+.history-status, .history-note {
+  color: #8d430e;
+  font-size: 14px;
+  margin-top: 6px;
+}
+.history-status.received {
+  color: var(--green);
+}
+.history-details {
+  margin: 14px 0;
+}
+.history-details summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.history-list {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  max-height: min(36vh, 340px);
+  overflow: auto;
+}
+@media (max-width: 540px) {
+  .history-preview {
+    margin-top: 6px;
+  }
+  .history-preview > svg {
+    display: none;
+  }
+  .history-preview .intro {
+    margin: 10px 0 15px;
+  }
+}
+.history-list li {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.history-preview > button {
+  margin-top: 16px;
+}
 .start-column h3 {
   margin-top: 32px;
   padding-top: 25px;

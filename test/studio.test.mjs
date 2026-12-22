@@ -849,6 +849,57 @@ test('the main download returns the exact saved PDF, rejects stale views and nev
   assert.equal((await get(address(second, after))).status, 409);
   assert.equal(w.versions(second.id).length, 0);
 });
+test('history preview: cancel, confirm a reviewed import, and never open a portal', async (t) => {
+  const { normalize } = await import('../src/index.mjs');
+  const { hash } = await import('../src/common/safety.mjs');
+  const { w } = setup(t, { jobs: [] });
+  const listings = [1, 2].map((n) => ({
+    url: 'https://careers.example.org/role/' + n, company: 'Meadow',
+    title: n === 1 ? 'Team Analyst' : 'Test ' + 'A'.repeat(100), status: 'unknown',
+  }));
+  const events = listings.map((row, i) => {
+    const { id, version } = normalize(row);
+    return { id, version, document: '1'.repeat(64), seq: 1, observedAt: '2024-12-01T01:02:03Z',
+      ...(i ? { kind: 'preflight-hold', reason: 'eligibility' } : { kind: 'portal-receipt' }) };
+  });
+  const handoff = { workspace: w.db.workspaceId, profileHash: hash(w.db.get('profile')), listings, events };
+  const s = await serveStudio(w, { handoff });
+  t.after(() => s.close());
+  const browser = await launchLocalBrowser();
+  t.after(() => browser.close());
+  const { page, context, refused, errors } = await isolated(browser, { origin: new URL(s.url).origin });
+  try {
+    await page.goto(s.url);
+    const review = page.locator('.history-preview');
+    await review.waitFor();
+    await review.locator('summary').click();
+    assert.equal(await review.locator('li').count(), 2);
+    assert.match(await review.innerText(), /On hold · Eligibility/);
+    assert.match(await review.locator('li').first().innerText(), /Eligibility/);
+    await review.getByLabel('Filter history').fill('team analyst');
+    assert.equal(await review.locator('li:visible').count(), 1);
+    assert.match(await review.innerText(), /includes all 2/);
+    await review.getByLabel('Filter history').fill('');
+    assert.equal(await review.locator('a').count(), 0);
+    for (const width of [1280, 320]) {
+      await page.setViewportSize({ width, height: 720 });
+      assert.ok(await review.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+      assert.ok(await page.locator('.history-list').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    }
+    const start = page.getByRole('button', { name: 'Import local history' });
+    await start.click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    assert.equal(w.db.values('host').length, 0);
+    await start.click();
+    await page.getByRole('button', { name: 'Save history', exact: true }).click();
+    await page.locator('.job-row').first().waitFor();
+    assert.equal(await review.count(), 0);
+    assert.equal(w.db.values('host').length, 2);
+    assert.deepEqual([refused, errors], [[], []]);
+  } finally {
+    await context.close();
+  }
+});
 test('host reports: read-only list detail and separate responsive results, with no delivery controls', async (t) => {
   const { normalize } = await import('../src/index.mjs');
   const a = normalize({

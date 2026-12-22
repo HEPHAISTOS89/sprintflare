@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { assert, hash, parse, now } from '../common/safety.mjs';
+import { jobInput, normalize } from '../discovery/jobs.mjs';
 
 // Reports from a separately authorized host are neither candidate attestations
 // nor verified receipts. Keep raw artifacts, addresses, URLs, codes and text out.
@@ -236,4 +237,60 @@ export function importObservations(db, state, input) {
     },
     state.revision
   );
+}
+
+// First import only. Parse an operator-selected file once; the browser gets
+// a preview, never the file, document hashes, profile hash, or a writable path.
+const lead = jobInput.pick({
+  company: true, title: true, url: true, location: true, employment: true, pay: true,
+}).extend({ status: z.literal('unknown') });
+const handoffSchema = observationsSchema.extend({
+  profileHash: z.string().regex(/^[a-f0-9]{64}$/),
+  listings: z.array(lead).min(1).max(1000),
+});
+const approval = z.strictObject({
+  approved: z.literal(true),
+  revision: z.number().int().nonnegative(),
+  stamp: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export function stageHistory(db, input) {
+  const file = parse(handoffSchema, input, 'local campaign history');
+  assert(file.workspace === db.workspaceId && !db.get('demo'), 'Choose the original personal workspace.');
+  const at = now();
+  const jobs = file.listings.map((row) => normalize(row, { seenAt: at }));
+  assert(new Set(jobs.map((job) => job.id)).size === jobs.length, 'Duplicate posting in campaign history.');
+  const { records, duplicates } = apply(file.events, jobs, () => null, at);
+  const summary = hostSummary(records);
+  assert(!duplicates && !summary.resolved && summary.distinct === jobs.length,
+    'Every listing needs its own non-active history without duplicates.');
+  const stamp = hash(file);
+  const rows = jobs.map(({ id, company, title, location, url }) => ({
+    id, company, title, location, site: new URL(url).hostname, ...view(records[id]),
+  }));
+  function available() {
+    const profile = db.get('profile');
+    return profile && !db.get('demo') && !db.get('onboarding') &&
+      hash(profile) === file.profileHash &&
+      ['jobs', 'tracks', 'host', 'archive', 'origins'].every((bucket) => !db.recent(bucket, 1).length);
+  }
+  return {
+    preview: () => available() ? { stamp, summary, rows } : null,
+    accept(request) {
+      const decision = parse(approval, request, 'history approval');
+      assert(decision.stamp === stamp, 'Refresh the campaign history before importing.');
+      return db.write('host.handoff', () => {
+        assert(available(), 'Use an empty personal campaign with the exact reviewed profile.');
+        for (const job of jobs) {
+          const { id, provider, version, url, seenAt } = job;
+          db.set('jobs', id, job);
+          db.set('origins', hash([id, provider, version, url]), {
+            id, provider, version, url, firstSeen: seenAt, lastSeen: seenAt,
+          });
+          db.set('host', id, records[id]);
+          db.set('tracks', id, asTrack(records[id]));
+        }
+        return summary;
+      }, decision.revision);
+    },
+  };
 }

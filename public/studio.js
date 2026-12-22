@@ -191,9 +191,74 @@ function addPosting(item) {
     item
   );
 }
+function historyPreview(batch) {
+  const panel = div('start-column history-preview', icon('jobs', 32));
+  const screen = div('scroll start-posting', panel);
+  if (batch.mismatch) {
+    panel.append(
+      el('h2', '', 'History kept separate'),
+      el('p', 'intro', 'Use the original, empty workspace and the exact profile for this file. Nothing was imported.'),
+      el('p', 'sub', 'To start a different campaign, restart Studio without the history file.')
+    );
+    return screen;
+  }
+  const { rows, summary: h, stamp } = batch;
+  const pending = h.distinct - h.received - h.held;
+  const items = el('ol', 'history-list');
+  const priority = (r) => r.followUp ? 0 : r.phase === 'received' ? 3 : r.phase === 'held' ? 2 : 1;
+  for (const row of [...rows].sort((a, b) => priority(a) - priority(b))) {
+    const status = row.followUp ? 'Received · follow-up open'
+      : row.phase === 'held' ? 'On hold · ' + title(row.reason)
+      : row.phase === 'received' ? 'Received' : 'Check before retry · ' + title(row.phase);
+    const channel = [
+      row.portal && 'Portal', row.email && 'Matching email', row.relatedEmail && 'Related email only',
+    ].filter(Boolean).join(' · ');
+    items.append(el('li', '',
+      el('strong', '', row.company + ' · ' + row.title),
+      div('sub', [row.location, row.site, row.id.slice(0, 8)].filter(Boolean).join(' · ')),
+      div('history-status' + (priority(row) === 3 ? ' received' : ''), status + (channel ? ' · ' + channel : ''))
+    ));
+  }
+  const find = el('input');
+  find.type = 'search';
+  find.placeholder = 'Filter by company, title or status';
+  find.setAttribute('aria-label', 'Filter history');
+  const count = el('p', 'sub');
+  count.setAttribute('role', 'status');
+  find.addEventListener('input', () => {
+    const q = find.value.trim().toLowerCase();
+    let n = 0;
+    for (const item of items.children) {
+      item.hidden = !item.textContent.toLowerCase().includes(q);
+      if (!item.hidden) n++;
+    }
+    items.scrollTop = 0;
+    count.textContent = q ? n + ' matches. Import includes all ' + h.distinct + ' roles.' : '';
+  });
+  const list = accordion('Check individual roles (' + rows.length + ')',
+    div('', div('search', icon('search'), find), count, items));
+  list.className = 'history-details';
+  panel.append(
+    el('h2', '', 'Review campaign history'),
+    el('p', 'intro', 'Your agent reported ' + h.distinct + ' roles. Import their history to keep them out of the new application queue.'),
+    div('history-counts', [
+      [h.received, 'Received'], [h.held, 'On hold'], [pending, 'To verify'],
+    ].map(([n, label]) => div('', el('strong', '', n), span('sub', label)))),
+    h.followUp ? el('p', 'history-note', h.followUp + (h.followUp === 1 ? ' follow-up remains' : ' follow-ups remain') + ' after receipt. Do not reapply.') : null,
+    list,
+    el('p', 'sub', 'Sprintflare has not verified these reports with employers. No forms, passwords or resumes will be imported.'),
+    button('Import local history', 'primary', () => confirm(
+      'Save this history locally?',
+      'Add all ' + h.distinct + ' roles and their reported status to this workspace. No account or application will be created.',
+      'Save history',
+      () => change('handoff', { approved: true, stamp }, 'History saved. No applications sent.')
+    ))
+  );
+  return screen;
+}
 function jobsScreen() {
   if (!data.rows.length && !data.demo) {
-    $('screen').replaceChildren(firstPosting(() => addPosting()));
+    $('screen').replaceChildren(data.handoff ? historyPreview(data.handoff) : firstPosting(() => addPosting()));
     return;
   }
   const tabs = div('tabs');

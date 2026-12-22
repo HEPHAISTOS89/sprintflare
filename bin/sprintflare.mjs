@@ -34,6 +34,7 @@ const help = [
   '  plan-forms FILE                                Stateless form review advice; no portal action',
   '  review-pay FILE [--private]                    Check a scoped, required annual base amount offline',
   '  studio                                         Start the private loopback interface',
+  '  studio --home DIR --handoff FILE               Review an initial local campaign history',
   '  mcp [--read-only] [--boards FILE] [--lead-list internships|graduates] [--allow-public] [--share-evidence] [--share-postings] [--allow-refresh] [--inline-review] [--allow-import]',
   '  schema profile|policy|jobs|boards|capabilities|proposal|events|observations|measurement|history|mandate|receipt|votes|comparison',
   '  config CLIENT [--bind] [--read-only]             Print a local host configuration only',
@@ -131,6 +132,7 @@ const options = Object.fromEntries([
     'color',
     'inspiration',
     'home',
+    'handoff',
     'profile',
     'policy',
     'boards',
@@ -184,6 +186,9 @@ async function main() {
   if (v.version) return print('0.1.0');
   if (!command || v.help || command === 'help') return print(help);
   assert(!extra.length, 'Unexpected positional arguments.');
+  if (v.handoff !== undefined)
+    assert(command === 'studio' && v.home && v.handoff && !a,
+      'Use studio --home DIR --handoff FILE with a private history file.');
   if (v['workspace-id'] !== undefined)
     assert(
       command === 'mcp' && /^[a-f0-9]{32}$/.test(v['workspace-id']),
@@ -509,7 +514,7 @@ async function main() {
         }
         assert(w.db.get('profile') || isOnboarding(w.db), 'Run demo, init or setup --onboard first.');
         const { serveStudio } = await import('../src/interfaces/studio.mjs');
-        const studio = await serveStudio(w);
+        const studio = await serveStudio(w, v.handoff ? { handoff: loadJson(resolve(v.handoff)) } : {});
         keep = true;
         print(
           'Open this private, local link in your browser. Do not share it. Press Ctrl+C to stop.\n' +

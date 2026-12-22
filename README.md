@@ -86,6 +86,8 @@ Review `examples/jobs.json` for the normalized job and field formats. CSV accept
 
 Read [external host reports](docs/behavior.md#reports-from-a-separate-host) separately from rehearsals and candidate attestations. An unresolved attempt stops further work on the same listing.
 
+If a trusted host has already worked through a campaign, use `sf studio --home DIR --handoff FILE` for a first import. Review the profile first, then the reports. Jobs and their matching holds and receipts appear together, never as a queue of new applications. The file stays outside the repository.
+
 ## Discovery
 
 No network is needed for demo, local review, ranking, resume rendering, or the test suite after installation. Public reads are opt-in. Choose and inspect your board allowlist before use.
