@@ -23,6 +23,7 @@ const discrepancy = z.enum([
   'challenge',
   'school',
   'employment',
+  'skills',
   'links',
   'authorization',
   'signature',
@@ -40,6 +41,7 @@ const comparison = z.strictObject({
     'document',
     'school',
     'employment',
+    'skills',
     'links',
     'authorization',
     'answer',
@@ -50,8 +52,21 @@ const comparison = z.strictObject({
     'posting',
   ]),
   expected: z.array(slot).max(64),
-  observed: z.array(slot).max(64),
+  // [] means an observed empty control. null means the host could not
+  // read the settled control; never treat it as an empty match.
+  observed: z.array(slot).max(64).nullable(),
 });
+function matchesReadback({ field, expected, observed }) {
+  if (observed === null || expected.length !== observed.length) return false;
+  // Unranked skill chips may be sorted by a portal. Compare multiplicity,
+  // not just membership: a duplicate chip must not hide a missing skill.
+  if (field === 'skills') {
+    const left = [...expected].sort((a, b) => a - b);
+    const right = [...observed].sort((a, b) => a - b);
+    return left.every((v, i) => v === right[i]);
+  }
+  return expected.every((v, i) => v === observed[i]);
+}
 function differencesFor(item) {
   const out = new Set(item.differences);
   const { challenge, target, presented } = item;
@@ -69,9 +84,7 @@ function differencesFor(item) {
       !['application', 'login', 'registration'].includes(challenge.purpose))
   )
     out.add('challenge');
-  for (const { field, expected, observed } of item.readback) {
-    if (expected.length !== observed.length || expected.some((v, i) => v !== observed[i])) out.add(field);
-  }
+  for (const entry of item.readback) if (!matchesReadback(entry)) out.add(entry.field);
   return [...out];
 }
 export const formWave = z.strictObject({

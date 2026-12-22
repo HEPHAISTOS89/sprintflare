@@ -73,6 +73,24 @@ test('readback catches a stale CV, dates, added employer, lost or reordered link
   const ok = plan([item(1, { readback: readback.map((r) => ({ ...r, observed: r.expected })) })]);
   assert.deepEqual(ok.next, [{ id: item(1).id, action: 'review-draft' }]);
 });
+test('readback catches a stray skill after blur without confusing sorting with a substitution', () => {
+  const check = (observed, expected = [3, 10, 1], field = 'skills') =>
+    plan([item(1, { readback: [{ field, expected, observed }] }), item(2)]);
+  const sorted = [1, 3, 10];
+  assert.equal(check(sorted).next[0].action, 'review-draft');
+  assert.deepEqual(sorted, [1, 3, 10]);
+  for (const observed of [[1, 3, 10, 4], [1, 3, 3], [1, 3, 4], [1, 3], [], null]) {
+    const wave = check(observed);
+    assert.deepEqual(wave.next, [{ id: item(1).id, action: 'read-back', differences: ['skills'] }]);
+    assert.deepEqual(wave.deferred, [item(2).id]);
+    assert.equal(wave.authorized, false);
+  }
+  assert.equal(check(null, []).next[0].action, 'read-back');
+  assert.equal(check([], []).next[0].action, 'review-draft');
+  assert.equal(check(null, [], 'consent').held[0].reason, 'consent');
+  assert.equal(check(sorted, [10, 3, 1], 'answer').next[0].action, 'read-back');
+  assert.throws(() => check(['untrusted']));
+});
 test('form review limits parallelism to independent tenants and recovers only after three clean readbacks', () => {
   const items = [
     item(1, { access: 'register' }),
