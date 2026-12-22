@@ -82,6 +82,9 @@ function install([command, client, destination, ...extra]) {
     throw Error('Local protocol check failed. Do not connect this incomplete installation.');
   }
   const report = { version: bundle.version, engine: cli, workspace, open: kits,
+    ...(['darwin', 'linux'].includes(process.platform) ? {
+      optionalChromeKit: { registered: false, command: [process.execPath, cli, 'chrome-kit', join(out, 'Chrome'), '--home', workspace] },
+    } : {}),
     instructions: join(kits, 'CONNECT.md'), client, verifiedConnections: result.protocolChecked ?? 1,
     hostSettingsChanged: false, hostRuntimeVerified: false, mode: 'simulation-only',
     next: result.action ?? 'Open one client folder and review CONNECT.md. Do not open the workspace folder.' };

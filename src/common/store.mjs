@@ -90,7 +90,7 @@ function connection(db, home, readOnly, workspaceId) {
   // A different packet or a worker heartbeat cannot invalidate a render.
   // New kinds of edits are inputs unless explicitly proven to be output-only.
   const inputs = db.prepare(
-    "SELECT sequence FROM journal WHERE action NOT IN ('draft.claim','draft.stop','draft.retry','packet.prepare','proposal.receive','proposal.reject') ORDER BY sequence DESC LIMIT 1"
+    "SELECT sequence FROM journal WHERE action NOT IN ('draft.claim','draft.stop','draft.retry','packet.prepare','chrome.queue','chrome.route','chrome.cancel','chrome.claim','chrome.finish','proposal.receive','proposal.reject') ORDER BY sequence DESC LIMIT 1"
   );
   const append = db.prepare('INSERT INTO journal(at,action,count,previous,digest) VALUES (?,?,?,?,?)');
   let writing = false,

@@ -47,6 +47,9 @@ const help = [
   '  onboarding ID accept|reject --confirm           Personally activate or discard the exact draft',
   '    Clients: codex|claude|claude-desktop|cursor|gemini|copilot|vscode|opencode|json',
   '    setup uses fictional data unless --home or SPRINTFLARE_HOME selects an initialized workspace.',
+  '  chrome-kit NEW_ABSOLUTE_DIR --home DIR         Stage a private Chrome kit without installing it',
+  '  browser-request ID ACTION --home DIR            Queue inspect, scan, fill_form, validate_application, submit_application or cancel',
+  '  browser-status ID --home DIR                    Read review status without opening a browser',
   '  doctor [--host FILE]                           Detect installations and preview host tools',
   '',
   'Set up a private workspace',
@@ -214,6 +217,21 @@ async function main() {
   if (v['read-only'])
     assert(['config', 'setup', 'mcp'].includes(command), 'Use --read-only with config, setup or mcp.');
   if (command === 'mcp') validateFlags(v);
+  if (command === 'chrome-kit') {
+    assert(a && !b && v.home, 'Use chrome-kit NEW_DIRECTORY --home DIR.');
+    const { createChromeKit } = await import('../src/browser/kit.mjs');
+    return print(createChromeKit(v.home, a));
+  }
+  if (['browser-request', 'browser-status'].includes(command)) {
+    const status = command === 'browser-status';
+    assert(v.home && /^[a-f0-9]{24}$/.test(a) && (status ? !b : b), 'Expected an ID, action where applicable, and explicit --home.');
+    const { browserStatus, requestBrowser, cancelBrowser } = await import('../src/browser/requests.mjs');
+    const { id } = (await import('../src/interfaces/config.mjs')).bindWorkspace(v.home);
+    const w = new Workspace(v.home, { expectedWorkspace: id, readOnly: status });
+    try {
+      return print(status ? browserStatus(w, a) : b === 'cancel' ? cancelBrowser(w, a) : requestBrowser(w, a, b));
+    } finally { w.close(); }
+  }
   if (command === 'setup') {
     const { setupClient } = await import('../src/interfaces/setup.mjs');
     return print(await setupClient(a, b, v.home || process.env.SPRINTFLARE_HOME, v));

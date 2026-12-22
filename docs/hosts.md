@@ -38,7 +38,7 @@ node bin/sprintflare.mjs onboarding --private --home "/absolute/path/to/new-priv
 node bin/sprintflare.mjs onboarding DRAFT_ID accept --confirm --home "/absolute/path/to/new-private-directory"
 ```
 
-Replace `accept` with `reject` to discard the draft. Check `career_capabilities` again after review. Reconnect for the normal 27-tool surface; adding discovery later requires a new approved configuration. Do not expose private review commands to a host.
+Replace `accept` with `reject` to discard the draft. Check `career_capabilities` again after review. Reconnect for the personal 29-tool surface; adding discovery later requires a new approved configuration. Do not expose private review commands to a host.
 
 **Correct a proposed date before first use.** If an existing entry has the wrong dates, `suggest-dates FILE` can stage one change for the person without displacing the pending first profile. Use a private JSON file with exactly `draft` (the pending ID), `entry` (the entry ID), `before` (the original text), and `after` (the proposed date). The new date can be a year, a three-letter English month and year, or an ordered range such as `Sep 2024 – May 2026`. No general profile changes, decision, grants or links are accepted. The original draft remains intact and cannot be activated until the pending suggestion has been reviewed.
 
@@ -92,7 +92,7 @@ Start with `career_capabilities`. Confirm the workspace is initialized and you h
 | `career_queue` · `career_prepare` | Inspect outstanding drafts or claim up to 25 in an MCP call. A pinned selection avoids drifting into another job on replay. |
 | `career_progress` | Report candidate outcomes, packet history, or separate external observations with `view: "host"`. No mailbox or employer access. |
 
-An initialized default connection exposes **27 tools**. Read-only exposes 14 by default. An open first-use inbox adds only `career_onboard` to the normal 27. All seven separate opt-ins on an initialized writable connection give 34. The core tools omit arbitrary file and web access. They still return **career information**, including decision scopes, employer names and in some cases evidence IDs. Review the host's data policy before connecting. Grant additional tools with the following flags at configuration time, for example `node bin/sprintflare.mjs config codex --bind --home .sprintflare/example --inline-review`. Or add the flags **after** the server's `mcp` argument in the printed config:
+A demo or unbound default connection exposes **27 tools**. A bound writable personal profile adds two [Chrome Review](chrome.md) queue tools, for 29. Read-only exposes 14 by default. An open first-use inbox adds only `career_onboard` to the normal 27. All seven separate opt-ins on an initialized bound writable personal connection give 36. The core tools omit arbitrary file and web access. They still return **career information**, including decision scopes, employer names and in some cases evidence IDs. Review the host's data policy before connecting. Grant additional tools with the following flags at configuration time, for example `node bin/sprintflare.mjs config codex --bind --home .sprintflare/example --inline-review`. Or add the flags **after** the server's `mcp` argument in the printed config:
 
 | Startup opt-in | Extra capability |
 | --- | --- |
@@ -134,6 +134,7 @@ The standard stdio clients have no control over a browser or inbox. An advertise
 | Tool | Input and boundary |
 | --- | --- |
 | `career_resume_campaign` | Optional limit and offset. Returns ordered next steps and counts, not a worker or a new attempt. |
+| `career_browser_request`, `career_browser_status` | Optional local requests and status on bound writable personal connections. No direct access to Chrome from MCP. Each step is reviewed independently. |
 | `career_scan_forms` | 1–25 distinct listing IDs. The default source is stored. With configured Greenhouse boards and a question limit, source public reads the matching schemas by GET only; no arbitrary destinations. A call is bounded by that limit and a cooldown. Host scans require a separate grant. Missing schemas can be captured; mismatches require review, never automatic replacement. |
 | `career_resolve_questions` | Exact IDs. Considers campaign policy, review budget and scoped facts. Reports unknown groups and manual indexes, not entered values. A zero count on a held or unevaluated form does not mean completion. |
 | `career_learn_from_execution` | Key and proposed value only. The candidate reviews it separately. The existing correction and expiry rules apply. |

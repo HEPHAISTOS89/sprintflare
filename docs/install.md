@@ -35,3 +35,7 @@ npm run verify:installer -- "/private/output/sprintflare-installer-0.1.0.tgz" "E
 ~~~
 
 This tests a clean temporary installation, invalid client rejection, collision handling, checksums of nine kits, and a new connection through the durable CLI. It does not change host settings or open an employer. To run source checks use the full checkout, not the slim installed runtime.
+
+## Optional Chrome routing
+
+On macOS and Linux, installation.json also names a command array for staging a [private Chrome Review kit](chrome.md). Run it only to prepare a new folder at the user's request. Do not install the extension, register native hosts, approve a profile or change trust settings as part of automated setup. Neither a working MCP connection nor a staged kit proves browser access.

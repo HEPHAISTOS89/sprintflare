@@ -1,3 +1,4 @@
+import { contactEvidence } from './contact.mjs';
 import { extname } from 'node:path';
 import { assert, distinct, fold, guardText, hash, readSmall } from '../common/safety.mjs';
 import { skillTerms } from '../campaign/domains.mjs';
@@ -144,6 +145,7 @@ export async function intake(path, { includeText = false } = {}) {
   );
   return {
     background,
+    contact: contactEvidence(text),
     designHint,
     digest: hash(bytes),
     pages: pages.length,

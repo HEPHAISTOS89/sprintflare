@@ -243,7 +243,7 @@ test('each approved optional capability is discovered by a kit probe without a p
     'internships'
   );
   const { checked: c } = test;
-  assert.equal(c.tools, 34);
+  assert.equal(c.tools, 36);
   assert.equal(c.shareEvidence, true);
   assert.equal(c.sharePostings, true);
   assert.deepEqual(c.publicReaders.sort(), ['career_discover', 'career_leads', 'career_scan_forms']);
