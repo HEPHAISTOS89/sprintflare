@@ -1046,3 +1046,26 @@ test('host reports: read-only list detail and separate responsive results, with 
     await context.close();
   }
 });
+
+test('campaign checkpoints in Studio use the same stage and owner as the engine and open the correct opportunity', async t => {
+  const {resumeCampaign} = await import('../src/campaign/execution.mjs');
+  const { w, s, origin, headers }=await example(t);
+  const snapshot = await (await fetch(origin+'/api/data',{headers})).json();
+  assert.deepEqual(snapshot.workflow,resumeCampaign(w,{limit:5}));
+  const first=snapshot.workflow.items[0];
+  const browser=await launchLocalBrowser();
+  t.after(()=>browser.close());
+  const { page, context, errors, refused }=await isolated(browser,{origin});
+  try {
+    await page.goto(s.url);
+    await page.getByRole('button',{name:'Activity'}).click();
+    await page.getByRole('heading',{name:'Campaign checkpoints'}).waitFor();
+    const line=page.locator('.simple-row').filter({hasText:first.checkpoint.guidance}).first();
+    const chosen=snapshot.rows.find(r=>r.id===first.id);
+    assert((await line.innerText()).includes(chosen.title));
+    await line.getByRole('button',{name:'Inspect'}).click();
+    await page.locator('#screen').getByText(chosen.title,{exact:true}).first().waitFor();
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(refused,[]);
+  } finally {await context.close();}
+});

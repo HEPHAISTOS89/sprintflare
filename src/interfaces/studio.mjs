@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { root, assert, safeMessage, now, hash } from '../common/safety.mjs';
 import { safeDetail, campaign } from '../campaign/engine.mjs';
+import { campaignPlan } from '../campaign/execution.mjs';
 import { screening } from '../campaign/screening.mjs';
 import { hostSummary, stageHistory } from '../campaign/observations.mjs';
 import { activity, readActivity } from '../campaign/activity.mjs';
@@ -100,6 +101,7 @@ function bundle(w, state, batch) {
     progress: w.progress(batch),
     host: state.demo ? null : hostSummary(w.db.map('host')),
     screening: screening(batch, { limit: 5 }),
+    workflow: campaignPlan(state, batch, { limit: 5 }),
     queue: queueView(state, { status: 'blocked', limit: 10 }, batch),
     capabilities: environment(state.caps),
     access: w.access(),

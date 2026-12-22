@@ -36,7 +36,7 @@ Use only the reference relevant to the task: [first-use profile](references/onbo
 
 ## Recover before starting a new wave
 
-Use `career_resume_campaign` first. Check received, held and unresolved attempts against `career_progress`. For a selected group use `career_scan_forms` and `career_resolve_questions`. A stored inventory is not a live scan. Group the actual matching scopes, not all questions with a similar label. For a confirmed correction use `career_learn_from_execution` only to propose an open answer for review; never self-approve. See the [campaign guide](references/campaign.md) for host boundaries.
+Use career_resume_campaign first. Treat checkpoints as guidance, not grants. Read the level and ownership counts; handle safe local work before escalating the grouped exceptions. Never transfer criteria, answers or consent between people. Reread after input, policy, form, packet, lease or history changes. Check received, held and unresolved attempts against `career_progress`. For a selected group use `career_scan_forms` and `career_resolve_questions`. A stored inventory is not a live scan. Group the actual matching scopes, not all questions with a similar label. For a confirmed correction use `career_learn_from_execution` only to propose an open answer for review; never self-approve. See the [campaign guide](references/campaign.md) for host boundaries.
 
 ## Return an actionable account
 

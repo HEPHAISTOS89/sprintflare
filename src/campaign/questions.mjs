@@ -1,4 +1,4 @@
-import { personalApplication } from './participation.mjs';
+import { personalApplication, restrictedControl } from './participation.mjs';
 import { referenceControl } from './references.mjs';
 import { orderedLinks } from '../resume/links.mjs';
 import { agentFamilies } from '../common/agents.mjs';
@@ -155,6 +155,10 @@ export function interpret(field, job, policy) {
     return field.required === false
       ? { skip: 'Optional personal declaration' }
       : { manual: 'Personal authorship or application declaration; never delegate' };
+  if (restrictedControl(field))
+    return field.required === false
+      ? { skip: 'Optional restricted field' }
+      : { manual: 'Never supply tax screening or social security information' };
   const reference = referenceControl(field);
   if (reference)
     return field.required === false
@@ -236,6 +240,22 @@ export function interpret(field, job, policy) {
       return { decision: descriptor(field.label, 'employer-choice', {
         ...scope, employer, origin: new URL(job.url).origin, tenant: job.tenant || null, wording: s,
       }, 'boolean') };
+  }
+  // Explicit examples change the meaning of sponsorship. Keep the full
+  // definition and employer boundary. Do not feed these decisions to the
+  // general work-authorization / sponsorship eligibility evaluator.
+  if (scope?.period && !scope.posting && job.company && !field.limit && !field.when &&
+      ['radio','select'].includes(field.type) && field.options.length === 2 &&
+      ['no','yes'].every(choice => field.options.some(o => key(o) === choice))) {
+    const support = /^(?:do|will|would) you (?:need|require) employer (?:support|assistance) to (?:obtain|maintain|obtain or maintain) (?:work authorization|authorization to work)(?: in (?:that|this) country)?(?:\? e\.g\. \(work permit\))?$/.test(s);
+    const defined = s.match(/^(?:do|will|would) you (?:now or in the future |currently )?(?:need|require) (?:employer |visa |employment visa )?sponsorship(?: for (?:work authorization|employment visa status))?(?: now or in the future)? \((?:including|e\.g\.,?|for example,?) (.+)\)$/);
+    if (support || (defined && defined[1].split(/\s*(?:,|\/|\band\b|\bor\b)\s*/).every(
+        example => /^(?:f[ -]?1(?: cpt)?|cpt|opt|stem opt|h[ -]?1b)$/.test(example)))) {
+      return { decision: descriptor(field.label, support ? 'employer-support' : 'defined-sponsorship', {
+        ...scope, employer: key(job.company), origin: new URL(job.url).origin, tenant: job.tenant || null,
+        wording: s,
+      }, 'boolean') };
+    }
   }
   // "us" may be either a pronoun or a country. Only replace a place after a preposition.
   const proposition = s
@@ -417,6 +437,8 @@ export function decisionFor(
   const ttl = [
     'authorization',
     'sponsorship',
+    'defined-sponsorship',
+    'employer-support',
     'start',
     'enrollment',
     'graduation',

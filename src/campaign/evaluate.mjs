@@ -1,4 +1,4 @@
-import { requiresPerson } from './participation.mjs';
+import { requiresPerson, restrictedApplication, fieldGate } from './participation.mjs';
 import { referenceRequirement } from './references.mjs';
 import { z } from 'zod';
 import { languageChecks } from './languages.mjs';
@@ -77,7 +77,14 @@ export const criteriaSchema = z
     maxAgeDays: z.number().int().min(1).max(730).optional(),
     maxSnapshotDays: z.number().int().min(1).max(90).default(7),
     humanMinutes: z.number().int().min(1).max(10080).default(120),
-    references: z.enum(['exclude-required', 'review']).default('exclude-required'),
+    references: z.enum(['exclude-required', 'review']).default('review'),
+    restrictedForms: z.enum(['exclude-required', 'review']).default('review'),
+    // User preferences may narrow the path, never confer access or answer a field.
+    requiredFieldRules: z.array(z.strictObject({
+      label: z.string().trim().min(1).max(350),
+      employer: z.string().trim().min(1).max(180).optional(),
+      action: z.enum(['exclude','review']),
+    })).max(100).default([]),
     executionOrder: z.enum(['direct-first', 'ranked']).default('direct-first'),
     maxDrafts: z.number().int().min(1).max(10000).default(50),
     allowSyntheticAccounts: z.boolean().default(false),
@@ -91,6 +98,8 @@ export const criteriaSchema = z
 export function criteria(input = {}) {
   const parsed = parse(criteriaSchema, input, 'campaign criteria');
   assert(!guardText(JSON.stringify(parsed)).length, 'Unsafe criteria.');
+  const scope = parsed.requiredFieldRules.map(r => JSON.stringify([key(r.label), key(r.employer || '')]));
+  assert(new Set(scope).size === scope.length, 'Duplicate required field rule. Resolve it first.');
   if (parsed.availability)
     assert(parsed.availability.from <= parsed.availability.through, 'Invalid availability window.');
   if (parsed.duration)
@@ -346,8 +355,15 @@ export function evaluate(
       'personalSubmission',
       'Personal application or assistance restriction. The candidate must review and handle this step.'
     );
+  const restricted = restrictedApplication(job);
+  if (restricted === 'required' && policy.restrictedForms === 'exclude-required')
+    blocks.push('Mandatory tax screening or social security disclosure; excluded by policy');
+  else if (restricted) flag('restrictedForm', 'Clarify restricted field requirements without sharing information');
+  const restriction = fieldGate(job, policy);
+  if (restriction === 'exclude') blocks.push('Required field excluded by campaign policy');
+  else if (restriction) flag('requiredField', 'Campaign policy requires review of this field');
   const references = referenceRequirement(job);
-  if (references === 'required' && policy.references !== 'review')
+  if (references === 'required' && policy.references === 'exclude-required')
     blocks.push('References required to apply; excluded by policy');
   else if (references) flag('references', 'Review reference requirements without sharing contact details');
   if (job.status === 'closed' || (job.closes && job.closes < today)) blocks.push('Posting closed');

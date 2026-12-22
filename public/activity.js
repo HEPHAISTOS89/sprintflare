@@ -214,6 +214,23 @@ export function activityPage(data, tools) {
       tools.holds
     );
   if (tasks.length) page.append(el('h2', 'subhead', 'Needs your review'), ...tasks);
+  const { ownership, items, total } = data.workflow;
+  if (total) {
+    const roles = new Map(data.rows.map(row => [row.id, row]));
+    const labels = { agent: 'Agent', candidate: 'You', host: 'Connection', wait: 'Waiting', stop: 'Stopped', done: 'Done' };
+    page.append(el('h2', 'subhead', 'Campaign checkpoints'),
+      el('p', 'sub', Object.entries(ownership).filter(([, n]) => n)
+        .map(([owner, n]) => labels[owner] + ' · ' + n).join('   /   ')),
+      el('p', 'sub', 'Next step for each role, not permission to act. Showing ' + items.length + ' of ' + total + '.'));
+    for (const { id, checkpoint } of items) {
+      const row = roles.get(id);
+      if (!row) continue;
+      page.append(div('simple-row',
+        div('flex', el('b', '', row.title + ' · ' + row.company),
+          el('p', 'sub', labels[checkpoint.owner] + ' · ' + checkpoint.guidance)),
+        button('Inspect', 'link', () => tools.openRole(id), 'arrow')));
+    }
+  }
   const feed = div('work-stream');
   feed.id = 'work-stream';
   page.append(

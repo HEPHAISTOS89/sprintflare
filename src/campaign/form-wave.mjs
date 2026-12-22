@@ -2,7 +2,7 @@ import { executionOrder, formAccess } from './routing.mjs';
 import { z } from 'zod';
 import { assert, parse } from '../common/safety.mjs';
 import { archiveMatches, protectedRequisitions, requisitionKey } from '../discovery/history.mjs';
-import { requiresPerson } from './participation.mjs';
+import { requiresPerson, restrictedApplication, fieldGate } from './participation.mjs';
 import { referenceRequirement } from './references.mjs';
 import { comparisonField } from './readback.mjs';
 
@@ -171,7 +171,7 @@ const stop = new Set([
 
 // Preserve the same cross-URL and preflight protections in an agent's
 // advisory review as in the drafting queue. Do not expose archived metadata.
-export function formTracks(items, jobs, archive, tracked) {
+export function formTracks(items, jobs, archive, tracked, policy = {}) {
   const tracks = archiveMatches(jobs, archive, tracked);
   const owners = protectedRequisitions(jobs, tracks);
   const ids = new Set(items.map((item) => item.id));
@@ -182,7 +182,7 @@ export function formTracks(items, jobs, archive, tracked) {
     const prior = tracks[job.id];
     if (prior && prior.state !== 'active') continue;
     if (job.warnings.length || job.status === 'closed' || requiresPerson(job) ||
-        referenceRequirement(job) || (ref && owners.has(ref))) {
+        fieldGate(job, policy) || restrictedApplication(job) || referenceRequirement(job) || (ref && owners.has(ref))) {
       tracks[job.id] = { state: 'skip' };
     }
     if (ref) {

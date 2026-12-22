@@ -2259,6 +2259,7 @@ function render() {
   else if (view === 'activity') {
     $('screen').replaceChildren(
       activityPage(data, {
+        openRole,
         load,
         notify,
         request,

@@ -14,6 +14,8 @@ const needsSource = {
   pay: 'Verify the pay range, currency and unit',
 };
 const checks = {
+  restrictedForm: 'Review restricted field requirements without disclosing protected data',
+  requiredField: 'Review the required field against the selected campaign rules',
   personalSubmission: 'Leave a restricted application or personal authorship declaration to the candidate',
   references: 'Check which references are required before proceeding',
   duplicate: 'Compare URLs and requisitions before taking any step',

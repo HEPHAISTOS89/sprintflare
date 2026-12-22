@@ -56,6 +56,10 @@ function plan(state, batch = campaign(state)) {
   }
   return { counts, work, decisions: batch.stats.uniqueQuestions };
 }
+// One source of lease and failure decisions for the queue and the workflow.
+export function draftStates(state, batch) {
+  return new Map(plan(state, batch).work.map(({info}) => [info.id, info.status]));
+}
 // A queue page can be pinned across independent clients. The stamp is
 // an optimistic concurrency check, not a permission. Every item must still
 // pass the normal policy, eligibility, file and lease checks at execution.

@@ -298,7 +298,7 @@ export function createBridge(
   );
   const ids = z.array(id).min(1).max(25);
   const execute = executionBridge(w, portal);
-  tool('resume_campaign', 'Return ordered local next steps and full access-lane totals. Protected cases and receipts follow independent work. No dispatch.',
+  tool('resume_campaign', 'Return ordered local checkpoints with a stage, owner, guidance and full ownership and access-lane totals. Protected cases and receipts follow independent work. No dispatch.',
     page, (args) => resumeCampaign(w, args));
   tool('resolve_questions', 'Group pending compatible decisions for selected jobs. Returns no confirmed values.',
     { ids }, ({ ids }) => resolveQuestions(w, ids));
@@ -604,7 +604,7 @@ function workspaceWave(w, forms) {
   }
   return w.db.read(() => {
     assert(revision === w.db.revision(), 'Workspace changed. Refresh before continuing.');
-    const tracks = formTracks(spec.items, w.db.values('jobs'), w.db.values('archive'), w.db.map('tracks'));
+    const tracks = formTracks(spec.items, w.db.values('jobs'), w.db.values('archive'), w.db.map('tracks'), w.db.get('policy'));
     return planFormWave(spec, tracks);
   });
 }

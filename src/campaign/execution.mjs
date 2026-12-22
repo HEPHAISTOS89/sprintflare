@@ -1,9 +1,10 @@
 import { assert, hash, now } from '../common/safety.mjs';
 import { verificationHost, matchedProof, verifyApplication } from './verification.mjs';
 import { campaign } from './engine.mjs';
+import { draftStates } from './queue.mjs';
 import { executionOrder, routePlanner, lanes } from './routing.mjs';
 import { referenceRequirement } from './references.mjs';
-import { requiresPerson } from './participation.mjs';
+import { requiresPerson, restrictedApplication, fieldGate } from './participation.mjs';
 import { bindFormPage } from './readback.mjs';
 import { planFormWave } from './form-wave.mjs';
 import { readPacketFile } from '../resume/packet.mjs';
@@ -14,12 +15,16 @@ import { normalize } from '../discovery/jobs.mjs';
 function current(w) {
   const state = w.state();
   assert(state.profile, 'Review the local candidate profile first.');
-  const run = campaign(state);
+  return contextFor(state, campaign(state));
+}
+function contextFor(state, run) {
+  const drafts = draftStates(state, run);
   const jobs = new Map(state.jobs.map((job) => [job.id, job]));
   const route = routePlanner(state.caps, state.at);
   const rows = run.results.map((item) => {
     const job = jobs.get(item.id);
-    return { item, job, lane: route(job), track: state.tracks[item.id] };
+    return { item, job, lane: route(job), track: state.tracks[item.id], policy: state.policy,
+      draft: drafts.get(job.id) };
   });
   return { state, rows: executionOrder(rows, state.policy), questions: run.questions };
 }
@@ -33,31 +38,75 @@ function selected(context, ids) {
 }
 
 // Never re-open a receipt, ambiguous attempt or a hold to examine its questions.
-function barrier({ job, item, track }) {
+function barrier({ job, item, track, policy }) {
+  if (track?.source === 'host' && track.version !== job.version && track.state !== 'active')
+    return track.phase === 'held' ? 'hold' : 'version-review';
   if (track && track.state !== 'active')
     return track.state === 'already-applied' ? 'received' :
       track.state === 'verify-attempt' ? 'reconcile' : 'hold';
   if (job.warnings.length || item.band === 'quarantine') return 'quarantine';
   if (requiresPerson(job)) return 'personal';
+  if (restrictedApplication(job)) return 'restricted-form';
+  if (fieldGate(job, policy)) return 'policy-field';
   if (referenceRequirement(job)) return 'references';
   if (item.possibleDuplicate) return 'duplicate';
   if (job.status === 'closed' || item.band === 'excluded') return 'excluded';
   return null;
 }
 
+// Advice only. These steps cannot authorize an action. Keep names and
+// permissions independent of the model, employer and candidate's answers.
+const checkpoints = {
+  'version-review': ['history', 'candidate', 'Compare the changed posting with the original report'],
+  received: ['history', 'done', 'Keep the receipt and do not apply again'],
+  reconcile: ['history', 'candidate', 'Check the previous attempt before any retry'],
+  hold: ['hold', 'candidate', 'Resolve the recorded hold before resuming'],
+  quarantine: ['safety', 'stop', 'Isolate untrusted content'],
+  duplicate: ['safety', 'stop', 'Reconcile the requisition before drafting'],
+  personal: ['safety', 'candidate', 'Personal action only'],
+  references: ['safety', 'candidate', 'Review reference requirements privately'],
+  'restricted-form': ['safety', 'candidate', 'Review restricted controls without disclosing data'],
+  'policy-field': ['safety', 'candidate', 'Review the campaign rule for this required field'],
+  excluded: ['screening', 'stop', 'Exclude under the current policy'],
+  screen: ['screening', 'agent', 'Check missing or conflicting listing details'],
+  research: ['research', 'done', 'Research only; preparation is off'],
+  deferred: ['budget', 'wait', 'Wait for available campaign capacity'],
+  'draft-active': ['documents', 'wait', 'A worker has reserved this draft'],
+  'draft-blocked': ['documents', 'candidate', 'Correct the draft error before returning it to the queue'],
+  prepare: ['documents', 'agent', 'Prepare or refresh the local packet'],
+  scan: ['forms', 'host', 'Obtain a permitted form schema'],
+  resolve: ['answers', 'candidate', 'Group unresolved questions by scope'],
+  'check-policy': ['safety', 'candidate', 'Check permitted actions and missing controls'],
+  'check-account': ['identity', 'host', 'Check the employer, portal and active identity'],
+  handoff: ['identity', 'candidate', 'Resolve the personal authentication step'],
+  'check-packet': ['documents', 'candidate', 'Review the saved packet issues'],
+  review: ['review', 'candidate', 'Review the current packet; no submission implied'],
+};
 function outline(row) {
   const { job, item, lane, track } = row;
   const stop = barrier(row);
   const manual = item.fields.filter((f) => f.state === 'manual').map((f) => f.index);
   const unknown = item.fields.filter((f) => f.state === 'ask').length;
   const reused = item.fields.filter((f) => f.source?.startsWith('decision.') || f.source === 'candidate.noCurrentConnections').length;
-  const next = stop || (lane === 'handoff' ? 'handoff' : item.band === 'review' || job.status !== 'open' ? 'screen' :
-    !job.fields.length ? 'scan' : item.status === 'deferred' ? 'deferred' :
+  const { level } = row.policy;
+  const draft = row.draft === 'blocked' ? 'draft-blocked' : row.draft === 'active' ? 'draft-active' :
+    item.packet.state !== 'current' ? 'prepare' :
+    item.packet.verdict === 'ready-for-review' ? 'review' : 'check-packet';
+  // Research and document-only campaigns must never be routed to an
+  // employer login, even when a later level would encounter a challenge.
+  const next = stop || (item.band === 'review' || job.status !== 'open' ? 'screen' :
+    level === 0 ? 'research' : item.status === 'deferred' ? 'deferred' :
+    level === 1 || row.draft === 'active' || row.draft === 'blocked' ? draft :
+    lane === 'handoff' ? 'handoff' : !job.fields.length ? 'scan' :
     !item.fields.length ? 'check-policy' : manual.length || unknown ? 'resolve' :
-    lane !== 'direct' ? 'check-account' : item.packet.state !== 'current' ? 'prepare' :
-    item.packet.verdict === 'ready-for-review' ? 'review' : 'check-packet');
+    lane !== 'direct' ? 'check-account' : draft);
+  const [stage, owner, guidance] = checkpoints[next];
+  const excluded = item.band === 'excluded' && ['policy-field','restricted-form','references'].includes(next);
+  const followUp = next === 'received' && track?.followUp;
+  const checkpoint = { stage, owner: excluded ? 'stop' : followUp ? 'candidate' : owner,
+    guidance: excluded ? checkpoints.excluded[2] : followUp ? 'Complete the outstanding follow-up without reapplying' : guidance };
   return {
-    id: job.id, lane, next, ...(track?.reason ? { reason: track.reason } : {}),
+    id: job.id, lane, next, checkpoint, ...(track?.reason ? { reason: track.reason } : {}),
     ...(track?.followUp ? { followUp: true } : {}),
     ...(stop ? {} : {
       controls: job.fields.length, required: job.fields.filter((f) => f.required === true).length,
@@ -67,11 +116,20 @@ function outline(row) {
   };
 }
 
-export function resumeCampaign(w, { limit = 50, offset = 0 } = {}) {
+export function resumeCampaign(w, options) {
+  const state = w.state();
+  assert(state.profile, 'Review the local candidate profile first.');
+  return campaignPlan(state, campaign(state), options);
+}
+
+// Studio, CLI and MCP derive their checkpoints from the same snapshot.
+// Do not page the input first: doing so can hide a shared duplicate or hold.
+export function campaignPlan(state, run, { limit = 50, offset = 0 } = {}) {
   assert(Number.isInteger(limit) && limit > 0 && limit <= 100 && Number.isSafeInteger(offset) &&
     offset >= 0, 'Invalid resumption page.');
-  const { rows, state } = current(w);
+  const { rows } = contextFor(state, run);
   const totals = {};
+  const ownership = { agent: 0, candidate: 0, host: 0, wait: 0, stop: 0, done: 0 };
   const byLane = Object.fromEntries(lanes.map(l => [l, { total: 0, received: 0, reconcile: 0, stopped: 0 }]));
   // Barriers do not consume the first page of independent work. They remain
   // visible in totals on every page, even when there is nothing to dispatch.
@@ -79,16 +137,17 @@ export function resumeCampaign(w, { limit = 50, offset = 0 } = {}) {
   for (const row of rows) {
     const item = outline(row);
     const { lane, next } = item;
+    ownership[item.checkpoint.owner]++;
     const summary = byLane[lane];
     summary.total++;
     totals[next] = (totals[next] || 0) + 1;
     if (next === 'received') { summary.received++; history.push(item); }
     else if (next === 'reconcile') { summary.reconcile++; stopped.push(item); }
-    else if (barrier(row) || next === 'handoff') { summary.stopped++; stopped.push(item); }
+    else if (barrier(row) || next === 'handoff' || item.checkpoint.owner === 'wait') { summary.stopped++; stopped.push(item); }
     else pending.push(item);
   }
   const items = [...pending, ...stopped, ...history];
-  return { revision: state.revision, total: items.length, totals, byLane,
+  return { revision: state.revision, total: items.length, totals, byLane, ownership, level: state.policy.level,
     order: state.policy.executionOrder, advisoryOnly: true,
     items: items.slice(offset, offset + limit), nextOffset: offset + limit < items.length ? offset + limit : null };
 }
@@ -96,8 +155,9 @@ export function resumeCampaign(w, { limit = 50, offset = 0 } = {}) {
 export function resolveQuestions(w, ids) {
   const context = current(w);
   const items = selected(context, ids).map(outline);
+  const eligible = new Set(items.filter(i => i.unknown).map(i => i.id));
   const groups = context.questions.flatMap(({ jobIds, examples, occurrences, ...question }) => {
-    const affected = jobIds.filter((id) => ids.includes(id));
+    const affected = jobIds.filter((id) => eligible.has(id));
     return affected.length ? [{ ...question, jobIds: affected }] : [];
   });
   return { revision: context.state.revision, items, groups, repeatedAvoided:
@@ -136,6 +196,21 @@ export function formScanner(w, { boards, questionSets, portal }) {
     let requests = 0;
     const items = [];
     let limited = false;
+    // Fence the saved packet and any outstanding host approval after drift.
+    // A changed page is not permission to replace the previously reviewed one.
+    const holdChanged = (job, result, reason) => {
+      if (signal?.aborted || w.db.revision() !== context.state.revision) {
+        result.status = 'refresh';
+        return;
+      }
+      w.db.write('form.hold', () => {
+        const prior = w.db.get('tracks', job.id);
+        assert(!prior || prior.state === 'active', 'Reconcile existing tracking first.');
+        w.db.set('tracks', job.id, { state: 'skip', source: 'form-review', version: job.version, reason });
+      }, context.state.revision);
+      context.state.revision = w.db.revision();
+      result.status = reason;
+    };
     for (const row of rows) {
       const { job } = row;
       const result = { id: job.id, source, status: 'not-read' };
@@ -144,6 +219,10 @@ export function formScanner(w, { boards, questionSets, portal }) {
       if (hold) { result.status = hold; continue; }
       if (limited || signal?.aborted) continue;
       try {
+        if (!isPublic && (context.state.policy.level < 2 || row.item.status === 'deferred')) {
+          result.status = 'check-policy';
+          continue;
+        }
         if (isPublic && !questionBoard(job, boards)) continue;
         if (!isPublic && !permitted(portal, context.state, job, 'scan')) continue;
         requests++;
@@ -151,7 +230,7 @@ export function formScanner(w, { boards, questionSets, portal }) {
         if (isPublic) {
           const publicJob = await readPublicForm(job, boards);
           if (job.description && publicJob.description !== job.description) {
-            result.status = 'changed';
+            holdChanged(job, result, 'changed');
             continue;
           }
           fields = publicJob.fields;
@@ -161,19 +240,29 @@ export function formScanner(w, { boards, questionSets, portal }) {
           assert(observed?.posting === job.id, 'Posting mismatch.');
           fields = observed.fields;
         }
-        const next = withFields(job, fields);
+        let next;
+        try { next = withFields(job, fields); }
+        catch {
+          if (job.fields.length) holdChanged(job, result, 'changed');
+          else result.status = 'unverified';
+          continue;
+        }
         result.controls = next.fields.length;
         if (signal?.aborted) continue;
         if (w.db.revision() !== context.state.revision) {
           result.status = 'refresh'; continue;
         }
         if (job.fields.length) {
-          result.status = hash(job.fields) === hash(next.fields) ? 'matched' : 'changed';
+          if (restrictedApplication(next)) holdChanged(job, result, 'restricted-form');
+          else if (fieldGate(next, context.state.policy)) holdChanged(job, result, 'policy-field');
+          else if (hash(job.fields) === hash(next.fields)) result.status = 'matched';
+          else holdChanged(job, result, 'changed');
         } else if (context.state.tracks[job.id]) result.status = 'reconcile';
         else {
           w.ingest([next], { replace: true, revision: context.state.revision });
           context.state.revision = w.db.revision();
-          result.status = 'captured';
+          result.status = restrictedApplication(next) ? 'restricted-form' :
+            fieldGate(next, context.state.policy) ? 'policy-field' : 'captured';
         }
       } catch (error) {
         if (isPublic && /HTTP 429/.test(error.message)) limited = true;
