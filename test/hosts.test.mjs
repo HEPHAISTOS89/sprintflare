@@ -86,7 +86,7 @@ test('a single setup checks nine client launch shapes in a clean directory witho
     tags.add(check.workspaceTag);
     assert.equal(check.protocol, 'stdio');
     assert.equal(check.tools, 16);
-    assert.equal(check.resources, 13);
+    assert.equal(check.resources, 14);
     assert.equal(check.prompts, 2);
     assert.equal(check.example, true);
     assert.deepEqual(check.publicReaders, []);

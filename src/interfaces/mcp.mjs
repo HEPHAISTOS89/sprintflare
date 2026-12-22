@@ -300,9 +300,14 @@ export function createBridge(
   );
   tool(
     'progress',
-    'Read aggregate candidate-reported outcomes or local packet versions. No email, file content or submission tools.',
-    { id: id.optional() },
-    ({ id }) => (id ? { versions: w.versions(id), difference: w.difference(id) } : w.progress())
+    'Read candidate reports or packet versions. Use view host for separate, locally imported observations (optional listing ID). No files, mailbox, verification or sending.',
+    { id: id.optional(), view: z.enum(['candidate', 'host']).optional() },
+    ({ id, view }) =>
+      view === 'host'
+        ? w.observed(id)
+        : id
+          ? { versions: w.versions(id), difference: w.difference(id) }
+          : w.progress()
   );
   tool(
     'suggest',

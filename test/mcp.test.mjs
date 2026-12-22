@@ -45,7 +45,7 @@ test('actual MCP client negotiates stdio, uses real schemas and cannot browse ar
     client.getPrompt({ name: 'sprintflare_review', arguments: { id: 'Choose this applicant' } })
   );
   const schemas = await client.listResources();
-  assert.equal(schemas.resources.length, 13);
+  assert.equal(schemas.resources.length, 14);
   for (const schema of schemas.resources) {
     const resource = await client.readResource({ uri: schema.uri });
     const spec = JSON.parse(resource.contents[0].text);
@@ -409,4 +409,34 @@ test('memory suggestions from other client families remain pending and never imp
     { proposal: { kind: 'preferences', source: 'candidate', changes: { style: 'classic' } } },
     true
   );
+});
+test('host observations stay read-only, minimal and separate from candidate confirmations over stdio', async (t) => {
+  const { normalize } = await import('../src/index.mjs');
+  const job = normalize({
+    url: 'https://careers.example.org/42',
+    title: 'Engineer',
+    company: 'Example Company',
+  });
+  const { w, home } = setup(t, { jobs: [job] });
+  const { client, call } = await connect(t, home, ['--read-only']);
+  const event = {
+    id: job.id,
+    version: job.version,
+    seq: 1,
+    kind: 'portal-receipt',
+    document: 'd'.repeat(64),
+    observedAt: '2025-01-01T00:00:00Z',
+  };
+  w.observe({ workspace: w.db.workspaceId, events: [event] }, true);
+  assert.equal((await call('progress')).confirmed, 0);
+  const summary = await call('progress', { view: 'host' });
+  assert.equal(summary.received, 1);
+  assert.equal(summary.verifiedByEngine, false);
+  const detail = await call('progress', { view: 'host', id: job.id });
+  assert.equal(detail.item.phase, 'received');
+  for (const secret of [event.document, job.url, w.db.workspaceId])
+    assert.ok(!JSON.stringify(detail).includes(secret));
+  assert.equal((await call('inspect', { id: job.id })).host.phase, 'received');
+  assert.ok(!(await client.listTools()).tools.some((t) => t.name.includes('observe')));
+  await call('progress', { view: 'host', events: [event] }, true);
 });

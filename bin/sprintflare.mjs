@@ -31,7 +31,7 @@ const help = [
   '  demo                                           Create or reopen a fictional campaign',
   '  studio                                         Start the private loopback interface',
   '  mcp [--read-only] [--boards FILE] [--lead-list internships|graduates] [--allow-public] [--share-evidence] [--share-postings] [--allow-refresh] [--inline-review] [--allow-import]',
-  '  schema profile|policy|jobs|boards|capabilities|proposal|events|measurement|history|mandate|receipt|votes|comparison',
+  '  schema profile|policy|jobs|boards|capabilities|proposal|events|observations|measurement|history|mandate|receipt|votes|comparison',
   '  config CLIENT [--bind] [--read-only]             Print a local host configuration only',
   '  setup [CLIENT|all] [NEW_DIRECTORY] [--read-only]       Check the bridge and build a private connection kit',
   '  setup CLIENT --onboard --home NEW_DIRECTORY      Allow one agent-proposed first profile for local review',
@@ -103,6 +103,8 @@ const help = [
   '  retry JOB_ID --confirm                          Release an interrupted or failed draft after review',
   '  record FILE --confirm                          Log local candidate reports or time, not portal actions',
   '  progress                                       Show candidate-reported metrics with denominators',
+  '  observe FILE --confirm                          Reconcile reviewed, bound external host reports locally',
+  '  observed [ID]                                  Read separate host report counts or a listing status',
   '  pilot-pool                                     Inspect unranked candidates for a paired trial',
   '  pilot-plan FILE --confirm                      Freeze 30 preferences before tuning on 10',
   '  pilot [FILE]                                   Get a run ID, or assess timed, blinded reviews on 20',
@@ -449,6 +451,12 @@ async function main() {
         return print(await w.batchResumes(integer(v.limit, 5), { offset: integer(v.offset, 0) }));
       case 'record':
         return print(w.record(read(a), v.confirm));
+      case 'observe':
+        assert(!b, 'Use one reviewed host report file.');
+        return print(w.observe(read(a), v.confirm));
+      case 'observed':
+        assert(!b, 'Use at most one listing ID.');
+        return print({ workspace: w.db.workspaceId, ...w.observed(a) });
       case 'progress':
         return print(w.progress());
       case 'pilot-pool':

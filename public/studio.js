@@ -456,6 +456,22 @@ function folderPanel(item) {
 }
 function reportPanel(item) {
   const body = div('info');
+  if (item.host) {
+    body.append(
+      el('p', 'sub', item.reason),
+      el(
+        'p',
+        'sub',
+        'Reconcile the host record locally. This report is separate from candidate reports. No email or portal was checked by Sprintflare.'
+      )
+    );
+    const card = accordion(
+      item.host.followUp ? 'Host report · follow-up open' : 'Host report · ' + title(item.host.phase),
+      body
+    );
+    card.open = true;
+    return card;
+  }
   const confirmed = item.reported.some((e) => e.kind === 'confirmed');
   const choices = confirmed
     ? ['response', 'interview', 'assessment', 'request', 'rejected']
@@ -1004,6 +1020,7 @@ async function showDetail(id) {
         const state = item.status === 'already-applied' ? 'active' : 'already-applied';
         if (
           !item.archive &&
+          !item.host &&
           !['verify-attempt'].includes(item.status) &&
           !item.reported.some((e) => e.kind === 'confirmed')
         )
@@ -1768,9 +1785,30 @@ function results() {
       'intro',
       data.demo
         ? 'Fictional campaign. Reported events here are practice only.'
-        : 'Candidate reports only. An engine rehearsal is never counted as an application.'
+        : 'A rehearsal is never counted as an application. Reports from different sources stay separate.'
     )
   );
+  if (data.host?.distinct) {
+    const h = data.host;
+    page.append(
+      el('h2', 'subhead', 'Reported by an external host'),
+      el(
+        'p',
+        'sub',
+        'Not checked by Sprintflare. A follow-up is part of an existing receipt, not another application.'
+      )
+    );
+    const summary = div('ledger');
+    for (const [label, n] of [
+      ['Receipts', h.received],
+      ['Unresolved', h.pending],
+      ['Verify first', h.awaitingVerification],
+      ['Validation errors', h.validationBlocked],
+      ['Follow-ups open', h.followUp],
+    ])
+      summary.append(div('metric', span('sub', label), el('strong', '', n)));
+    page.append(summary, el('h2', 'subhead', 'Candidate reports and local folders'));
+  }
   const facts = [
     ['Current folders', s.packets.current + ' of ' + s.distinct],
     ['Stale folders', s.packets.stale],

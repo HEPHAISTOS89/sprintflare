@@ -849,3 +849,64 @@ test('the main download returns the exact saved PDF, rejects stale views and nev
   assert.equal((await get(address(second, after))).status, 409);
   assert.equal(w.versions(second.id).length, 0);
 });
+test('host reports: read-only list detail and separate responsive results, with no delivery controls', async (t) => {
+  const { normalize } = await import('../src/index.mjs');
+  const a = normalize({
+    url: 'https://jobs.example.org/observed',
+    title: 'Analyst',
+    company: 'Lake Office',
+    status: 'open',
+    description: 'Work with the engineering team to help analysts run useful experiments.',
+  });
+  const { w } = setup(t, { jobs: [a] });
+  const event = {
+    id: a.id,
+    version: a.version,
+    document: '1'.repeat(64),
+    observedAt: '2024-12-01T01:02:03Z',
+  };
+  w.observe(
+    {
+      workspace: w.db.workspaceId,
+      events: [
+        { ...event, seq: 1, kind: 'portal-receipt' },
+        { ...event, seq: 2, kind: 'follow-up' },
+      ],
+    },
+    true
+  );
+  const s = await serveStudio(w);
+  const browser = await launchLocalBrowser();
+  t.after(async () => {
+    s.close();
+    await browser.close();
+  });
+  const { page, context, refused, errors } = await isolated(browser, { origin: new URL(s.url).origin });
+  try {
+    await page.goto(s.url);
+    await page.locator('.job-row').first().click();
+    await page.getByText('Host report · follow-up open', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: /Remove applied marker|Log event/ }).count(), 0);
+    await page.getByRole('button', { name: 'Results' }).click();
+    await page.getByText('Reported by an external host', { exact: true }).waitFor();
+    const metric = async (label) =>
+      page.locator('.metric').filter({ hasText: label }).locator('strong').textContent();
+    assert.equal(await metric('Follow-ups open'), '1');
+    assert.equal(await metric('Reported confirmations'), '0');
+    for (const width of [320, 390, 1024]) {
+      await page.setViewportSize({ width, height: 768 });
+      assert.deepEqual(
+        await page.evaluate(() =>
+          [...document.querySelectorAll('body,.metric,.ledger')]
+            .filter((n) => n.clientWidth && n.scrollWidth > n.clientWidth + 2)
+            .map((n) => n.className)
+        ),
+        []
+      );
+    }
+    assert.deepEqual(errors, []);
+    assert.deepEqual(refused, []);
+  } finally {
+    await context.close();
+  }
+});

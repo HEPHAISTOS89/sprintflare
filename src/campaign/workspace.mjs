@@ -1,3 +1,4 @@
+import { importObservations, hostSummary } from './observations.mjs';
 import { realpathSync, lstatSync } from 'node:fs';
 import { assert, hash, key, now, within } from '../common/safety.mjs';
 import { openStore } from '../common/store.mjs';
@@ -565,6 +566,20 @@ export class Workspace {
   pilot(review) {
     return scorePilot(this.db.get('pilot'), this.state(), review);
   }
+  observe(input, confirm = false, revision = null) {
+    approved(confirm);
+    return importObservations(this.db, this.state(undefined, revision), input);
+  }
+  observed(id) {
+    assert(
+      id === undefined || (typeof id === 'string' && /^[a-f0-9]{24}$/.test(id)),
+      'Choose a valid listing ID.'
+    );
+    return this.db.read(() => {
+      assert(this.db.get('profile') && !this.db.get('demo'), 'Use an initialized non-demo workspace.');
+      return hostSummary(id ? { [id]: this.db.get('host', id) } : this.db.map('host'), id);
+    });
+  }
   record(events, confirm = false, revision = null) {
     approved(confirm);
     const state = this.state(undefined, revision);
@@ -581,6 +596,7 @@ export class Workspace {
       () => {
         assert(this.db.get('jobs', id), 'Unknown posting.');
         const job = this.db.get('jobs', id);
+        assert(!this.db.get('host', id), 'Reconcile the protected host observation first.');
         assert(
           !archiveMatches([job], this.db.values('archive'), {})[id],
           'This role is protected by a historical record. Review the archive first.'
@@ -711,6 +727,7 @@ export class Workspace {
         this.db.remove('checkpoints', id);
         this.db.remove('work', id);
         this.db.remove('tracks', id);
+        this.db.remove('host', id);
         this.db.remove('packets', id);
         this.db.remove('analysis', id);
         this.db.remove('previews', id);

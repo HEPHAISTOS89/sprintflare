@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { root, assert, safeMessage, now, hash } from '../common/safety.mjs';
 import { safeDetail, campaign } from '../campaign/engine.mjs';
 import { screening } from '../campaign/screening.mjs';
+import { hostSummary } from '../campaign/observations.mjs';
 import { activity, readActivity } from '../campaign/activity.mjs';
 import { queueView } from '../campaign/queue.mjs';
 import { isOnboarding, onboardingReview, decideProfile } from '../profile/onboarding.mjs';
@@ -94,6 +95,7 @@ function bundle(w, state, batch) {
     day: state.at.slice(0, 10),
     activity: readActivity(w.db),
     progress: w.progress(batch),
+    host: state.demo ? null : hostSummary(w.db.map('host')),
     screening: screening(batch, { limit: 5 }),
     queue: queueView(state, { status: 'blocked', limit: 10 }, batch),
     capabilities: environment(state.caps),

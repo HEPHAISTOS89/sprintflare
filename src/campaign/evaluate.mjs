@@ -1,3 +1,4 @@
+import { requiresPerson } from './participation.mjs';
 import { referenceRequirement } from './references.mjs';
 import { z } from 'zod';
 import { languageChecks } from './languages.mjs';
@@ -340,6 +341,11 @@ export function evaluate(
     issueCodes,
   };
   if (job.warnings.length) return { ...blank, band: 'quarantine', review: job.warnings };
+  if (requiresPerson(job))
+    flag(
+      'personalSubmission',
+      'Personal application or assistance restriction. The candidate must review and handle this step.'
+    );
   const references = referenceRequirement(job);
   if (references === 'required' && policy.references !== 'review')
     blocks.push('References required to apply; excluded by policy');

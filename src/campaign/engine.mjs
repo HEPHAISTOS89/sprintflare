@@ -39,7 +39,7 @@ export function campaign({
   // Bound cached fits to the posting, date, actual policy and approved evidence.
   // No account, form or question state is served from this optimization.
   const epoch = hash([
-    'fit-v11',
+    'fit-v12',
     today,
     effective,
     policy,
@@ -93,6 +93,22 @@ export function campaign({
             : prior.state === 'verify-attempt'
               ? 'Verify a reported attempt before taking any further step'
               : 'Set aside by the candidate';
+        if (prior.source === 'host') {
+          const changed = prior.version !== job.version;
+          record.host = { phase: prior.phase, followUp: prior.followUp, changed };
+          if (changed) record.status = 'verify-attempt';
+          record.reason = changed
+            ? 'Host report for another listing version; reconcile before proceeding'
+            : prior.followUp
+              ? 'Host reported receipt; follow-up still open'
+              : prior.phase === 'received'
+                ? 'Host reported a receipt, not independently verified by Sprintflare'
+                : prior.phase === 'verification'
+                  ? 'Verification still required. No confirmed receipt'
+                  : prior.phase === 'blocked'
+                    ? 'Validation blocked the attempt. Review the specific error before another attempt'
+                    : 'Host attempt unresolved. Do not repeat it';
+        }
       }
       return record;
     })

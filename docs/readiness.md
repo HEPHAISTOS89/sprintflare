@@ -94,6 +94,7 @@ Run `npm run check` in the full source tree. For a machine-readable record use `
 | R52 | Measure | Exercise 1, 10, 50, 100, 300 and 1,000 fictional roles. Check known answers, optional skips, unsupported cases, duplicate rows, interruptions, time and engine cost counters. | [Fixtures](../src/simulation/fixtures.mjs) | `scale:mixed synthetic campaign` `scale:300 deliberately` |
 | R53 | Measure | Separate candidate logs, accepted folders, minutes, attempts and later outcomes. Do not silently reclassify a reported attempt as a confirmed delivery. | [Outcomes](../src/campaign/outcomes.mjs) | `integration:human reports` `integration:a candidate-reported` |
 | R54 | Measure | Compare candidate attention and blinded quality against a baseline. Incomplete data or simulated trials cannot establish a speedup. | [Pilot](../src/campaign/pilot.mjs) · [Protocol](pilot.md) | `pilot:neutral pilot` `pilot:missing baseline` |
+| R55 | Host | Reconcile separately reported attempts, validation failures, verification, receipts and follow-ups. Hold personal declarations. No portal access or live submission. | [Observations](../src/campaign/observations.mjs) · [Restrictions](../src/campaign/participation.mjs) · [Bridge](../src/interfaces/mcp.mjs) | `observations:host replay` `observations:personal submission` `mcp:host observations` |
 
 ## Not certified by these checks
 

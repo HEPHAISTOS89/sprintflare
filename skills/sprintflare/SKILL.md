@@ -38,4 +38,6 @@ Use only the reference relevant to the task: [first-use profile](references/onbo
 
 For a requested batch, check `career_queue` and use `career_prepare` to claim only missing or stale local packets. Read the queue again after an interruption or change of host. Do not loop on claims, failed items or unknown outcomes. Use positional `career_batch` only for a deliberate ranked page, not to resume work.
 
+On an initialized private workspace, read `career_progress` with `view: "host"` to reconcile local reports from a separately authorized host. Do not generate, import or endorse reports on the person’s behalf. Do not repeat an unresolved attempt. A pending code, a follow-up and a generic email are not standalone confirmations. Respect personal submission or no-assistance restrictions.
+
 Use `career_rehearse` to checkpoint local decisions and `career_progress` for versions or reported outcomes. Separate researched, excluded, on hold, prepared, rehearsed and candidate-reported cases. List one clear next action, explain incomplete evidence and show how many roles each decision can unblock. Corrections apply to dependent drafts; do not rewrite history. **No applications were sent by Sprintflare.**

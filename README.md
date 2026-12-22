@@ -84,6 +84,8 @@ sf studio
 
 Review `examples/jobs.json` for the normalized job and field formats. CSV accepts simple scalar columns such as `company,title,url,location,description,status`. For arrays, pay ranges and questions use JSON. A URL alone does not verify the posting. Imported jobs default to status unknown. An updated version of an existing job may need an explicit reviewed `import FILE --replace --confirm`. Use `sf import FILE.jsonld` for a local Schema.org JobPosting or `sf archive FILE --confirm` for reviewed historical URLs and requisitions (`sf schema history`).
 
+Read [external host reports](docs/behavior.md#reports-from-a-separate-host) separately from rehearsals and candidate attestations. An unresolved attempt stops further work on the same listing.
+
 ## Discovery
 
 No network is needed for demo, local review, ranking, resume rendering, or the test suite after installation. Public reads are opt-in. Choose and inspect your board allowlist before use.

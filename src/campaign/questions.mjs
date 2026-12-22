@@ -1,3 +1,4 @@
+import { personalApplication } from './participation.mjs';
 import { referenceControl } from './references.mjs';
 import { orderedLinks } from '../resume/links.mjs';
 import { agentFamilies } from '../common/agents.mjs';
@@ -150,6 +151,10 @@ export function interpret(field, job, policy) {
   const s = punctuation(field.label);
   if (guardText([field.label, ...field.options].join(' ')).length)
     return { manual: 'Untrusted field', security: true };
+  if (personalApplication(field.label))
+    return field.required === false
+      ? { skip: 'Optional personal declaration' }
+      : { manual: 'Personal authorship or application declaration; never delegate' };
   const reference = referenceControl(field);
   if (reference)
     return field.required === false
