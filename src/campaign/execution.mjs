@@ -7,6 +7,7 @@ import { referenceRequirement } from './references.mjs';
 import { requiresPerson, restrictedApplication, fieldGate } from './participation.mjs';
 import { bindFormPage } from './readback.mjs';
 import { planFormWave } from './form-wave.mjs';
+import { checkResumeContact } from '../profile/contact.mjs';
 import { readPacketFile } from '../resume/packet.mjs';
 import { readPublicForm } from '../discovery/boards.mjs';
 import { questionBoard } from '../discovery/questions.mjs';
@@ -333,6 +334,63 @@ function observe(w, state, job, document, kind) {
   w.observe({ workspace: state.workspaceId, events: [event] }, true, state.revision);
 }
 
+// A directory never proves that the candidate is signed into an employer.
+// Recheck the contact and the paired view for each new use, including retries.
+async function mailbox(w, portal, state, job, signal) {
+  const packet = state.packets[job.id];
+  const allowed = () => !signal?.aborted && w.db.revision() === state.revision &&
+    permitted(portal, state, job, 'browser_profiles');
+  if (!allowed()) return { summary: { status: 'not-authorized' } };
+  if (packet?.damaged) return { summary: { status: 'check-contact' } };
+  const contact = packet ? (await checkResumeContact(
+    readPacketFile(w.db.home, packet, 'pdf').bytes, state.profile.email)).status : 'profile-only';
+  if (packet && contact !== 'matched') return { summary: { status: 'check-contact' } };
+  if (!allowed()) return { summary: { status: 'refresh' } };
+  const { summary, page } = await portal.directory.route(state.profile.email, signal);
+  if (!allowed()) return { summary: { status: 'refresh' } };
+  return { summary: { ...summary, contact }, page };
+}
+
+function accountMatches(result, t) {
+  return result?.posting === t.id && result.version === t.version && result.identityMatched === true &&
+    result.origin === new URL(t.url).origin && result.tenant === t.tenant && result.company === t.company;
+}
+
+async function register(w, portal, state, job, t, signal) {
+  const id = t.id;
+  const held = { id, status: 'check-account' };
+  const origin = new URL(t.url).origin;
+  if (state.policy.level < 3 || job.login !== 'new' || !t.tenant || !origin.startsWith('https://') ||
+      !permitted(portal, state, job, 'account_status')) return { id, status: 'not-authorized' };
+  // Never assume an absent account from a sign-in prompt. Reserve once per
+  // employer tenant, not once per vacancy. A crash is not permission to retry.
+  const key = hash([state.workspaceId, origin, t.tenant.toLowerCase()]);
+  if (w.db.get('registrations', key)) return held;
+  const result = await portal.account_status(t, signal);
+  if (!accountMatches(result, t) || result.status !== 'absent') return held;
+  const recheck = await mailbox(w, portal, state, job, signal);
+  if (!t.mailbox || recheck.page !== t.mailbox || signal?.aborted ||
+      !permitted(portal, state, job, 'account_status') ||
+      !permitted(portal, state, job, 'create_account')) return held;
+  w.db.write('account.reserve', () => {
+    assert(!w.db.get('registrations', key), 'Check the existing registration.');
+    w.db.set('registrations', key, { id, at: now() });
+  }, state.revision);
+  try {
+    const current = async () => {
+      const route = await mailbox(w, portal, { ...state, revision: state.revision + 1 }, job, signal);
+      return route.page === t.mailbox && permitted(portal, state, job, 'create_account') &&
+        permitted(portal, state, job, 'account_status');
+    };
+    if (!await current()) return held;
+    Object.defineProperty(t, 'matchesContact', { value: email => email === state.profile.email });
+    const proof = await portal.create_account(t, signal, current);
+    if (!signal?.aborted && accountMatches(proof, t) && proof.status === 'awaiting-verification')
+      return { id, status: 'awaiting-verification' };
+  } catch { /* An ambiguous registration stays reserved across restarts. */ }
+  return held;
+}
+
 export function executionBridge(w, portal) {
   let busy = false;
   return async function run(action, id, signal) {
@@ -340,6 +398,30 @@ export function executionBridge(w, portal) {
     busy = true;
     try {
       const context = current(w);
+      if (action !== 'fill_forms') return await single(action, id, signal, context);
+      // Independent native contexts only. Do not parallelize authentication,
+      // account creation, verification, shared-focus work or final actions.
+      assert(Array.isArray(id) && id.length >= 2 && id.length <= 4 && portal?.isolationKey,
+        'Choose two to four isolated public pages.');
+      const rows = selected(context, id);
+      const keys = rows.map(row => {
+        const { job } = row;
+        if (barrier(row) || job.login !== 'none' || !permitted(portal, context.state, job, 'fill_form'))
+          return null;
+        try { return portal.isolationKey(target(job)); } catch { return null; }
+      });
+      const items = await Promise.all(rows.map(({ job }, i) => {
+        if (job.login !== 'none') return { id: job.id, status: 'check-account' };
+        if (!keys[i]) return { id: job.id, status: barrier(rows[i]) || 'not-authorized' };
+        if (keys.filter(k => k === keys[i]).length > 1) return { id: job.id, status: 'shared-context' };
+        return single('fill_form', job.id, signal, context, keys[i]);
+      }));
+      return { items, filled: items.filter(i => i.status === 'filled').length };
+    } finally { busy = false; }
+  };
+
+  async function single(action, id, signal, context, isolated) {
+    try {
       const [row] = selected(context, [id]);
       const { state } = context;
       const { job, item } = row;
@@ -347,10 +429,21 @@ export function executionBridge(w, portal) {
       const verify = action === 'verify_submission';
       const follow = action === 'verify_email' && stop === 'reconcile' && verificationHost(portal);
       if (stop && !(verify && stop === 'reconcile') && !follow) return { id, status: stop };
-      if (!follow && !portal?.[action]) return { id, status: 'host-required', available: false };
+      const profiles = action === 'browser_profiles' && portal?.directory;
+      if (!follow && !profiles && !portal?.[action]) return { id, status: 'host-required', available: false };
       if (state.demo || job.synthetic || job.warnings.length || signal?.aborted ||
           !permitted(portal, state, job, action)) return { id, status: 'not-authorized' };
       const t = target(job);
+      if (action === 'create_account' && (state.policy.level < 3 || job.login !== 'new' ||
+          job.status !== 'open' || item.band === 'review' || item.status === 'deferred' ||
+          !permitted(portal, state, job, 'account_status'))) return { id, status: 'not-authorized' };
+      if (profiles || (portal.directory && ['create_account', 'verify_email'].includes(action))) {
+        if (state.policy.level < 2) return { id, status: 'check-policy' };
+        const route = await mailbox(w, portal, state, job, signal);
+        if (profiles || !route.page) return { id, ...route.summary };
+        if (!permitted(portal, state, job, action)) return { id, status: 'refresh' };
+        Object.defineProperty(t, 'mailbox', { value: route.page });
+      }
       if (follow) {
         const events = w.db.get('host', id)?.events;
         const last = events?.at(-1);
@@ -382,14 +475,19 @@ export function executionBridge(w, portal) {
       }
       if (job.status !== 'open' || item.band === 'review' || item.status === 'deferred' ||
           state.policy.level < 2) return { id, status: 'check-policy' };
+      if (action === 'create_account') return await register(w, portal, state, job, t, signal);
       if (['account_status', 'authenticate', 'verify_email'].includes(action)) {
         if (job.login === 'none') return { id, status: 'not-required' };
         if (['captcha', 'mfa', 'unknown'].includes(job.login)) return { id, status: 'manual' };
         const result = await portal[action](t, signal);
+        if (signal?.aborted || w.db.revision() !== state.revision ||
+            !permitted(portal, state, job, action)) return { id, status: 'refresh' };
+        if (action === 'account_status' && result?.status === 'absent' && accountMatches(result, t)) return { id, status: 'absent' };
         const status = result?.posting === id && result.identityMatched === true &&
           ['authenticated', 'signed-out', 'awaiting-verification', 'verified', 'manual'].includes(result.status)
           ? result.status : 'manual';
-        if (signal?.aborted || w.db.revision() !== state.revision) return { id, status: 'refresh' };
+        if (action === 'verify_email' && !['manual', 'awaiting-verification', 'verified'].includes(status))
+          return { id, status: 'manual' };
         if (action === 'verify_email' && status === 'verified' &&
             !(result.purposeMatched === true && result.freshSingleMatch === true &&
               result.senderMatched === true && result.recipientMatched === true))
@@ -407,6 +505,7 @@ export function executionBridge(w, portal) {
       if (schema.posting !== id || hash(withFields(job, schema.fields).fields) !== hash(job.fields))
         return { id, status: 'rescan' };
       const unchanged = () => !signal?.aborted && w.db.revision() === state.revision &&
+        (!isolated || portal.isolationKey(t) === isolated) &&
         permitted(portal, state, job, action);
       if (!unchanged()) return { id, status: 'refresh' };
       if (action === 'fill_form') await portal.fill_form(t, page, signal);
@@ -431,6 +530,6 @@ export function executionBridge(w, portal) {
     } catch {
       // No raw host errors, tokens, form data or provider URLs across MCP.
       return { id, status: ['pending', 'verification'].includes(w.db.get('host', id)?.phase) ? 'reconcile' : 'unverified' };
-    } finally { busy = false; }
-  };
+    }
+  }
 }

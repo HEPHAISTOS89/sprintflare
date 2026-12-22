@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { assert, guardText, parse, now, hash } from '../common/safety.mjs';
 
-export const browser = z.enum(['chrome', 'edge', 'safari', 'firefox', 'in-app', 'sandbox']);
+export const browser = z.enum(['chrome', 'edge', 'safari', 'firefox', 'brave', 'chromium', 'in-app', 'sandbox']);
 const hostAgent = z.enum(['standalone', ...agentFamilies]);
 const abilities = [
   'mail',
@@ -75,6 +75,16 @@ const binNames = {
     linux: '/usr/bin/microsoft-edge',
     win32: 'Microsoft/Edge/Application/msedge.exe',
   },
+  brave: {
+    darwin: '/Applications/Brave Browser.app',
+    linux: '/usr/bin/brave-browser',
+    win32: 'BraveSoftware/Brave-Browser/Application/brave.exe',
+  },
+  chromium: {
+    darwin: '/Applications/Chromium.app',
+    linux: '/usr/bin/chromium',
+    win32: 'Chromium/Application/chrome.exe',
+  },
   safari: { darwin: '/Applications/Safari.app' },
   firefox: {
     darwin: '/Applications/Firefox.app',
@@ -82,9 +92,23 @@ const binNames = {
     win32: 'Mozilla Firefox/firefox.exe',
   },
 };
-export function environment(input = {}, probe = existsSync, platform = process.platform) {
-  const caps = surfaces(input);
-  const installed = Object.entries(binNames)
+// Deliberately fixed, system-wide locations only. Do not walk home directories,
+// PATH, process lists, vaults or browser stores. Missing is not proof of absence.
+const apps = {
+  codex: { darwin: '/Applications/Codex.app' },
+  claude: { darwin: '/Applications/Claude.app' },
+  cursor: { darwin: '/Applications/Cursor.app', linux: '/usr/bin/cursor', win32: 'Cursor/Cursor.exe' },
+  vscode: { darwin: '/Applications/Visual Studio Code.app', linux: '/usr/bin/code',
+    win32: 'Microsoft VS Code/Code.exe' },
+  outlook: { darwin: '/Applications/Microsoft Outlook.app' },
+  onepassword: { darwin: '/Applications/1Password.app', linux: '/usr/bin/1password',
+    win32: '1Password/1Password.exe' },
+  bitwarden: { darwin: '/Applications/Bitwarden.app', linux: '/usr/bin/bitwarden',
+    win32: 'Bitwarden/Bitwarden.exe' },
+};
+
+function detected(entries, probe, platform) {
+  return Object.entries(entries)
     .filter(([, paths]) => {
       if (!paths[platform]) return false;
       return platform === 'win32'
@@ -94,6 +118,20 @@ export function environment(input = {}, probe = existsSync, platform = process.p
         : probe(paths[platform]);
     })
     .map(([name]) => name);
+}
+
+export function environment(input = {}, probe = existsSync, platform = process.platform) {
+  const caps = surfaces(input);
+  const installed = detected(binNames, probe, platform);
+  const observed = {
+    scope: 'engine-machine',
+    platform,
+    nodeMajor: Number(process.versions.node.split('.')[0]),
+    browsers: installed,
+    applications: detected(apps, probe, platform),
+    method: 'standard-locations-only',
+    candidateDevice: 'unconfirmed',
+  };
   const suggested = (priority, fallback) => priority.find((k) => caps.connectors.includes(k)) || fallback;
   const plan = {
     jobDiscovery: suggested(['simplify'], 'allowlisted public board or file'),
@@ -115,6 +153,13 @@ export function environment(input = {}, probe = existsSync, platform = process.p
   return {
     platform,
     installed,
+    observed,
+    declared: {
+      browsers: caps.browsers,
+      connectors: caps.connectors,
+      sessions: caps.accounts.length,
+      counts: caps.reported,
+    },
     reported: caps.reported,
     plan,
     agent: caps.agent,

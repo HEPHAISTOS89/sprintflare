@@ -106,7 +106,7 @@ A demo or unbound default connection exposes **27 tools**. A bound writable pers
 
 A host form is a trust boundary. Only grant inline review to a client you trust to involve the candidate. It covers simple scoped relocation, start dates and seasonal availability only. Do not retry a declined prompt. Missing support, stale state and sensitive decisions require another review path. Use Studio or the local CLI if the host cannot present that form.
 
-No MCP method exists to activate or replace a profile, register a path, enable a grant, read an arbitrary URL, retrieve secrets, accept a proposal, run the delivery exercise or submit. Thirteen read-only input schemas are exposed at `sprintflare://schema/TYPE`: `profile`, `policy`, `jobs`, `boards`, `capabilities`, `proposal`, `events`, `measurement`, `history`, `mandate`, `receipt`, `votes` and `comparison`. The matching CLI command is `schema TYPE`. Structural schemas complement, not replace, business validation.
+No MCP method exists to activate or replace a profile, register a path, enable a grant, read an arbitrary URL, retrieve secrets, accept a proposal, run the delivery exercise or directly submit from a stock connection. Thirteen read-only input schemas are exposed at `sprintflare://schema/TYPE`: `profile`, `policy`, `jobs`, `boards`, `capabilities`, `proposal`, `events`, `measurement`, `history`, `mandate`, `receipt`, `votes` and `comparison`. The matching CLI command is `schema TYPE`. Structural schemas complement, not replace, business validation.
 
 ## Memory is not an invisible data import
 
@@ -141,6 +141,20 @@ The standard stdio clients have no control over a browser or inbox. An advertise
 | `career_account_status`, `career_authenticate`, `career_verify_email` | ID only. The trusted host controls any session, credentials, mail or identity verification. It must establish the intended purpose, sender, recipient and freshness before action. No raw messages, passwords or codes. |
 | `career_fill_form`, `career_validate_application` | ID only. Exact, current, reviewed packet; one resume, complete mapping, at most 30 controls. The host rereads settled values and bytes. Unsupported conditional controls, signature fields and pay tuples are held. |
 | `career_submit_application`, `career_verify_submission` | ID only. L4 and a separate short-lived approval for dispatch. Persist an attempt before calling the host. Check a receipt against identity, listing version and document. No automatic retry on lost responses. |
+
+### First check the machine, then the account
+
+Call `career_environment` with no arguments. `capabilities.observed` describes only the computer running the engine. It checks standard application locations, not home directories, history, password files or messages. An absent entry means *not detected*. `machine.localFiles` counts approved sources; `machine.client` describes the protocol peer; `machine.adapters` lists actual bindings. An optional inventory supplies hints only. A remote agent does not thereby acquire access to a laptop.
+
+Three additional tools are registered only with compatible host bindings. All receive opaque posting IDs, never selectors, credentials or addresses. See [the executable host tests](../test/execution.test.mjs).
+
+| Companion | Contract |
+| --- | --- |
+| `career_browser_profiles` | Assign `portal.directory = browserDirectory({profiles, preferred})`. Each view has a supported `family`, dedicated `page`, exact HTTPS `url`, account-only `selector`, synchronous revocable `authorized()` and optional `primary(expected, signal)` returning matched, different or unknown. Only pair a trusted active-account header, not user content. A one-based preferred slot suppresses fallback. A unique matching view is not proof of mailbox read access or an employer login. |
+| `career_create_account` | L3 or L4. Separate grants for browser_profiles, account_status and create_account. The host proves absence on the exact company, tenant, origin, posting, version and identity. `nativeRegistration({lookup, accountStatus})` supports only prefilled email-only signup. Lookup pins the reviewed job, page, mailbox page, address, URL, action, exact visible notice and authorization function. Enforce all navigation and network restrictions outside the page. The engine durably reserves the origin and tenant before dispatch. On any uncertainty, reconcile manually; no second registration. Activation, passwords, legal notices and MFA are not covered. |
+| `career_fill_forms` | The native adapter uses a separate page context for each public role. A custom host must supply a stable, synchronous `isolationKey(target)` plus scan, fill and readback. Two to four IDs, separate fill_form grants. Shared contexts are held. No parallel credentials, final actions or bulk submission. |
+
+The paired view is passed only to the trusted host as the target's private `mailbox` handle for matching registration and mail steps. Revalidate it before using it. Neither a DOM header nor a selector can authenticate a sender. The host is responsible for provider authentication, permission changes, purpose, mailbox scope and preventing redirects. Reconnect and repeat preflight after any client, account or device change.
 
 ### Embedding contract
 

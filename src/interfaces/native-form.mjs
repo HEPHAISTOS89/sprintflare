@@ -64,8 +64,17 @@ export async function inspectNativeForm(page, job) {
 export function nativeFormPortal({ lookup, grant, verifySubmission }) {
   assert(typeof lookup === 'function' && typeof grant === 'function', 'Provide host-owned bindings.');
   const validated = new Map();
+  const pins = new WeakMap();
+  function pinned(target) {
+    const b = lookup(target.id);
+    if (pins.has(target)) {
+      const pin = pins.get(target);
+      assert(pin.page === b?.page && pin.seal === b.seal, 'The host changed pages during this action.');
+    } else if (b) pins.set(target, { page: b.page, seal: b.seal });
+    return b;
+  }
   async function bound(target, read = false) {
-    const binding = lookup(target.id);
+    const binding = pinned(target);
     assert(binding && binding.job.id === target.id && binding.job.version === target.version &&
       binding.job.url === target.url, 'Review the current version and page.');
     const { page, job, seal } = binding;
@@ -83,6 +92,12 @@ export function nativeFormPortal({ lookup, grant, verifySubmission }) {
   }
   return {
     grant,
+    isolationKey(target) {
+      const binding = pinned(target);
+      if (binding?.job.id !== target.id || binding.job.url !== target.url ||
+          binding.job.version !== target.version) return null;
+      return binding.page.context();
+    },
     async scan(target) {
       const { shape } = await bound(target);
       return { posting: target.id, fields: shape.fields };
@@ -179,6 +194,47 @@ export function nativeApplicationMail({ read, confirm }) {
       const result = await confirm(page, target, signal);
       if (page.url() !== href) return null;
       return { ...result, origin: new URL(href).origin, redirected: false };
+    },
+  };
+}
+
+// Only an independently reviewed, email-only account page is supported.
+// The host pins the complete notice, account identity, allowed endpoint and
+// transport (including redirects). No credentials or legal controls here.
+export function nativeRegistration({ lookup, accountStatus }) {
+  assert(typeof lookup === 'function' && typeof accountStatus === 'function',
+    'Bind the registration and independent account reader.');
+  return {
+    account_status: accountStatus,
+    async create_account(target, signal, current) {
+      const b = lookup(target.id);
+      const origin = new URL(target.url).origin;
+      const page = b?.page;
+      const valid = () => !signal?.aborted && b?.job?.id === target.id &&
+        b.job.tenant === target.tenant && b.job.version === target.version &&
+        b.job.company === target.company && b.job.url === target.url &&
+        target.matchesContact(b.email) && b.mailbox === target.mailbox && !!b.mailbox && page.url() === b.url &&
+        [b.url, b.action].every(url => new URL(url).origin === origin && url.startsWith(origin + '/')) &&
+        b.authorized() === true;
+      assert(valid() && await current(), 'Review the destination before registering.');
+      const eligible = await page.evaluate(({ notice, action, email, url }) => {
+        const form = document.forms[0];
+        if (location.href !== url || document.forms.length !== 1 || form.elements.length !== 2 ||
+            document.querySelector('iframe,script,base,[onclick],a,textarea,select') ||
+            form.method !== 'post' || form.action !== action || form.target || form.noValidate ||
+            document.body.innerText.trim() !== notice) return false;
+        const [contact, button] = form.elements;
+        return contact.type === 'email' && contact.required && !contact.disabled &&
+          contact.name === 'email' && contact.value === email && contact.getClientRects().length > 0 &&
+          form.matches(':valid') && button.tagName === 'BUTTON' && button.type === 'submit' &&
+          !button.disabled && !button.name && button.innerText.trim() === 'Create account' &&
+          ![...button.attributes].some(a => a.name.startsWith('form')) &&
+          button.getClientRects().length > 0 && form.contains(contact) && form.contains(button);
+      }, { notice: b.notice, action: b.action, email: b.email, url: b.url });
+      assert(eligible && await current() && valid(), 'The account form needs review.');
+      await page.locator('form button').click({ timeout: 4000 });
+      // A click is not success. Inspect the account through a separate read.
+      return accountStatus(target, signal);
     },
   };
 }

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="310" viewBox="0 0 1000 310" role="img" aria-labelledby="title desc">
+  <title id="title">Sprintflare · A local rehearsal</title>
+  <desc id="desc">Two matching question groups in 300 fictional roles. A pair of candidate decisions resolves 600 repeats, without submitting anything.</desc>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.15" fill="#c7e1e8" opacity=".15"/></pattern>
+    <linearGradient id="night" x2="1" y2=".3"><stop stop-color="#122127"/><stop offset="1" stop-color="#20353b"/></linearGradient>
+    <linearGradient id="glow"><stop stop-color="#ff6033"/><stop offset=".58" stop-color="#ffb678"/><stop offset="1" stop-color="#ffede2"/></linearGradient>
+    <path id="a" d="M420 64C540 64 526 127 628 127H703C777 127 765 88 848 88"/>
+    <path id="b" d="M420 96C535 96 537 127 628 127H703C768 127 789 145 848 145"/>
+    <path id="c" d="M420 128H703C774 128 789 174 848 174"/>
+    <path id="d" d="M420 160C520 160 559 188 628 188H703C777 188 778 116 848 116"/>
+    <path id="e" d="M420 192C527 192 514 188 628 188H703C770 188 782 202 848 202"/>
+    <path id="f" d="M420 224C534 224 522 188 628 188H703C770 188 785 230 848 230"/>
+    <g id="links" fill="none"><use href="#a"/><use href="#b"/><use href="#c"/><use href="#d"/><use href="#e"/><use href="#f"/></g>
+    <g id="choice"><circle r="21" fill="#ff7845"/><path d="M-9 0l6 6L9-7" stroke="#17252b" stroke-width="5" stroke-linecap="round" fill="none"/></g>
+    <g id="card"><rect x="-14" y="-12" width="60" height="24" rx="5" fill="#29424b" stroke="#789396"/>
+      <path d="M-5-3H32M-5 4H18" stroke-width="3" stroke="#d3e1df"/></g>
+    <g id="page">
+      <rect width="102" height="138" rx="6" fill="#fff8ef" stroke="#17272c" stroke-width="2"/>
+      <rect x="13" y="15" width="50" height="9" rx="2" fill="#20353b"/>
+      <path d="M13 33H86" stroke="#f06636" stroke-width="3"/>
+      <path d="M13 47H86M13 55H74M13 63H81M13 84H84M13 92H63M13 100H75M13 119H60" fill="none" stroke="#748988" stroke-width="3"/>
+    </g>
+    <style>
+      text{font-family:Arial,sans-serif}
+      .k{font:600 14px 'Courier New',monospace;letter-spacing:1.6px}
+      @media (prefers-reduced-motion:no-preference){
+        .pulse{animation:flow 3.6s ease-in-out infinite}
+        .approved{animation:beat 3.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+        .ready{animation:rise 3.6s ease-in-out infinite}
+        @keyframes flow{0%{stroke-dashoffset:58;opacity:0}12%,77%{opacity:1}89%,100%{stroke-dashoffset:-470;opacity:0}}
+        @keyframes beat{0%,36%,62%,100%{transform:scale(1)}48%{transform:scale(1.16)}}
+        @keyframes rise{0%,65%,100%{transform:translateY(0)}80%{transform:translateY(-9px)}}
+      }
+    </style>
+  </defs>
+  <rect width="1000" height="310" rx="20" fill="url(#night)"/><rect x="370" width="630" height="310" rx="20" fill="url(#grid)"/>
+  <g transform="translate(40 37)"><path d="M3 23 19 3h10L13 23z" fill="#ff9463"/><path d="M10 37 32 9h6L16 37z M1 33 7 25h9l-6 8z" fill="#ff693b"/><path d="M31 24l1.9 5.1L38 31l-5.1 1.9L31 38l-1.9-5.1L24 31l5.1-1.9z" fill="#ffb778"/></g>
+  <text x="91" y="67" font-size="31" font-weight="700" letter-spacing="-.8" fill="white">Sprintflare</text>
+  <g font-size="46" font-weight="700" letter-spacing="-1.5"><text x="40" y="144" fill="#fff8ef">600 questions.</text><text x="40" y="196" fill="#ff9360">2 decisions.</text></g>
+  <text x="42" y="252" fill="#c4d6d8" font-size="18">300 fictional roles · 0 sent</text>
+  <use href="#links" stroke="#719093" stroke-width="2" opacity=".7"/>
+  <use class="pulse" href="#links" stroke="url(#glow)" stroke-width="4" stroke-linecap="round" stroke-dasharray="50 520"/>
+  <g><use href="#card" x="420" y="64"/><use href="#card" x="420" y="96"/><use href="#card" x="420" y="128"/><use href="#card" x="420" y="160"/><use href="#card" x="420" y="192"/><use href="#card" x="420" y="224"/></g>
+  <g class="approved"><use href="#choice" x="654" y="127"/><use href="#choice" x="654" y="188"/></g>
+  <g transform="translate(830 87)"><use href="#page" transform="rotate(-12 50 130)"/><use href="#page" transform="rotate(12 50 130)"/><use href="#page" class="ready"/></g>
+  <g class="k" text-anchor="middle" fill="#c5d9da"><text x="436" y="275">FORMS</text><text x="654" y="275">YOUR REVIEW</text><text x="881" y="275">DRAFTS</text></g>
+</svg>

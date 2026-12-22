@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="296" viewBox="0 0 960 296" role="img" aria-labelledby="title desc">
+  <title id="title">How an answer stays in scope</title>
+  <desc id="desc">A fictional candidate confirms a start date. Two matching roles can reuse the answer. Another term is left open.</desc>
+  <style>
+    text{font-family:Arial,sans-serif;fill:#19272e;font-size:21px}
+    .k{font:700 15px 'Courier New',monospace;letter-spacing:1px;fill:#49615e}
+    .yes{fill:#12664d;font-weight:bold}.wait{fill:#9b4315;font-weight:bold}
+    .role{font-weight:bold}.date{font-size:17px;fill:#556670}
+    </style>
+  <rect x="1" y="1" width="958" height="294" rx="16" fill="#fafaf8" stroke="#c7d3d1" stroke-width="2"/>
+  <path d="M384 0V296M416 65H928M416 134H928M416 203H928" stroke="#cedad7" stroke-width="1.6"/>
+  <text class="k" x="32" y="41">01 / YOUR DECISION</text>
+  <text x="32" y="100" style="font-size:26px;font-weight:bold">When can you start?</text>
+  <text x="32" y="132" style="font-size:26px;font-weight:bold">US · Summer 2027</text>
+  <g class="decision">
+    <rect x="32" y="161" width="174" height="48" rx="9" fill="#1a3836"/>
+    <text x="51" y="192" style="fill:white;font-weight:bold">June 1, 2027</text>
+  </g>
+  <text x="32" y="260" class="date">Example · Approved answer</text>
+  <text x="416" y="41" class="k">02 / SCOPE CHECK</text>
+  <text x="416" y="96" class="role">Backend intern</text><text x="416" y="119" class="date">US · Summer 2027</text>
+  <text x="416" y="165" class="role">Product intern</text><text x="416" y="188" class="date">US · Summer 2027</text>
+  <text x="416" y="234" class="role">Research intern</text><text x="416" y="257" class="date">US · Fall 2027</text>
+  <g text-anchor="end"><text class="yes first" x="925" y="107">Reuse · June 1</text><text class="yes second" x="925" y="176">Reuse · June 1</text>
+    <text class="wait third" x="925" y="245">Different term · Ask</text></g>
+</svg>

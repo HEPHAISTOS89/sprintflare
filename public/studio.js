@@ -1846,7 +1846,9 @@ function memory() {
         data.access.grants.length +
         ' folder grants'
     ),
-    el('p', '', env.platform + ' · Installed: ' + (env.installed.join(', ') || 'not detected')),
+    el('p', '', 'Engine machine · ' + env.platform + ' · Detected browsers: ' + (env.installed.join(', ') || 'not detected')),
+    el('p', '', 'Apps at standard locations: ' + (env.observed.applications.join(', ') || 'none detected')),
+    el('p', '', 'This is the engine’s machine, not necessarily your device. A detected app is not a connection.'),
     el('p', '', 'Declared by the host: ' + (env.connectors.join(', ') || 'none')),
     el('p', '', env.sessionClaims + ' declared sessions. ' + env.privacy)
   );
