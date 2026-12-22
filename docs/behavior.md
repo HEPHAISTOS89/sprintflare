@@ -151,6 +151,31 @@ Use `application`, `login` or `registration` only for the observed purpose. Miss
 
 One exception to ordering: `{"field":"skills","expected":[1,2],"observed":[2,1,3]}` compares **unranked** selections. Only the extra value, not sorting, triggers isolated readback; a repeated value or substitution also fails. For ranked skills use `answer`. In all categories `observed: null` means unknown, never equivalent to an empty list. Read the whole settled selection after closing the menu, not only the value just clicked.
 
+### Compare two local snapshots without manually assigning value aliases
+
+For a trusted local Node host, call `bindFormPage` **before** interacting with the page. Supply a reviewed posting identity and the expected active controls from the approved packet. After blur, navigation or a conditional change, read the entire page independently. Do not manufacture both sides from a field count or from what a driver tried to enter. This helper cannot prove the host observed the page, that the answers are true, or that an employer kept a document.
+
+```js
+import { bindFormPage, planFormWave } from 'sprintflare';
+
+// Fictional one-control example. Both byte sequences are the same length.
+const example = (bytes) => ({
+  posting: 'demo-role-12',
+  controls: [{ key: 'upload', label: 'Resume', type: 'file', required: true,
+    field: 'document', values: [bytes] }],
+});
+const compare = bindFormPage(example(Buffer.from('packet A')));
+const signals = compare(example(Buffer.from('packet B')));
+const review = planFormWave({ transport: 'shared-focus', items: [
+  { id: 'aaaaaaaaaaaaaaaaaaaaaaaa', tab: 1, phase: 'review', access: 'public', ...signals },
+] });
+// review.next[0]: read-back, differences: ['document']. Never authority to act.
+```
+
+Use stable distinct control keys. Control order may change; keys, labels, control types, required flags, category and answers must match. A page has at most 30 controls, 64 values per control and 16 MB of attachments in total. Stop on malformed or oversized captures; never omit a control to fit. Use `[]` for a deliberate blank. An unanswered mandatory question holds the listing even if the blank matches. Use `values: null` for an unreadable control or `compare(null)` for an unreadable page. A document needs the actual bytes, not a path, filename, file size or portal label.
+
+Keep snapshots in the trusted host process only. Never capture secrets, passwords, codes, or unrelated page contents. Only the returned `readback` and `differences` belong in a wave; preserve any other outstanding discrepancies when merging them. A clean result still requires separate identity, session, authorization and history checks. The offline exercise checks the attachment on selection and reads it again after focus changes.
+
 ### Host-reported account progress
 
 For account work send `account` with the current `stage`, signed-in listing check (`listing: "match" | "unknown" | "other"`) and, if relevant, a categorical `vault` observation. Supply the target binding. A missing item in a password manager is not proof the account does not exist. A matched item is not a sign-in. Never send secrets or their aliases.

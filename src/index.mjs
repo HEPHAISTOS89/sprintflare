@@ -1,4 +1,5 @@
 export { planFormWave, createFormReviewer } from './campaign/form-wave.mjs';
+export { bindFormPage } from './campaign/readback.mjs';
 export { reviewAnnualBasePay } from './campaign/pay.mjs';
 export { Workspace } from './campaign/workspace.mjs';
 export { criteria, evaluate, countriesOf, requirementsFor, postedPay } from './campaign/evaluate.mjs';

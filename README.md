@@ -29,7 +29,7 @@ npm run setup -- codex --onboard --home "/absolute/path/to/new-private-workspace
 
 After connecting, ask: *“Use Sprintflare to help me draft my profile and search criteria. Ask only for missing details. Stage it for my review; do not approve or send anything.”* Use the private Studio command in CONNECT.md to check the three sections, or [review in a terminal](docs/hosts.md). No public reads or extra grants during first use. You decide whether to let a model host see profile information. For an entirely local alternative, [initialize from reviewed files](#start-a-real-private-workspace).
 
-[What Studio shows](docs/studio.md) · [54 checkable commitments, with their limits](docs/readiness.md) · [Host-specific settings](docs/hosts.md)
+[What Studio shows](docs/studio.md) · [Checkable commitments and limits](docs/readiness.md) · [Host-specific settings](docs/hosts.md)
 
 ## Try the local demo
 

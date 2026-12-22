@@ -3,6 +3,7 @@ import { assert, parse } from '../common/safety.mjs';
 import { archiveMatches, protectedRequisitions, requisitionKey } from '../discovery/history.mjs';
 import { requiresPerson } from './participation.mjs';
 import { referenceRequirement } from './references.mjs';
+import { comparisonField } from './readback.mjs';
 
 // The host owns the UI. Only opaque campaign IDs, temporary slot numbers and
 // bounded classifications cross this boundary. Nothing here executes a step.
@@ -22,6 +23,7 @@ const discrepancy = z.enum([
   'duplicate',
   'references',
   'restriction',
+  'required',
   'portal',
   'challenge',
   'school',
@@ -78,23 +80,7 @@ function accountHold(item) {
     ['activated', 'authenticated', 'signed-out'].includes(account.stage))) return 'check-existing-account';
 }
 const comparison = z.strictObject({
-  field: z.enum([
-    'contact',
-    'location',
-    'document',
-    'school',
-    'employment',
-    'skills',
-    'links',
-    'authorization',
-    'pay',
-    'answer',
-    'field-set',
-    'consent',
-    'opt-in',
-    'signature',
-    'posting',
-  ]),
+  field: comparisonField,
   expected: z.array(slot).max(64),
   // [] means an observed empty control. null means the host could not
   // read the settled control; never treat it as an empty match.
@@ -174,6 +160,7 @@ const stop = new Set([
   'duplicate',
   'references',
   'restriction',
+  'required',
   'consent',
   'challenge',
   'portal',
