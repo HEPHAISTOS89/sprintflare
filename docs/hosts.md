@@ -86,7 +86,7 @@ Start with `career_capabilities`. Confirm the workspace is initialized and you h
 | `career_designs` | Generate private page previews and one bookmarked comparison file. Accepts an optional visual-only `trial` and `monochrome`; see [page design](resumes.md). |
 | `career_resume` · `career_batch` | Write one verified local packet or up to 25 ranked packets per call with `offset`. Return handles and checks, not PDF bytes. |
 | `career_queue` · `career_prepare` | Inspect outstanding drafts or claim up to 25 in an MCP call. A pinned selection avoids drifting into another job on replay. |
-| `career_progress` | Report counts and outcomes or a job's local version history. No mailbox or employer access. |
+| `career_progress` | Report candidate outcomes, packet history, or separate external observations with `view: "host"`. No mailbox or employer access. |
 
 An initialized default connection exposes **16 tools**. Read-only exposes 10 by default. An open first-use inbox adds only `career_onboard` to the normal 16. All seven separate opt-ins on an initialized writable connection give 23. The core tools omit arbitrary file and web access. They still return **career information**, including decision scopes, employer names and in some cases evidence IDs. Review the host's data policy before connecting. Grant additional tools with the following flags at configuration time, for example `node bin/sprintflare.mjs config codex --bind --home .sprintflare/example --inline-review`. Or add the flags **after** the server's `mcp` argument in the printed config:
 

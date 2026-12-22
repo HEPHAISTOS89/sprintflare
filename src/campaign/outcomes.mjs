@@ -82,6 +82,8 @@ export function recordEvents(db, state, batch, rows) {
           const { attempt, confirmation } = reportedState(past);
           const last = past.findLast((h) => !['selection', 'accepted'].includes(h.kind));
           const track = db.get('tracks', item.id)?.state;
+          if (event.kind !== 'selection')
+            assert(!db.get('host', item.id), 'Keep host observations separate from candidate reports.');
           entry.listing = item.version;
           entry.synthetic = item.synthetic;
           entry.packet = item.packet.version;

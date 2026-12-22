@@ -14,6 +14,8 @@ const needsSource = {
   pay: 'Verify the pay range, currency and unit',
 };
 const checks = {
+  personalSubmission: 'Leave a restricted application or personal authorship declaration to the candidate',
+  references: 'Check which references are required before proceeding',
   duplicate: 'Compare URLs and requisitions before taking any step',
   chooseLocation: 'Review the location choices',
   return: 'Check return-to-study or post-internship availability',

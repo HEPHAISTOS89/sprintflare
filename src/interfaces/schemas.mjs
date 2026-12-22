@@ -1,3 +1,4 @@
+import { observationsSchema } from '../campaign/observations.mjs';
 import { z } from 'zod';
 import { assert } from '../common/safety.mjs';
 import { profileSchema } from '../profile/schema.mjs';
@@ -20,6 +21,7 @@ const formats = {
   history: historySchema,
   measurement: metricSchema,
   events: eventsSchema,
+  observations: observationsSchema,
   profile: profileSchema,
   policy: criteriaSchema,
   jobs: z.array(jobInput).min(1).max(10000),
