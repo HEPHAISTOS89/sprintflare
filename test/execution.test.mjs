@@ -1074,3 +1074,128 @@ test('Isolated public draft wave fills two native pages concurrently and never s
   assert.equal(await pages.get(ids[2]).page.locator('[name=email]').inputValue(), '');
   assert.equal(posts, 0);
 });
+
+test('A changed account at the same URL is not a browser identity, even when only one profile matched', async () => {
+  const { browserDirectory } = await import('../src/index.mjs');
+  const url = 'https://mail.example.org/account';
+  const email = 'candidate@example.org',
+    other = 'different@example.org';
+  let allowed = true;
+  function view(read, primary) {
+    const header = { count: async () => 1, isVisible: async () => true, innerText: read };
+    const page = { url: () => url, locator: () => header };
+    return { family: 'in-app', url, page, selector: 'header', primary, authorized: () => allowed };
+  }
+  let count = 0;
+  const changed = view(async () => (++count === 1 ? email : other));
+  const result = await browserDirectory({ profiles: [changed] }).route(email);
+  assert.equal(result.page, null);
+  assert.equal(count, 2);
+  assert(!JSON.stringify(result).includes('@'));
+  count = 0;
+  const first = view(async () => email),
+    second = view(async () => (++count === 1 ? other : email));
+  assert.equal((await browserDirectory({ profiles: [first, second] }).route(email)).page, null);
+  let ignored = 0;
+  const unused = view(async () => {
+    ignored++;
+    return other;
+  });
+  assert.equal(
+    (await browserDirectory({ profiles: [first, unused], preferred: 1 }).route(email)).page,
+    first.page
+  );
+  assert.equal(ignored, 0);
+  allowed = false;
+  assert.equal((await browserDirectory({ profiles: [first] }).route(email)).page, null);
+});
+
+test(
+  'An expired grant stops the next field, not a sibling or the whole wave, across two MCP clients',
+  { timeout: 30000 },
+  async (t) => {
+    const { launchLocalBrowser } = await import('./browser.mjs');
+    const { nativeFormPortal, inspectNativeForm } = await import('../src/index.mjs');
+    const browser = await launchLocalBrowser();
+    t.after(() => browser.close());
+    const jobs = [1011, 1012, 1013].map((n) => offer(n, { company: 'Example ' + n }));
+    const { w } = setup(t, { jobs });
+    const ids = jobs.map((j) => j.id),
+      permissionsForPage = permissions(w),
+      bindings = new Map();
+    let writes = 0;
+    for (const job of jobs) {
+      await w.resume(job.id);
+      const page = await browser.newPage({ serviceWorkers: 'block' });
+      await page.route('**/*', (r) => {
+        if (r.request().method() !== 'GET') writes++;
+        if (r.request().url() !== job.url) return r.abort();
+        return r.fulfill({
+          contentType: 'text/html',
+          body:
+            '<h1>' +
+            job.title +
+            '</h1><form action="/submit" method="post" enctype="multipart/form-data">' +
+            '<label>Full name<input name="name" required></label>' +
+            '<label>Email address<input name="email" type="email" required></label>' +
+            '<label>Resume<input name="pdf" type="file" required></label>' +
+            '<button type="submit">Apply</button></form>',
+        });
+      });
+      await page.goto(job.url);
+      const { seal } = await inspectNativeForm(page, job);
+      bindings.set(job.id, { page, job, seal });
+    }
+    for (const id of ids) permissionsForPage.allow(id, 'fill_form');
+    let revoked = false,
+      notify,
+      restart;
+    const atFirstWrite = new Promise((res) => {
+      notify = res;
+    });
+    const wait = new Promise((res) => {
+      restart = res;
+    });
+    const portal = nativeFormPortal({
+      lookup: (id) => bindings.get(id),
+      grant(id, action) {
+        if (id === ids[2]) throw Error('host missing');
+        if (id === ids[0] && revoked) return null;
+        return permissionsForPage.grant(id, action);
+      },
+    });
+    const { page } = bindings.get(ids[0]);
+    const locator = page.locator.bind(page);
+    page.locator = (...args) => {
+      const match = locator(...args);
+      if (args[0] === 'form [name="name"]') {
+        const fill = match.fill.bind(match);
+        match.fill = async (value) => {
+          await fill(value);
+          notify();
+          await wait;
+        };
+      }
+      return match;
+    };
+    const one = await client(t, w, portal),
+      two = await client(t, w, portal);
+    const running = one.call('fill_forms', { ids });
+    await atFirstWrite;
+    try {
+      assert.equal((await two.call('fill_form', { id: ids[0] })).status, 'shared-context');
+    } finally {
+      revoked = true;
+      restart();
+    }
+    const wave = await running;
+    assert.equal(wave.filled, 1);
+    const status = (i) => wave.items.find((r) => r.id === ids[i]).status;
+    assert.equal(status(0), 'unverified');
+    assert.equal(status(1), 'filled');
+    assert.equal(status(2), 'not-authorized');
+    assert.equal(await page.locator('[name=email]').inputValue(), '');
+    assert.equal(await page.locator('[name=pdf]').evaluate((el) => el.files.length), 0);
+    assert.equal(writes, 0);
+  }
+);

@@ -212,3 +212,97 @@ test('a verified enrichment upgrades a prior public listing; a later thin scan n
   assert.equal(w.ingest([changed]).conflicts, 1);
   assert.equal(w.run().results[0].band, 'quarantine');
 });
+
+test('audit only calls the bound MCP schema, reports counts and leaves the queue and profile untouched', async (t) => {
+  const { createBridge } = await import('../src/interfaces/mcp.mjs');
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const [known] = (await scanBoards([spec], {}, async () => ({ jobs: [ad] }))).jobs;
+  const { w } = setup(t, { jobs: [known] });
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, params) => {
+    calls.push(url);
+    assert.equal(params.method, 'GET');
+    assert.equal(params.credentials, 'omit');
+    assert.equal(params.redirect, 'error');
+    if (url.includes('SimplifyJobs'))
+      return Response.json([
+        {
+          company_name: ad.company || 'Fiction',
+          title: ad.title,
+          url: ad.absolute_url,
+          locations: ['Austin, TX'],
+          active: true,
+          is_visible: true,
+        },
+      ]);
+    return Response.json(
+      url.includes('?questions')
+        ? schema
+        : { jobs: [ad, { ...ad, id: 142, absolute_url: ad.absolute_url.replace('141', '142') }] }
+    );
+  });
+  const bridge = createBridge(w, {
+    bound: true,
+    boards: [{ ...spec, only: ['141'] }],
+    leadList: 'internships',
+    questionSets: 1,
+  });
+  const client = new Client({ name: 'test', version: '1' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await bridge.connect(b);
+  await client.connect(a);
+  t.after(async () => {
+    await client.close();
+    await bridge.close();
+  });
+  const before = w.db.revision(),
+    persisted = w.state().jobs;
+  for (const name of ['career_discover', 'career_leads']) {
+    const result = await client.callTool({ name, arguments: { auditOnly: true } });
+    assert.ok(!result.isError, result.content[0].text.slice(0, 100));
+    const data = JSON.parse(result.content[0].text);
+    assert.equal(data.imported, 0);
+    assert.equal(data.matched, 1);
+    if (name === 'career_discover') {
+      assert.equal(data.schemas.verified, 1);
+      assert.equal(data.reviewed[0].publicFields, 8);
+      assert.ok(data.reviewed[0].skills.find((s) => s.skill === 'Python'));
+      assert.doesNotMatch(result.content[0].text, /First Name|Maya|@example|What you need/);
+    }
+    assert.equal(w.db.revision(), before);
+  }
+  assert.equal(calls.length, 3);
+  assert.ok(!calls.some((u) => u.includes('142')));
+  assert.deepEqual(w.state().jobs, persisted);
+});
+test('a public schema throttle also stops public scanning on the same MCP connection', async (t) => {
+  const { createBridge } = await import('../src/interfaces/mcp.mjs');
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const [known] = (await scanBoards([spec], {}, async () => ({ jobs: [ad] }))).jobs;
+  const { w } = setup(t, { jobs: [known] });
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    return new Response(null, { status: 429 });
+  });
+  const bridge = createBridge(w, { bound: true, boards: [spec], questionSets: 1 });
+  const client = new Client({ name: 'test', version: '1' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await bridge.connect(b);
+  await client.connect(a);
+  t.after(async () => {
+    await client.close();
+    await bridge.close();
+  });
+  const result = await client.callTool({ name: 'career_discover', arguments: { auditOnly: true } });
+  assert.deepEqual(JSON.parse(result.content[0].text).paused, ['greenhouse']);
+  const second = await client.callTool({
+    name: 'career_scan_forms',
+    arguments: { ids: [known.id], source: 'public' },
+  });
+  assert.equal(second.isError, true);
+  assert.match(second.content[0].text, /429/);
+  assert.equal(calls, 1);
+});

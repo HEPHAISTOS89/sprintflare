@@ -526,6 +526,7 @@ main {
   overflow-wrap: anywhere;
 }
 .score {
+  white-space: nowrap;
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -636,22 +637,8 @@ main {
   color: var(--green);
   font-weight: 600;
 }
-.segments {
-  display: flex;
-  gap: 3px;
+.evidence .folder-progress {
   margin: 9px 0 8px;
-}
-.segments span {
-  height: 6px;
-  border-radius: 2px;
-  flex: 1;
-  background: #dfe6e2;
-}
-.segments .example {
-  background: #2e7e63;
-}
-.segments .listed {
-  background: #82b29e;
 }
 .evidence > .sub {
   margin: 9px 0 15px;
@@ -713,6 +700,16 @@ details[open] > summary {
 .match.listed {
   background: #ecf0f8;
   color: #496392;
+}
+.match.alternative {
+  background: #eef1f0;
+  color: var(--secondary);
+}
+.evidence .skill-line {
+  min-width: 0;
+  flex-wrap: wrap;
+  row-gap: 3px;
+  overflow-wrap: anywhere;
 }
 .term {
   font-weight: 500;

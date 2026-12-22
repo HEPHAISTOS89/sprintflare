@@ -85,14 +85,14 @@ Start with `career_capabilities`. Confirm the workspace is initialized and you h
 | `career_memory` | Use `limit` and `offset`; follow `page.nextOffset` only while `page.revision` matches. Return summary counts, preference settings, decision scopes and sanitized project signals. No raw contacts, source trees or current answer values. |
 | `career_project` | Compare a registered project with an optional listing. Counts and approved IDs, not raw code or local paths. |
 | `career_shortlist` · `career_inspect` | Read rankings, reasons, evidence IDs, field states and simulated gates. |
-| `career_pending` · `career_suggest` | Group questions by meaning, or use `view: "screening"` and optional `lane: "check"`, `"source"` or `"duplicate"` to inspect held offers. Separately stage an answer, preference, fact or rewrite. The host cannot approve it over MCP. |
+| `career_pending` · `career_suggest` | Group questions by meaning. Check `review` before elicitation. Use `view: "projects"` for matched project phrases, or use `view: "screening"` and optional `lane: "check"`, `"source"` or `"duplicate"` to inspect held offers. Separately stage an answer, preference, fact or rewrite. The host cannot approve it over MCP. |
 | `career_rehearse` | Save local checkpoints. No account, browser or application mutation. |
 | `career_designs` | Generate private page previews and one bookmarked comparison file. Accepts an optional visual-only `trial` and `monochrome`; see [page design](resumes.md). |
 | `career_resume` · `career_batch` | Write one verified local packet or up to 25 ranked packets per call with `offset`. Return handles and checks, not PDF bytes. |
 | `career_queue` · `career_prepare` | Inspect outstanding drafts or claim up to 25 in an MCP call. A pinned selection avoids drifting into another job on replay. |
-| `career_progress` | Report candidate outcomes, packet history, or separate external observations with `view: "host"`. No mailbox or employer access. |
+| `career_progress` | Report pilot readiness with `view: "pilot"`, candidate outcomes, packet history, or separate external observations with `view: "host"`. No mailbox or employer access. |
 
-A demo or unbound default connection exposes **27 tools**. A bound writable personal profile adds two [Chrome Review](chrome.md) queue tools, for 29. Read-only exposes 14 by default. An open first-use inbox adds only `career_onboard` to the normal 27. All seven separate opt-ins on an initialized bound writable personal connection give 36. The core tools omit arbitrary file and web access. They still return **career information**, including decision scopes, employer names and in some cases evidence IDs. Review the host's data policy before connecting. Grant additional tools with the following flags at configuration time, for example `node bin/sprintflare.mjs config codex --bind --home .sprintflare/example --inline-review`. Or add the flags **after** the server's `mcp` argument in the printed config:
+A demo or unbound default connection exposes **27 tools**. A bound writable personal profile adds two [Chrome Review](chrome.md) queue tools, for 29. Read-only exposes 14 by default. An open first-use inbox adds only `career_onboard` to the normal 27. All nine separate opt-ins on an initialized bound writable personal connection give 38. Discovery of the tools does not read those sources or prove live permissions. The setup probe checks the generated stdio process, its requested options and tool input shapes, reads all schemas and renders both prompts. It does not contact providers or exercise employer actions. The core tools omit arbitrary file and web access. They still return **career information**, including decision scopes, employer names and in some cases evidence IDs. Review the host's data policy before connecting. Grant additional tools with the following flags at configuration time, for example `node bin/sprintflare.mjs config codex --bind --home .sprintflare/example --inline-review`. Or add the flags **after** the server's `mcp` argument in the printed config:
 
 | Startup opt-in | Extra capability |
 | --- | --- |
@@ -102,15 +102,17 @@ A demo or unbound default connection exposes **27 tools**. A bound writable pers
 | `--inline-review` | `career_ask` can pass up to eight eligible decision **keys** to a host supporting MCP form elicitation. The client must present the questions and obtain the person's response; the tool cannot pass the answers. |
 | `--share-evidence` | `career_writing_brief`, disclosable excerpts, career guidance, skill gaps and answer drafts. This may send approved career details to the chosen model host. |
 | `--share-postings` | `career_posting`, bounded untrusted listing excerpts and public URL. |
+| `--github ABSOLUTE_FILE` | `career_github` reads a named [GitHub project](evidence.md) at one commit with a bounded file sample. Requires a bound, writable personal connection. |
+| `--host-memory ABSOLUTE_FILE` | `career_host_memory` previews or stages selected normalized [local file hints](evidence.md#bring-one-note-or-thread) by alias, not a general host history search. |
 | `--allow-refresh` | `career_refresh_projects`, plus refresh before rehearsal or PDF generation, limited to previously registered roots. |
 
 A host form is a trust boundary. Only grant inline review to a client you trust to involve the candidate. It covers simple scoped relocation, start dates and seasonal availability only. Do not retry a declined prompt. Missing support, stale state and sensitive decisions require another review path. Use Studio or the local CLI if the host cannot present that form.
 
-No MCP method exists to activate or replace a profile, register a path, enable a grant, read an arbitrary URL, retrieve secrets, accept a proposal, run the delivery exercise or directly submit from a stock connection. Thirteen read-only input schemas are exposed at `sprintflare://schema/TYPE`: `profile`, `policy`, `jobs`, `boards`, `capabilities`, `proposal`, `events`, `measurement`, `history`, `mandate`, `receipt`, `votes` and `comparison`. The matching CLI command is `schema TYPE`. Structural schemas complement, not replace, business validation.
+No MCP method exists to activate or replace a profile, register a path, enable a grant, read an arbitrary URL, retrieve secrets, accept a proposal, run the delivery exercise or directly submit from a stock connection. Sixteen read-only input schemas are exposed at `sprintflare://schema/TYPE`: `profile`, `policy`, `jobs`, `boards`, `capabilities`, `proposal`, `events`, `observations`, `github`, `host-memory`, `measurement`, `history`, `mandate`, `receipt`, `votes` and `comparison`. The matching CLI command is `schema TYPE`. Structural schemas complement, not replace, business validation.
 
 ## Memory is not an invisible data import
 
-A host can use relevant information it is already allowed to see. It sends a specific proposal; the candidate reviews it. There is no direct read of Codex, Claude, LinkedIn, GitHub, email, password manager or browser databases. A local checkout or an authorized profile export can serve as input.
+A host can use relevant information it is already allowed to see. It sends a specific proposal; the candidate reviews it. Separate, explicit grants enable [selected GitHub reads or narrowly extracted local Codex and Claude notes and thread exports](evidence.md). No account-wide chat history, LinkedIn account, inbox, password manager or browser database is read by these tools. A local checkout or authorized profile export can also serve as input.
 
 ```json
 {
@@ -231,6 +233,8 @@ Use your own approved selection of public boards. The following template is for 
 ~~~sh
 node bin/sprintflare.mjs setup cursor "/private/new-search-client" --home "/private/approved-workspace" --allow-public --boards "/private/approved-boards.json" --pages 3 --details 3 --questions 1 --lead-list internships
 ~~~
+
+For an audit without ingestion, call `career_discover` or `career_leads` with `auditOnly: true`. This still contacts the configured public sources. To target exact job IDs on the supported live boards, set the host-side `only` list (1–100 distinct provider IDs). The board index can contain unrelated postings; details and ingestion are restricted to selected matches. Missing IDs are not evidence of a closure. Stop on a throttle; do not bypass provider controls.
 
 The example format is in [expanded boards](../examples/boards-expanded.json). Confirm each employer and site. The operator chooses up to 25 boards, 1–10 pages per paginated provider (default 1 on MCP), up to 10 shared detail reads and a separate budget for Greenhouse questions. Workday needs a positive detail budget and reads only explicitly published sitemaps and matching public job pages. Never guess an employer API. A Workday listing remains unverified until reviewed. A Workday site can consume the detail budget before SmartRecruiters enrichment; split large sets. A 429, unsupported response or missing sitemap is not an empty board.
 

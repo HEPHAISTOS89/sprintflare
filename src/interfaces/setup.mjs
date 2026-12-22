@@ -5,6 +5,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { assert, root, within, privateDir, readSmall, atomicSave, hash } from '../common/safety.mjs';
 import { Workspace } from '../campaign/workspace.mjs';
 import { beginOnboarding } from '../profile/onboarding.mjs';
+import { schemaNames } from './schemas.mjs';
 import { launchConfig, clientConfig, clientTargets, targetFor, bindWorkspace, validateFlags } from './config.mjs';
 
 // Parse only the value just generated in this process. Never take an
@@ -52,12 +53,34 @@ async function probe(client, source, workspace, readOnly) {
     const { tools } = await connection.listTools();
     const { resources } = await connection.listResources();
     const { prompts } = await connection.listPrompts();
-    const [schema, start] = await Promise.all([
-      connection.readResource({ uri: 'sprintflare://schema/profile' }),
+    const [start, review] = await Promise.all([
       connection.getPrompt({ name: 'sprintflare_start', arguments: {} }),
+      connection.getPrompt({ name: 'sprintflare_review', arguments: {id:'0'.repeat(24)} }),
     ]);
-    assert(JSON.parse(schema.contents[0].text).properties && start.messages[0].content.text.includes('career_capabilities'),
-      'Bad onboarding resource or prompt.');
+    assert(
+      start.messages[0].content.text.includes('career_capabilities') &&
+        review.messages[0].content.text.includes('career_inspect'),
+      'Bad connection prompt.'
+    );
+    // Read the schemas from this exact launched process. A populated list
+    // alone would miss a malformed or missing resource in a packaged build.
+    assert(resources.length === schemaNames.length, 'Wrong number of schemas.');
+    for (const kind of schemaNames) {
+      const uri = 'sprintflare://schema/' + kind;
+      assert(
+        resources.some((r) => r.uri === uri),
+        'Missing input schema.'
+      );
+      const { contents } = await connection.readResource({ uri });
+      const schema = JSON.parse(contents[0].text);
+      assert(
+        contents.length === 1 &&
+          contents[0].uri === uri &&
+          schema.$schema?.includes('2020-12') &&
+          (schema.type || schema.anyOf),
+        'Invalid input schema.'
+      );
+    }
     const first = await connection.callTool({ name: 'career_capabilities', arguments: {} });
     assert(!first.isError, 'Could not inspect local server.');
     const caps = JSON.parse(first.content[0].text);
@@ -74,12 +97,37 @@ async function probe(client, source, workspace, readOnly) {
       'Wrong connection context.'
     );
     assert(
-      prompts.some((p) => p.name === 'sprintflare_start') &&
-        resources.some((r) => r.uri === 'sprintflare://schema/profile') &&
-        names.includes('career_queue') &&
+      ['sprintflare_start', 'sprintflare_review'].every((name) => prompts.some((p) => p.name === name)) &&
+        names.length === new Set(names).size &&
+        tools.every(
+          (t) => t.inputSchema?.type === 'object' && t.inputSchema.additionalProperties === false
+        ) &&
+        [
+          'environment',
+          'context',
+          'queue',
+          'memory',
+          'project',
+          'inspect',
+          'pending',
+          'resume_campaign',
+        ].every((key) => names.includes('career_' + key)) &&
         names.includes('career_onboard') === !workspace.initialized,
       'Incomplete protocol discovery.'
     );
+    const optional = {
+      '--github': 'github',
+      '--host-memory': 'host_memory',
+      '--boards': 'discover',
+      '--lead-list': 'leads',
+      '--allow-import': 'import',
+      '--inline-review': 'ask',
+      '--share-evidence': 'writing_brief',
+      '--share-postings': 'posting',
+      '--allow-refresh': 'refresh_projects',
+    };
+    for (const [flag, tool] of Object.entries(optional))
+      assert(args.includes(flag) === names.includes('career_' + tool), 'Startup and tools disagree.');
     assert(
       readOnly
         ? tools.every((t) => t.annotations?.readOnlyHint === true)
@@ -94,7 +142,11 @@ async function probe(client, source, workspace, readOnly) {
       resources: resources.length,
       prompts: prompts.length,
       localWrites: tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name),
-      publicReaders: tools.filter((t) => t.annotations.openWorldHint).map((t) => t.name),
+      publicReaders: tools
+        .filter((t) => t.annotations.openWorldHint && t.name !== 'career_github')
+        .map((t) => t.name),
+      ...(caps.github && { githubProjects: caps.github.projects.length }),
+      ...(caps.hostMemory && { memorySources: caps.hostMemory.sources.length }),
       shareEvidence: caps.shareEvidence,
       sharePostings: caps.sharePostings,
       mode: caps.mode,
@@ -181,7 +233,21 @@ function guide(target, check, launch) {
       check.resources +
       ' schemas and ' +
       check.prompts +
-      ' prompts. No model turn, employer request, user permission or client install was performed by this check.',
+      ' prompts. It validated the advertised tool inputs and startup options, read every schema and rendered both prompts. No model turn, employer request, user permission or client install was performed by this check.',
+    ...(check.githubProjects
+      ? [
+          'GitHub: ' +
+            check.githubProjects +
+            ' selected project(s). An explicit career_github call reads the approved scope. No checkout or automatic disclosure.',
+        ]
+      : []),
+    ...(check.memorySources
+      ? [
+          'Host memory: ' +
+            check.memorySources +
+            ' selected source(s). Use career_host_memory by alias. Review any skill or preference personally.',
+        ]
+      : []),
     'The server cannot submit applications. Neither this kit nor a read-only MCP grant limits a host’s independent terminal, browser or file permissions.',
     'No automatic approval. Do not grant a model direct access to private data folders, authentication or confirmation commands.',
     '',
@@ -196,7 +262,7 @@ export async function setupClient(client = 'all', destination, home, options = {
   const path = resolve(home || '.sprintflare/example');
   if (!home) {
     assert(
-      !options['allow-public'] && !options['allow-import'],
+      !options.github && !options['host-memory'] && !options['allow-public'] && !options['allow-import'],
       'Use an initialized private workspace for discovery.'
     );
     const demo = new Workspace(path);
@@ -208,7 +274,7 @@ export async function setupClient(client = 'all', destination, home, options = {
   }
   const workspace = bindWorkspace(path, !!options.onboard);
   assert(
-    !workspace.example || (!options['allow-public'] && !options['allow-import']),
+    !workspace.example || (!options.github && !options['host-memory'] && !options['allow-public'] && !options['allow-import']),
     'Use a private workspace for discovery.'
   );
   const targets = client === 'all' ? Object.keys(clientTargets) : [client];

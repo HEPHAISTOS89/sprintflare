@@ -3,7 +3,8 @@
  * manager, build, Git filter, dependency or repository hook is executed.
  * Observations describe files, not ownership or personal proficiency.
  */
-import { canonical } from '../campaign/domains.mjs';
+import { implementationText, findActions } from './actions.mjs';
+import { canonical, withheld } from '../campaign/domains.mjs';
 import { outline, structure } from './structure.mjs';
 import {
   readdirSync,
@@ -28,6 +29,18 @@ const ignoreFile =
 const langs = {
   '.ts': 'TypeScript',
   '.tsx': 'TypeScript',
+  '.mts': 'TypeScript',
+  '.cjs': 'JavaScript',
+  '.html': 'HTML',
+  '.css': 'CSS',
+  '.scss': 'CSS',
+  '.lua': 'Lua',
+  '.hs': 'Haskell',
+  '.ex': 'Elixir',
+  '.cc': 'C++',
+  '.hpp': 'C++',
+  '.svelte': 'Svelte',
+  '.vue': 'Vue.js',
   '.js': 'JavaScript',
   '.jsx': 'JavaScript',
   '.mjs': 'JavaScript',
@@ -47,19 +60,35 @@ const langs = {
   '.php': 'PHP',
   '.scala': 'Scala',
   '.r': 'R',
-  '.vue': 'Vue',
 };
 const docName =
   /^(?:readme|architecture|design|decisions|testing|benchmarks?|performance|changelog|deployment)\.md$/i;
 const manifest =
   /^(?:package\.json|pubspec\.yaml|requirements\.txt|pyproject\.toml|go\.mod|cargo\.toml|pom\.xml|build\.gradle(?:\.kts)?|dockerfile|compose\.ya?ml|docker-compose\.ya?ml|main\.tf|terraform\.tf|jenkinsfile)$/i;
 const technology = [
+  ['scikit-learn', /\bfrom sklearn[.\s]|\bimport sklearn\b/],
+  ['PyTorch', /\btorch\.(?:nn|optim|tensor|no_grad)\b/],
+  ['TensorFlow', /\b(?:tensorflow|tf)\.(?:keras|Tensor|data)\b/],
+  ['NumPy', /\b(?:numpy|np)\.(?:array|arange|mean|std|dot|linalg)\b/],
+  ['pandas', /\b(?:pandas|pd)\.(?:read_csv|DataFrame|read_sql|read_excel)\b/],
+  ['LangChain', /\b(?:from|import) langchain(?:_core|_community)?\b/],
+  ['LangGraph', /\bStateGraph\s*\(|from langgraph\./],
+  ['OpenCV', /\bcv2\.\w+\(/],
+  ['GraphQL', /\b(?:GraphQLSchema|ApolloClient|ApolloServer|useQuery)\s*\(/],
+  ['SQLite', /\b(?:sqlite3\.connect|new DatabaseSync|sqlite3_open)\s*\(/],
+  ['Redis', /\b(?:redis\.(?:get|set|Redis|from_url)|new Redis)\s*\(/],
+  ['MongoDB', /\b(?:MongoClient|mongoose\.connect)\s*\(/],
+  ['Django', /\bfrom django\./],
+  ['Flask', /\bFlask\(/],
+  ['Spring Boot', /@SpringBootApplication\b|\bSpringApplication\.run\(/],
+  ['Kafka', /\b(?:KafkaProducer|KafkaConsumer|KafkaTemplate)\b/],
+  ['Spark', /\b(?:pyspark|SparkSession\.builder)\b/],
   ['Flutter', /package:flutter\/|\bextends (?:Stateless|Stateful)Widget\b/],
   ['React', /from ['"]react['"]|\buse(?:State|Memo|Effect|Ref)\(/],
   ['Three.js', /from ['"]three(?:\/[^'"]*)?['"]|new THREE\./],
   ['Next.js', /from ['"]next\/|getServerSideProps/],
   ['TypeScript', /\b(?:interface|type) [A-Z]\w*(?:<.*?>)?\s*(?:=|\{)/],
-  ['Supabase', /supabase\.(?:from|auth|rpc)|createClient\(|@supabase\/|Supabase\.instance/i],
+  ['Supabase', /supabase\.(?:from|auth|rpc)|@supabase\/|Supabase\.instance/i],
   ['PostgreSQL', /postgres(?:ql)?|jsonb(?:_|\b)|\bplpgsql\b|psycopg/iu],
   [
     'REST APIs',
@@ -106,7 +135,7 @@ const technology = [
   ['SQL views', /\bCREATE\s+(?:OR REPLACE\s+)?(?:MATERIALIZED\s+)?VIEW\b/i],
   ['Connection pooling', /new (?:Pool|ConnectionPool)\(|createPool\(|asyncpg\.create_pool/],
   ['Idempotency', /idempotency[_-]?key|\bON CONFLICT\b/i],
-  ['Recovery', /\brollback\b|backoff\s*\(|retryDelay|retryWhen\(/i],
+  ['Failure recovery', /\brollback\b|backoff\s*\(|retryDelay|retryWhen\(/i],
   ['Instrumentation', /performance\.now\(|time\.perf_counter\(|Histogram\.observe|\.recordDuration\(/],
   ['Infrastructure as code', /\bresource "[\w-]+" "|terraform\s*\{/],
   ['CI/CD', /gitlab-ci|github\/workflows|actions\/checkout@|^stages:/m],
@@ -210,19 +239,44 @@ function contributionHistory(dir, email) {
   return { state: 'last_500_local_commits', commits, paths };
 }
 
+// The same source gate applies to both directory entries and remote trees.
+// Remote paths are never resolved against the local file system.
+export function projectFile(rel) {
+  if (
+    typeof rel !== 'string' ||
+    !rel ||
+    rel.length > 500 ||
+    /[\\:\u0000-\u001f\u007f]/.test(rel) ||
+    hasSecret(rel) ||
+    guardText(rel).length
+  )
+    return null;
+  const parts = rel.split('/'),
+    name = parts.pop();
+  if (
+    !name ||
+    ignoreFile.test(name) ||
+    parts.length > 12 ||
+    parts.some((part) => !part || part === '..' || ignoreDir.test(part) || ignoreFile.test(part))
+  )
+    return null;
+  const language = langs[extname(name).toLowerCase()],
+    isDoc = docName.test(name),
+    isManifest = manifest.test(name);
+  if (!language && !isDoc && !isManifest) return null;
+  const test = /(^|\/)(__tests__|test[s]?|spec)(\/|$)|[._-](?:spec|test)[._-]|(?:^|\/)test_/.test(rel);
+  return { name, language, isDoc, isManifest, test };
+}
+
+export const analysisVersion = 3;
 export function inspectProject(path, { authorEmail, maxFiles = 1500, maxBytes = 20_000_000 } = {}) {
   const dir = validateRoot(path),
-    history = contributionHistory(dir, authorEmail),
-    documents = [];
+    history = contributionHistory(dir, authorEmail);
   const queue = [dir],
-    inventory = [],
-    files = [],
-    observations = [],
-    languages = {},
-    skipped = { excluded: 0, oversize: 0, unsafe: 0, unreadable: 0 };
+    inputs = [];
+  const skipped = { excluded: 0, oversize: 0, unsafe: 0, unreadable: 0 };
   let bytes = 0,
     visited = 0,
-    testFiles = 0,
     limited = false;
   outer: while (queue.length) {
     const folder = queue.shift();
@@ -237,7 +291,7 @@ export function inspectProject(path, { authorEmail, maxFiles = 1500, maxBytes = 
       continue;
     }
     for (const e of entries) {
-      if (++visited > 20000 || inventory.length >= maxFiles) {
+      if (++visited > 20000 || inputs.length >= maxFiles) {
         limited = true;
         break outer;
       }
@@ -252,10 +306,7 @@ export function inspectProject(path, { authorEmail, maxFiles = 1500, maxBytes = 
         else skipped.excluded++;
         continue;
       }
-      const isManifest = manifest.test(e.name),
-        isDoc = docName.test(e.name),
-        language = langs[extname(e.name).toLowerCase()];
-      if (!e.isFile() || (!language && !isManifest && !isDoc) || ignoreFile.test(e.name)) {
+      if (!e.isFile() || !projectFile(rel)) {
         skipped.excluded++;
         continue;
       }
@@ -280,32 +331,61 @@ export function inspectProject(path, { authorEmail, maxFiles = 1500, maxBytes = 
       } finally {
         if (fd !== undefined) closeSync(fd);
       }
-      if (code.includes('\0') || hasSecret(code) || guardText(code).length) {
-        skipped.unsafe++;
-        continue;
-      }
-      const digest = hash(code);
-      const test = /(^|\/)(__tests__|test[s]?|spec)(\/|$)|[._-](?:spec|test)[._-]|^test_/.test(rel);
-      if (isDoc) documents.push({ kind: e.name.split('.')[0].toLowerCase(), path: rel, digest });
-      if (test) testFiles++;
-      if (!isDoc) files.push(outline(rel, code, test));
-      if (language) languages[language] = (languages[language] || 0) + 1;
-      inventory.push([rel, digest, history.paths.has(rel)]);
-      // Only classifications, line numbers and fingerprints may leave this function.
-      // A matching file path is not proof that this author wrote a given line.
-      const evidence = (label, kind, line) =>
-        observations.push({ label, kind, path: rel, line, digest, authorTouched: history.paths.has(rel) });
-      if (language) evidence(language, test ? 'test' : 'source', 1);
-      for (const [label, rx] of technology) {
-        const m = rx.exec(code);
-        if (m)
-          evidence(
-            label,
-            isDoc ? 'documentation' : isManifest ? 'declaration' : test ? 'test' : 'implementation',
-            code.slice(0, m.index).split('\n').length
-          );
-      }
+      inputs.push({ rel, code });
     }
+  }
+  return analyzeProject(inputs, { history, skipped, limited, bytes });
+}
+
+// Keep only classifications, line numbers, source digests and deterministic
+// draft templates. Never persist file contents, commit messages or authors.
+export function analyzeProject(inputs, { history, skipped, limited, bytes, remote }) {
+  const documents = [],
+    inventory = [],
+    files = [],
+    observations = [],
+    languages = {};
+  const actions = [];
+  let testFiles = 0;
+  for (const { rel, code } of inputs) {
+    const type = projectFile(rel);
+    if (
+      !type ||
+      code.includes('\0') ||
+      code.includes('\uFFFD') ||
+      hasSecret(code) ||
+      guardText(code).length
+    ) {
+      skipped.unsafe++;
+      continue;
+    }
+    const { name, language, isDoc, isManifest, test } = type;
+    const digest = hash(code),
+      authorTouched = history.paths.has(rel);
+    if (isDoc) documents.push({ kind: name.split('.')[0].toLowerCase(), path: rel, digest });
+    if (test) testFiles++;
+    if (!isDoc) files.push(outline(rel, code, test));
+    if (language) languages[language] = (languages[language] || 0) + 1;
+    inventory.push([rel, digest, authorTouched]);
+    const evidence = (label, kind, line) =>
+      observations.push({ label, kind, path: rel, line, digest, authorTouched });
+    if (language) evidence(language, test ? 'test' : 'source', 1);
+    const body = language ? implementationText(code, language) : code;
+    const kind = isDoc ? 'documentation' : isManifest ? 'declaration' : test ? 'test' : 'implementation';
+    for (const [label, rx] of technology) {
+      const m = rx.exec(body);
+      if (m) evidence(label, kind, body.slice(0, m.index).split('\n').length);
+    }
+    if (!language || isDoc || isManifest) continue;
+    for (const action of findActions(body, language, test)) {
+      for (const skill of action.skills) evidence(skill, kind, action.line);
+      actions.push({ ...action, path: rel, digest, authorTouched });
+    }
+  }
+  const best = new Map();
+  for (const action of actions) {
+    const prior = best.get(action.key);
+    if (!prior || (!prior.authorTouched && action.authorTouched)) best.set(action.key, action);
   }
   const groups = distinct(observations.map((o) => o.label))
     .map((label) => {
@@ -329,14 +409,17 @@ export function inspectProject(path, { authorEmail, maxFiles = 1500, maxBytes = 
     .sort((a, b) => b.files - a.files || a.label.localeCompare(b.label));
   return {
     scannedAt: now(),
-    snapshot: hash(inventory),
+    snapshot: hash(remote ? [remote.binding, remote.commit, inventory] : inventory),
+    analysisVersion,
+    ...(remote && { remote }),
+    actions: [...best.values()],
     fileCount: inventory.length,
     bytes,
     languages,
     testFiles,
     skipped,
-    incomplete: limited || skipped.unreadable > 0 || skipped.oversize > 0,
-    history: { state: history.state, commits: history.commits },
+    incomplete: limited || skipped.unreadable > 0 || skipped.oversize > 0 || skipped.unsafe > 0,
+    history: { state: history.state, commits: history.commits, pathsChecked: history.pathsChecked },
     documents,
     structure: structure(files),
     signals: groups,
@@ -353,12 +436,17 @@ export function evidenceHints(evaluation, projects, preferences, documents = [])
     evaluation.requirements.filter((r) => r.support !== 'example').map((r) => canonical(r.skill))
   );
   for (const project of projects) {
-    if (project.unavailable || preferences.hide.includes(project.id)) continue;
+    if (
+      project.unavailable ||
+      preferences.hide.includes(project.id) ||
+      withheld(project.id, preferences.avoid)
+    )
+      continue;
     for (const signal of project.signals) {
       if (
         !wanted.has(canonical(signal.label)) ||
         signal.signal === 'supporting' ||
-        preferences.avoid.some((x) => signal.label.toLowerCase().includes(x.toLowerCase()))
+        withheld(signal.label, preferences.avoid)
       )
         continue;
       hints.push({
@@ -373,13 +461,9 @@ export function evidenceHints(evaluation, projects, preferences, documents = [])
     }
   }
   for (const doc of documents) {
-    if (preferences.hide.includes(doc.id)) continue;
+    if (preferences.hide.includes(doc.id) || withheld(doc.id, preferences.avoid)) continue;
     for (const skill of doc.possibleSkills) {
-      if (
-        !wanted.has(canonical(skill)) ||
-        preferences.avoid.some((x) => skill.toLowerCase().includes(x.toLowerCase()))
-      )
-        continue;
+      if (!wanted.has(canonical(skill)) || withheld(skill, preferences.avoid)) continue;
       hints.push({
         document: doc.id,
         snapshot: doc.snapshot,

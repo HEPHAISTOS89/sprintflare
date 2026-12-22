@@ -34,6 +34,34 @@ export function openStore(
     if (existing) assert((info.mode & 0o077) === 0, 'Choose a private database (file mode 0600).');
     else if ((info.mode & 0o777) !== 0o600) chmodSync(file, 0o600);
   }
+  const identity = () => {
+    const folder = lstatSync(home, { bigint: true }),
+      entry = lstatSync(file, { bigint: true });
+    return folder.isDirectory() &&
+      entry.isFile() &&
+      entry.nlink === 1n &&
+      (process.platform === 'win32' || ((folder.mode | entry.mode) & 0o077n) === 0n)
+      ? [folder.dev, folder.ino, folder.birthtimeNs, entry.dev, entry.ino, entry.birthtimeNs].join(':')
+      : null;
+  };
+  const initial = identity();
+  assert(initial, 'Check the original private storage.');
+  // Long-lived clients can survive a removable volume disappearing. Never
+  // adopt a replacement or initialize a new DB on a stale handle.
+  let invalid = false;
+  function checkStorage() {
+    if (!invalid) {
+      try {
+        invalid = identity() !== initial;
+      } catch {
+        invalid = true;
+      }
+    }
+    assert(
+      !invalid,
+      'Workspace storage is offline, changed or no longer private. Check the original volume and restart the connection.'
+    );
+  }
   const db = new DatabaseSync(file, {
     allowExtension: false,
     enableDoubleQuotedStringLiterals: false,
@@ -42,6 +70,7 @@ export function openStore(
   });
   let workspaceId;
   try {
+    checkStorage();
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA temp_store=MEMORY;');
     if (readOnly) db.exec('PRAGMA query_only=ON;');
     else db.exec('PRAGMA secure_delete=ON; PRAGMA synchronous=FULL;');
@@ -74,10 +103,10 @@ export function openStore(
     db.close();
     throw e;
   }
-  return connection(db, home, readOnly, workspaceId);
+  return connection(db, home, readOnly, workspaceId, checkStorage);
 }
 
-function connection(db, home, readOnly, workspaceId) {
+function connection(db, home, readOnly, workspaceId, checkStorage) {
   const query = db.prepare('SELECT value FROM records WHERE collection=? AND key=?');
   const all = db.prepare('SELECT key,value FROM records WHERE collection=? ORDER BY rowid');
   const mostRecent = db.prepare('SELECT value FROM records WHERE collection=? ORDER BY rowid DESC LIMIT ?');
@@ -95,7 +124,12 @@ function connection(db, home, readOnly, workspaceId) {
   const append = db.prepare('INSERT INTO journal(at,action,count,previous,digest) VALUES (?,?,?,?,?)');
   let writing = false,
     changed = 0;
+  let reading = false;
+  const ready = () => {
+    if (!writing && !reading) checkStorage();
+  };
   function entries(bucket) {
+    ready();
     return all.all(bucket).map((r) => [r.key, JSON.parse(r.value)]);
   }
   function record(stmt, ...params) {
@@ -106,13 +140,18 @@ function connection(db, home, readOnly, workspaceId) {
     home,
     readOnly,
     workspaceId,
-    inputRevision: () => inputs.get()?.sequence || 0,
+    inputRevision() {
+      ready();
+      return inputs.get()?.sequence || 0;
+    },
     get: (collection, key = 'main') => {
+      ready();
       const item = query.get(collection, key);
       return item ? JSON.parse(item.value) : undefined;
     },
     values: (bucket) => entries(bucket).map(([, v]) => v),
     recent(bucket, limit) {
+      ready();
       assert(Number.isSafeInteger(limit) && limit >= 1 && limit <= 20, 'Choose 1 to 20 recent entries.');
       return mostRecent.all(bucket, limit).map((row) => JSON.parse(row.value));
     },
@@ -120,23 +159,32 @@ function connection(db, home, readOnly, workspaceId) {
     set: (collection, key, value) => record(put, collection, key, JSON.stringify(value)),
     remove: (collection, key) => record(del, collection, key),
     clear: (collection) => record(flush, collection),
-    revision: () => head.get()?.sequence || 0,
+    revision() {
+      ready();
+      return head.get()?.sequence || 0;
+    },
     read(fn) {
-      if (writing) return fn();
+      if (writing || reading) return fn();
+      checkStorage();
       db.exec('BEGIN');
+      reading = true;
       try {
         const result = fn();
         assert(!result?.then, 'Only synchronous transactions are supported.');
+        checkStorage();
         db.exec('COMMIT');
         return result;
       } catch (e) {
         db.exec('ROLLBACK');
         throw e;
+      } finally {
+        reading = false;
       }
     },
     write(action, fn, revision = null) {
       assert(!readOnly, 'Workspace opened read-only.');
-      assert(!writing && /^[a-z][a-z.-]{0,60}$/.test(action), 'Invalid workspace operation.');
+      checkStorage();
+      assert(!reading && !writing && /^[a-z][a-z.-]{0,60}$/.test(action), 'Invalid workspace operation.');
       db.exec('BEGIN IMMEDIATE');
       writing = true;
       changed = 0;
@@ -154,6 +202,7 @@ function connection(db, home, readOnly, workspaceId) {
             digest = hash([at, action, changed, previous]);
           append.run(at, action, changed, previous, digest);
         }
+        checkStorage();
         db.exec('COMMIT');
         return result;
       } catch (e) {
@@ -164,6 +213,7 @@ function connection(db, home, readOnly, workspaceId) {
       }
     },
     journal() {
+      ready();
       const events = db.prepare('SELECT * FROM journal ORDER BY sequence').all();
       let previous = 'root';
       for (const e of events) {

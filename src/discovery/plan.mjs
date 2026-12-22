@@ -26,7 +26,7 @@ function locate(value) {
     (parts.length === 2 || (parts.length === 3 && last === 'application'))
   )
     return { provider: 'ashby', board };
-  const wd = host.match(/^([a-z0-9][a-z0-9-]{0,61}[a-z0-9])\.(wd[1-9][0-9]?)\.myworkdayjobs\.com$/);
+  const wd = host.match(/^([a-z0-9][a-z0-9-]{0,61}[a-z0-9])\.(wd[1-9][0-9]{0,2})\.myworkdayjobs\.com$/);
   if (wd) {
     const [site, job, city, role, ...extra] = /^[a-z]{2}-[a-z]{2}$/i.test(board) ? parts.slice(1) : parts;
     if (site && slug.test(site) && job === 'job' && city && role && !extra.length && /_[a-z0-9-]+$/i.test(role))

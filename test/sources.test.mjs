@@ -478,3 +478,167 @@ test('Workable widget is pinned and keywords match descriptions locally without 
   assert.equal(result.truncated, true);
   assert.throws(() => boardURL({ ...spec, origin: 'https://fake.example.org' }));
 });
+
+test('Selected public references filter before details and never cross a board or an HTTP 429', async () => {
+  const [spec, body] = boards[0],
+    [ad] = body.jobs;
+  const extra = { ...ad, id: 102, absolute_url: ad.absolute_url.replace('101', '102') };
+  const requests = [];
+  const picked = await scanBoards(
+    [{ ...spec, only: ['102'] }],
+    { limit: 1, questionSets: 1 },
+    async (url) => {
+      requests.push(url);
+      return url.includes('?questions')
+        ? { ...extra, questions: [{ label: 'Full name', required: true, fields: [{ type: 'input_text' }] }] }
+        : { jobs: [ad, { ...extra, absolute_url: extra.absolute_url.replace('example', 'other') }, extra] };
+    }
+  );
+  assert.equal(picked.jobs.length, 1);
+  assert.equal(picked.jobs[0].url, extra.absolute_url);
+  assert.equal(picked.schemas.verified, 1);
+  assert.equal(requests.length, 2);
+  assert(requests[1].endsWith('/102?questions=true'));
+  for (const only of [[], ['100', '100'], ['/x'], ['not-a-number']])
+    assert.throws(() => boardURL({ ...spec, only }));
+  const [ashby, ashbyData] = boards[1];
+  const paused = new Set();
+  let count = 0;
+  const blocked = await scanBoards(
+    [spec, { ...spec, board: 'another' }, { ...ashby, only: ['eng-002'] }],
+    {},
+    async (url) => {
+      count++;
+      if (url.includes('greenhouse')) throw Error('Board returned HTTP 429. Not retried.');
+      return {
+        jobs: [{ ...ashbyData.jobs[0], jobUrl: 'https://jobs.ashbyhq.com/other/eng-002' }, ashbyData.jobs[0]],
+      };
+    },
+    paused
+  );
+  assert(paused.has('greenhouse'));
+  assert.equal(count, 2);
+  assert.equal(blocked.boards[1].requests, 0);
+  assert.equal(blocked.boards[1].throttled, true);
+  assert.equal(blocked.jobs.length, 1);
+  assert.equal(blocked.jobs[0].url, ashbyData.jobs[0].jobUrl);
+  const retry = await scanBoards([spec], {}, () => assert.fail(), paused);
+  assert.equal(retry.boards[0].requests, 0);
+});
+
+test('A Workday detail limit or throttle never becomes permission to visit other jobs or tenants', async () => {
+  const spec = {
+    company: 'Wharf',
+    provider: 'workday',
+    board: 'wharf',
+    shard: 'wd103',
+    site: 'Jobs',
+    only: ['K991'],
+  };
+  const root = 'https://wharf.wd103.myworkdayjobs.com/Jobs',
+    job = root + '/job/Austin/Engineer_K991';
+  const seen = [];
+  const result = await scanBoards([spec, { ...spec, board: 'other' }], { details: 2 }, async (url) => {
+    seen.push(url);
+    if (url.endsWith('/robots.txt')) return 'Sitemap: ' + root + '/siteMap.xml';
+    if (url.endsWith('/siteMap.xml'))
+      return '<urlset><url><loc>' + job + '9</loc></url><url><loc>' + job + '</loc></url></urlset>';
+    throw Error('Board returned HTTP 429. Not retried.');
+  });
+  assert.equal(seen.length, 3);
+  assert.equal(seen[2], job);
+  assert.equal(result.boards[0].listed, 1);
+  assert(result.boards.every((board) => board.partial && board.throttled));
+});
+
+test('explicit visibility flags and malformed neighbors do not poison authorized public listings', async () => {
+  for (const [spec, doc] of boards.filter(([s]) =>
+    ['greenhouse', 'ashby', 'lever', 'smartrecruiters', 'workable'].includes(s.provider)
+  )) {
+    const records = doc.jobs || doc.content || doc;
+    const valid = records[0];
+    const rows = [
+      null,
+      42,
+      { wrong: 'shape' },
+      valid,
+      ...[
+        { active: false },
+        { visibility: 'private' },
+        { isListed: false },
+        { state: 'archived' },
+        { isInternal: true },
+      ].map((patch) => ({ ...valid, ...patch })),
+    ];
+    const parsed = await replayBoard(
+      spec,
+      doc.jobs ? { jobs: rows } : doc.content ? { ...doc, content: rows } : rows,
+      { listed: true }
+    );
+    assert.equal(parsed.hidden, 5, spec.provider);
+    assert.equal(parsed.failures.length, 3, spec.provider);
+    assert.equal(parsed.jobs.length, 1, spec.provider);
+    assert.equal(parsed.jobs[0].status, 'open');
+  }
+  const [spec, doc] = boards[0],
+    first = doc.jobs[0];
+  const conflicting = {
+    ...first,
+    content: 'A different role. Required: C++ and advanced compiler experience.',
+  };
+  const result = await scanBoards([spec], {}, async () => ({
+    jobs: [first, conflicting, { ...first, id: 1234 }],
+  }));
+  assert.equal(result.duplicates, 1);
+  assert.equal(result.boards[0].rejected, 1);
+  assert.ok(result.jobs[0].warnings.includes('conflicting copies of the same listing'));
+  const safe = await scanBoards([spec], {}, async () => ({
+    jobs: [first, { ...conflicting, active: false }],
+  }));
+  assert.equal(safe.boards[0].hidden, 1);
+  assert.match(safe.jobs[0].description, /Python/);
+  assert.doesNotMatch(safe.jobs[0].description, /compiler/);
+});
+test('public detail identity, authenticated visibility and posting filters cover all live families', async () => {
+  const [smart, doc] = boards.find(([s]) => s.provider === 'smartrecruiters');
+  const [workable, widget] = boards.find(([s]) => s.provider === 'workable');
+  for (const [spec, data, id] of [
+    [smart, doc, '545'],
+    [workable, widget, 'FIN'],
+  ]) {
+    const inside = await scanBoards([{ ...spec, only: [id] }], {}, async () => data);
+    const outside = await scanBoards([{ ...spec, only: ['999'] }], {}, async () => data);
+    assert.equal(inside.jobs.length, 1, spec.provider);
+    assert.equal(outside.jobs.length, 0, spec.provider);
+  }
+  for (const patch of [{ visibility: 'Internal' }, { name: 'Different opening' }, { refNumber: 'wrong' }]) {
+    const r = await scanBoards([smart], { details: 1 }, async (url) =>
+      url.endsWith('/545') ? { id: '545', ...patch } : doc
+    );
+    assert.equal(r.enrichment.failed, 1);
+    assert.ok(r.jobs[0].warnings.length);
+  }
+});
+test('local role and keyword search use skill aliases without importing a verb or neighboring language', async () => {
+  const [spec, doc] = boards[0],
+    first = doc.jobs[0];
+  const read = async () => ({
+    jobs: [
+      {
+        ...first,
+        title: 'Software Engineer',
+        content: 'Go to our website. Our stack: JavaScript, sklearn and React Native.',
+      },
+    ],
+  });
+  for (const keyword of ['scikit-learn', 'React Native', 'SQL|sklearn']) {
+    const result = await scanBoards([spec], { keywords: keyword }, read);
+    assert.equal(result.jobs.length, 1, keyword);
+  }
+  for (const keyword of ['Java', 'Go', 'React']) {
+    const result = await scanBoards([spec], { keywords: keyword }, read);
+    assert.equal(result.jobs.length, 0, keyword);
+  }
+  assert.equal(findListings([{ title: 'Receptionist 6 PM' }], { query: 'PM' }).length, 0);
+  assert.equal(findListings([{ title: 'Product Management Intern' }], { query: 'PM' }).length, 1);
+});

@@ -1,3 +1,4 @@
+import { newProject } from './phrases.mjs';
 import { agentFamilies } from '../common/agents.mjs';
 import { z } from 'zod';
 import { assert, fold, hash, guardText, now, parse, distinct } from '../common/safety.mjs';
@@ -15,6 +16,7 @@ import {
   themeKey,
 } from './schema.mjs';
 import { decisionFor } from '../campaign/questions.mjs';
+import { canonical, skillCatalog, withheld } from '../campaign/domains.mjs';
 import { checkRewrite } from '../resume/editor.mjs';
 
 const source = z.enum(agentFamilies);
@@ -49,8 +51,17 @@ export const proposalInput = z.discriminatedUnion('kind', [
     .strict(),
   z.strictObject({ ...basic, kind: z.literal('theme'), rule: themeRule }),
   z.strictObject({ ...basic, kind: z.literal('language'), language: languageSchema }),
+  z.strictObject({ ...basic, kind: z.literal('skill'), skill: z.string().trim().min(1).max(52) }),
   z.strictObject({ ...basic, kind: z.literal('recognition'), entry: awardSchema }),
-  z.object({ ...basic, kind: z.literal('fact'), entry: identifier, fact: factSchema }).strict(),
+  z
+    .object({
+      ...basic,
+      kind: z.literal('fact'),
+      entry: identifier,
+      fact: factSchema,
+      newProject: newProject.optional(),
+    })
+    .strict(),
 ]);
 export function prepareProposal(input, profile, { questions = [], snapshots = {}, at = now() } = {}) {
   const p = parse(proposalInput, input, 'memory proposal');
@@ -62,6 +73,15 @@ export function prepareProposal(input, profile, { questions = [], snapshots = {}
     const { jobIds, occurrences, examples, ...scope } = q;
     decisionFor(scope, p.value, { source: p.source, expires: p.expires, today: at.slice(0, 10) });
     context = scope;
+  } else if (p.kind === 'skill') {
+    p.skill = canonical(p.skill);
+    assert(
+      skillCatalog.includes(p.skill) && !profile.skills.map(canonical).includes(p.skill),
+      'Choose a catalog skill not already listed.'
+    );
+    assert(!withheld(p.skill, profile.preferences.avoid), 'A disclosure preference excludes this skill.');
+    applyProfileChange(profile, p);
+    context = { support: 'listed' };
   } else if (p.kind === 'preferences') {
     assert(Object.keys(p.changes).length, 'Provide at least one preference.');
     parse(p.role ? rolePreferences : preferencePatch, p.changes, 'scoped preferences');
@@ -84,21 +104,24 @@ export function prepareProposal(input, profile, { questions = [], snapshots = {}
     applyProfileChange(profile, p);
   } else if (p.kind === 'fact') {
     const fact = p.fact;
+    const entry = profile.entries.find((e) => e.id === p.entry);
     assert(
-      profile.entries.some((e) => e.id === p.entry),
-      'Choose an existing entry.'
+      p.newProject ? !entry && p.entry === fact.project && fact.action : !!entry,
+      'Choose an existing entry or a new project with evidence.'
     );
+    if (fact.action) assert(!entry || entry.kind === 'project', 'Keep project work under the project.');
     assert(
       !profile.entries.some((e) => e.id === fact.id || e.facts.some((f) => f.id === fact.id)),
       'Fact ID already used.'
     );
     assert(currentSource(fact, snapshots), 'Fact requires a current source snapshot.');
+    applyProfileChange(profile, p);
     context = { entry: p.entry };
   } else {
     const fact = profile.entries.flatMap((e) => e.facts).find((f) => f.id === p.id);
     assert(fact && fact.allowed === 'resume', 'Select a disclosable fact.');
     assert(currentSource(fact, snapshots), 'Evidence changed; review it first.');
-    checkRewrite(fact.text, p.text);
+    checkRewrite(fact.text, p.text, fact.action);
     context = { original: fact.text, previous: fact.variants?.[p.voice], source: fact.source };
   }
   const basis = hash(profile);
@@ -128,6 +151,7 @@ export function acceptProposal(proposal, profile, { questions = [], snapshots = 
 }
 function applyProfileChange(profile, p) {
   const copy = structuredClone(profile);
+  if (p.kind === 'skill') copy.skills.push(p.skill);
   if (p.kind === 'theme') {
     const id = themeKey(p.rule);
     copy.themes = (copy.themes || []).filter((r) => themeKey(r) !== id);
@@ -140,7 +164,21 @@ function applyProfileChange(profile, p) {
     if (index < 0) group.push(next);
     else group[index] = next;
   }
-  if (p.kind === 'fact') copy.entries.find((e) => e.id === p.entry).facts.push(p.fact);
+  if (p.kind === 'fact') {
+    let target = copy.entries.find((e) => e.id === p.entry);
+    if (p.newProject) {
+      if (!target) {
+        target = { id: p.entry, kind: 'project', ...p.newProject, facts: [] };
+        copy.entries.push(target);
+      } else
+        assert(
+          target.kind === 'project' &&
+            ['title', 'organization', 'dates'].every((k) => target[k] === p.newProject[k]),
+          'Resolve conflicting names for the same project first.'
+        );
+    }
+    target.facts.push(p.fact);
+  }
   if (p.kind === 'preferences') {
     if (p.role) copy.byRole[p.role] = { ...copy.byRole[p.role], ...p.changes };
     else Object.assign(copy.preferences, p.changes);
@@ -175,15 +213,17 @@ export function acceptChanges(entries, profile, state) {
     const fields =
       p.kind === 'theme'
         ? ['theme:' + themeKey(p.rule)]
-        : p.kind === 'language'
-          ? ['language:' + p.language.id]
-          : p.kind === 'recognition'
-            ? ['recognition:' + p.entry.id]
-            : p.kind === 'fact'
-              ? ['fact:' + p.fact.id]
-              : p.kind === 'rewrite'
-                ? ['rewrite:' + p.id + ':' + p.voice]
-                : Object.keys(p.changes).map((k) => 'preference:' + (p.role || 'default') + ':' + k);
+        : p.kind === 'skill'
+          ? ['skill:' + p.skill]
+          : p.kind === 'language'
+            ? ['language:' + p.language.id]
+            : p.kind === 'recognition'
+              ? ['recognition:' + p.entry.id]
+              : p.kind === 'fact'
+                ? ['fact:' + p.fact.id]
+                : p.kind === 'rewrite'
+                  ? ['rewrite:' + p.id + ':' + p.voice]
+                  : Object.keys(p.changes).map((k) => 'preference:' + (p.role || 'default') + ':' + k);
     for (const key of fields) {
       assert(!slots.has(key), 'Overlapping proposals. Choose one change per setting or fact.');
       slots.add(key);

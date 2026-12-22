@@ -33,7 +33,7 @@ export function browserDirectory({ profiles, preferred }) {
       }
       if (!allowed()) return entry;
       const header = page.locator(selector);
-      if (await header.count() !== 1 || !(await header.isVisible())) return entry;
+      if (await header.count() !== 1 || !allowed() || !(await header.isVisible()) || !allowed()) return entry;
       const text = (await header.innerText({ timeout: 1500 })).trim().toLowerCase();
       if (!allowed() || !/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(text)) return entry;
       entry.mailbox = text === expected ? 'matched' : 'different';
@@ -44,9 +44,22 @@ export function browserDirectory({ profiles, preferred }) {
   return Object.freeze({
     async route(email, signal) {
       const expected = email.trim().toLowerCase();
-      const profiles = await Promise.all(views.map((v, i) => inspect(v, i, expected, signal)));
+      const read = () => Promise.all(views.map((v, i) => inspect(v, i, expected, signal)));
+      const initial = await read();
+      // A mailbox can change account without navigation. Never select an
+      // unstable result, including a new tie while another view was slow.
+      const profiles = initial.some((r) => r.mailbox === 'matched') ? await read() : initial;
+      let changed = false;
       // A second view may have closed or been revoked while its siblings settled.
       for (const row of profiles) {
+        const before = initial[row.slot - 1];
+        if (
+          (row.mailbox === 'matched' || before.mailbox === 'matched') &&
+          (before.mailbox !== row.mailbox || before.primary !== row.primary)
+        ) {
+          changed = true;
+          row.mailbox = 'unknown';
+        }
         if (row.mailbox !== 'matched') continue;
         const view = views[row.slot - 1];
         try {
@@ -55,7 +68,7 @@ export function browserDirectory({ profiles, preferred }) {
         } catch { row.mailbox = 'unknown'; }
       }
       const matches = profiles.filter(v => v.mailbox === 'matched' && v.primary !== 'different');
-      const chosen = matches.length === 1 && !signal?.aborted ? matches[0] : null;
+      const chosen = matches.length === 1 && !changed && !signal?.aborted ? matches[0] : null;
       const status = chosen ? 'matched' : matches.length > 1 ? 'choose-profile' : 'no-match';
       return {
         summary: { status, selection: preferred ? 'explicit' : 'automatic',

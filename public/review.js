@@ -87,6 +87,7 @@ export function proposalView(proposal, person) {
     answer: 'Suggested answer',
     theme: 'Design cue',
     language: 'Language',
+    skill: 'Self-reported skill',
     recognition: 'Distinction',
     fact: 'New statement',
     rewrite: 'Revised wording',
@@ -149,6 +150,36 @@ export function proposalView(proposal, person) {
         el('p', 'scope', scope.prompt),
         reviewList({ answer: p.value, ...(p.expires ? { validThrough: p.expires } : {}), scope })
       );
+    } else if (p.kind === 'skill') {
+      root.append(
+        el('p', 'scope', p.skill),
+        el(
+          'p',
+          'sub',
+          'Confirm only if you have used it. This can appear under Skills on your resume, not as a project or achievement.'
+        )
+      );
+    } else if (p.kind === 'fact' && p.fact.action) {
+      const proof = proposal.proof;
+      root.append(
+        el('p', 'scope', 'Project · ' + (p.newProject?.title || p.entry)),
+        el('p', '', p.fact.text),
+        el('p', 'sub', p.fact.skills.join(' · ')),
+        el('p', 'tiny', proof ? proof.path + ' · line ' + proof.line : 'Refresh this source before review.'),
+        el(
+          'p',
+          'sub',
+          proof?.authorTouched
+            ? 'A matching account touched this file. This does not prove you wrote this operation.'
+            : 'No author match for this file. Confirm only your own work.'
+        ),
+        reviewList({
+          source: p.fact.source,
+          disclosure: 'Resume · matching roles only',
+          snapshot: p.fact.snapshot,
+          ...(p.newProject && { newProject: p.newProject }),
+        })
+      );
     } else if (p.kind === 'rewrite') {
       root.append(
         el('p', 'sub', 'Original'),
@@ -165,7 +196,7 @@ export function proposalView(proposal, person) {
   }
   if (proposal.stale)
     root.append(
-      el('p', 'status handoff', 'The profile has changed. Reject this suggestion and request a fresh one.')
+      el('p', 'status handoff', 'The profile or evidence changed. Reject this suggestion and request a fresh one.')
     );
   if (p.note) root.append(el('p', 'sub', p.note));
   return root;

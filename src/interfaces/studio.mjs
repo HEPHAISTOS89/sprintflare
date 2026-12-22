@@ -142,8 +142,17 @@ function bundle(w, state, batch) {
     documents: state.documents,
     proposals: w.proposals().map((p) => ({
       ...p,
+      ...(p.request.fact?.action && {
+        proof: state.projects
+          .find(
+            (q) => q.id === p.request.fact.project && q.snapshot === p.request.fact.snapshot && !q.unavailable
+          )
+          ?.actions?.filter((op) => op.key === p.request.fact.action)
+          .map(({ path, line, authorTouched }) => ({ path, line, authorTouched }))[0],
+      }),
       stale:
         p.basis !== profileHash ||
+        (!!p.request.fact?.project && state.snapshots[p.request.fact.project] !== p.request.fact.snapshot) ||
         (p.request.kind === 'answer' && !batch.questions.some((q) => q.key === p.request.key)),
     })),
   };
@@ -409,6 +418,7 @@ export async function serveStudio(w, { handoff } = {}) {
         else if (path === '/api/impact') return json(res, 200, w.impact(input.answers, input.revision));
         else if (path === '/api/answers' && input.approved === true && typeof input.day === 'string')
           w.answer(input.answers, true, input.revision, input.day);
+        else if (path === '/api/revise-phrase') w.revisePhrase(input.id, input.text, input.revision);
         else if (path === '/api/review-set' && input.approved === true)
           w.reviewSet(input.ids, true, input.revision);
         else if (path === '/api/review' && input.approved === true)

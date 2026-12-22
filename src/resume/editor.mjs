@@ -1,7 +1,7 @@
 import { assert, key, distinct, hash, now, fold } from '../common/safety.mjs';
 import { contactLinks, destination, checkVisibleText } from './links.mjs';
 import { eligibleFacts, forProfession, visibleRecognition, visibleEntry } from '../profile/schema.mjs';
-import { canonical, skillTerms } from '../campaign/domains.mjs';
+import { canonical, skillTerms, withheld } from '../campaign/domains.mjs';
 
 import { arrange, names, outline } from './structure.mjs';
 import { presentation } from './presentation.mjs';
@@ -32,7 +32,7 @@ const direction = {
   lower: /\b(?:cut|cutting|reduc\w+|decreas\w+|fell|drop\w*|lower\w*|down)\b/i,
   higher: /\b(?:increas\w+|grew|raised?|rose|rising|up|boost\w*)\b/i,
 };
-export function checkRewrite(original, text) {
+export function checkRewrite(original, text, action = null) {
   assert(
     JSON.stringify(numeric(original)) === JSON.stringify(numeric(text)),
     'Rewording changes a number, order or unit. Review the source fact instead.'
@@ -57,10 +57,18 @@ export function checkRewrite(original, text) {
   const live = /\b(?:production|paying customers|live deployment|real users|commercial release)\b/i;
   assert(!live.test(text) || live.test(original), 'Rewording introduces a production claim.');
   const existing = new Set(skillTerms(original));
+  const next = skillTerms(text);
   assert(
-    skillTerms(text).every((s) => existing.has(s)),
+    next.every((s) => existing.has(s)),
     'Rewording introduces a new recognized skill.'
   );
+  if (action) {
+    assert(!existing.size || next.some((s) => existing.has(s)), 'Keep the project evidence in the wording.');
+    assert(
+      !/\b(?:never|not|no|didn.t|without|unfamiliar|unrelated)\b/i.test(text),
+      'Reject an inaccurate action instead of keeping its skills.'
+    );
+  }
   for (const marker of [
     /\b(?:synthetic|simulated)\b/i,
     /\b(?:prototype|proof of concept)\b/i,
@@ -93,7 +101,7 @@ export function selectContent(profile, evaluation, { snapshots = {}, at = now() 
   );
   profile = forProfession(profile, evaluation.domain.code);
   const p = profile.preferences;
-  const avoid = (s) => p.avoid.some((word) => key(s).includes(key(word)));
+  const avoid = (s) => withheld(s,p.avoid);
   const facts = eligibleFacts(profile, snapshots);
   const ids = new Set(facts.map((f) => f.id));
   const posted = new Map(
@@ -120,8 +128,12 @@ export function selectContent(profile, evaluation, { snapshots = {}, at = now() 
         omissions.push({ id: f.id, why: 'Hidden, restricted or stale evidence' });
         continue;
       }
+      if (f.action && !f.skills.some((s) => posted.has(canonical(s)))) {
+        omissions.push({ id: f.id, why: 'Reviewed project action not requested for this role' });
+        continue;
+      }
       const alt = f.variants?.[p.voice];
-      if (alt) checkRewrite(f.text, alt);
+      if (alt) checkRewrite(f.text, alt, f.action);
       const original = alt && !avoid(alt) ? alt : f.text;
       const text = /[.!?]$/.test(original) ? original : original + '.';
       const comments = feedback(text);
@@ -138,9 +150,10 @@ export function selectContent(profile, evaluation, { snapshots = {}, at = now() 
         id: f.id,
         text,
         source: f.source,
+        ...(f.action && { action:f.action }),
         matched: f.skills.filter((s) => posted.has(canonical(s))),
         priority,
-        score: rank + voice + Number(priority) * 200 - comments.length * 2,
+        score: rank + voice + Number(priority) * 200 + (f.action ? 12 : 0) - comments.length * 2,
       });
     }
     if (hidden || (!chosen.length && e.facts.length)) continue;
@@ -172,7 +185,14 @@ export function selectContent(profile, evaluation, { snapshots = {}, at = now() 
     });
   }
 
-  const skills = distinct(profile.skills.filter((s) => !avoid(s))).sort(
+  // A reviewed snapshot can supply a skill even if the person did not
+  // manually list it. Never copy a raw repository signal or a stale claim.
+  const included = new Set(selected.flatMap(e=>e.facts.map(f=>f.id)));
+  const reviewed = facts.filter(f => f.action && included.has(f.id)).flatMap(f=>f.skills).filter(s => posted.has(canonical(s)));
+  const declared = new Set(profile.skills.map(canonical));
+  const derived = distinct(reviewed.map(canonical)).filter(s => !declared.has(s));
+  const skills = [...new Map([...reviewed, ...profile.skills].filter(s=>!avoid(s))
+    .map(s=>[canonical(s),s])).values()].sort(
     (a, b) => termScore(b) - termScore(a)
   );
   const relevant = skills.filter((s) => termScore(s) > 0);
@@ -247,6 +267,7 @@ export function selectContent(profile, evaluation, { snapshots = {}, at = now() 
     plan,
     required,
     skills: display,
+    ...(derived.length && {derived}),
     languages,
     languageEvidence,
     omissions,
@@ -302,6 +323,16 @@ export function shorten(content) {
   if (!slots.length) return false;
   const chosen = slots.sort((a, b) => a.score - b.score)[0];
   chosen.fn();
+  if (content.derived?.length) {
+    const supported = new Set(
+      content.groups.flatMap((g) =>
+        g.entries.flatMap((e) => e.facts.filter((f) => f.action).flatMap((f) => f.matched.map(canonical)))
+      )
+    );
+    content.skills = content.skills.filter(
+      (s) => !content.derived.includes(canonical(s)) || supported.has(canonical(s))
+    );
+  }
   content.omissions.push({ id: chosen.id, why: 'One-page limit' });
   return true;
 }
@@ -312,6 +343,7 @@ export function evidenceLedger(content, evaluation) {
         entry: e.id,
         id: f.id,
         source: f.source,
+        ...(f.action && { action:f.action }),
         matched: f.matched,
         wordingDigest: hash(f.text),
       }))

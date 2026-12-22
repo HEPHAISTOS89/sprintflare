@@ -1,3 +1,5 @@
+import { internshipTitle } from '../campaign/constraints.mjs';
+import { canonical, skillCatalog, skillTerms } from '../campaign/domains.mjs';
 import { structuredRows } from './structured.mjs';
 import { z } from 'zod';
 import { parse as parseCsv } from 'csv-parse/sync';
@@ -294,21 +296,40 @@ export function uniqueListings(rows) {
 export function titleMatches(title, phrase) {
   const term = key(phrase);
   if (!term) return false;
+  if (['intern','internship','internships','stage','stagiaire'].includes(term)) return internshipTitle(title);
   const aliases = {
-    intern: /\b(?:interns?|internships?|co[ -]?op|stagiaire|stage|alternance)\b/i,
-    internship: /\b(?:interns?|internships?|co[ -]?op|stagiaire|stage|alternance)\b/i,
-    swe: /\b(?:swe|software engineer(?:ing)?)\b/i,
-    ml: /\b(?:ml|machine learning)\b/i,
-    ai: /\b(?:ai|artificial intelligence)\b/i,
+    pm: /\b(?:apm|product manage(?:rs?|ment)|chef de produit)\b/i,
+    'product manager': /\b(?:apm|product manage(?:rs?|ment)|chef de produit)\b/i,
+    'product management': /\b(?:apm|product manage(?:rs?|ment)|chef de produit)\b/i,
+    'software engineer': /\b(?:swe|software engineer(?:ing|s)?|ingénieur logiciel)\b/i,
+    'software engineering': /\b(?:swe|software engineer(?:ing|s)?|ingénieur logiciel)\b/i,
+    swe: /\b(?:swe|software engineer(?:ing|s)?|ingénieur logiciel)\b/i,
+    ml: /\b(?:ml|machine learning|apprentissage automatique)\b/i,
+    'machine learning': /\b(?:ml|machine learning|apprentissage automatique)\b/i,
+    fullstack: /\bfull[ -]?stack\b/i,
+    'full stack': /\bfull[ -]?stack\b/i,
+    ai: /\b(?:ai|artificial intelligence|intelligence artificielle)\b/i,
     backend: /\bback[ -]?end\b/i,
     frontend: /\bfront[ -]?end\b/i,
   };
+  if (term === 'pm' && /\bPM\b/i.test(title.replace(/\b\d{1,2}(?::\d\d)?\s*pm\b/gi, ''))) return true;
   if (Object.hasOwn(aliases, term)) return aliases[term].test(title);
-  if (term.length < 4 || term === 'data') {
+  if (['java','rust','scala','data','react','sql','marketing'].includes(term) || term.length < 4) {
     const quoted = term.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
     return new RegExp('(?<![\\p{L}\\p{N}+#])' + quoted + '(?![\\p{L}\\p{N}+#])', 'iu').test(title);
   }
   return key(title).includes(term);
+}
+// Resolve catalog aliases and nested terms once per description. Ordinary
+// keywords (e.g. an industry or employer term) remain literal, local searches.
+export function keywordFilter(terms) {
+  const skills = new Set(terms.map(canonical).filter(s => skillCatalog.includes(s)));
+  const words = terms.filter(t => !skills.has(canonical(t)));
+  return job => {
+    const text = job.title + ' ' + job.description;
+    return words.some(word=>titleMatches(text,word)) ||
+      (skills.size > 0 && skillTerms(text).some(s => skills.has(s)));
+  };
 }
 export function findListings(jobs, { query = '', limit = 100 } = {}) {
   const phrases = query.split('|').map(key).filter(Boolean);

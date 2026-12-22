@@ -58,6 +58,7 @@ function render(q) {
 export async function askCandidate(server, w, keys) {
   assert(supportsReview(server), 'No declared inline form support; leave pending or review locally.');
   const batch = w.run({ persist: false });
+  assert(!keys.some((k) => w.db.get('inline-deferred', k)), 'This group was deferred. Review it in Studio.');
   assert(new Set(keys).size === keys.length, 'Choose each decision once.');
   const selected = keys.map((k) => batch.questions.find((q) => q.key === k));
   assert(
@@ -72,7 +73,7 @@ export async function askCandidate(server, w, keys) {
       {
         mode: 'form',
         message:
-          'Sprintflare: save the answers you choose for matching local drafts? The host can see these answers. Reuse lasts up to 90 days. Skip, decline or cancel to leave decisions open. No applications are sent.',
+          'Sprintflare: save the answers you choose for matching local drafts? The host can see these answers. Reuse lasts up to 90 days. Skip or decline to leave open in Studio without further prompts. Cancel for this session. No applications are sent.',
         requestedSchema: { type: 'object', properties },
       },
       { timeout: 120000 }
@@ -80,7 +81,10 @@ export async function askCandidate(server, w, keys) {
   } catch {
     throw new Error('Inline form unavailable, cancelled or invalid. No answers were saved.');
   }
-  if (response.action !== 'accept') return { saved: 0, action: response.action };
+  if (response.action !== 'accept') {
+    if (response.action === 'decline') w.answer([], true, batch.revision, before, keys);
+    return { saved: 0, action: response.action };
+  }
   const values = response.content || {};
   assert(
     Object.keys(values).every((k) => Object.hasOwn(properties, k)),
@@ -100,7 +104,8 @@ export async function askCandidate(server, w, keys) {
       expires: new Date(Date.parse(before) + 90 * 86400000).toISOString().slice(0, 10),
     });
   }
-  if (answers.length) w.answer(answers, true, batch.revision);
+  const skipped = keys.filter((k) => !answers.some((a) => a.key === k));
+  w.answer(answers, true, batch.revision, before, skipped);
   return {
     saved: answers.length,
     skipped: keys.length - answers.length,

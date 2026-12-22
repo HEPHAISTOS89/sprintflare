@@ -23,6 +23,7 @@ const checks = {
   return: 'Check return-to-study or post-internship availability',
   track: 'Review the selected discipline, not every track combined',
   graduation: 'Compare the graduation window',
+  grade: 'Check the stated GPA, scale and program',
   education: 'Check enrollment and degree level',
   schedule: 'Compare the stated dates with availability',
   duration: 'Check availability for the stated duration',

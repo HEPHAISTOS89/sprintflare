@@ -5,6 +5,7 @@ import { languageChecks } from './languages.mjs';
 import { titleMatches, listingLink } from '../discovery/jobs.mjs';
 import {
   constraintChecks,
+  optionalCondition,
   seasonMatches,
   seasonTerms,
   sponsorshipBan,
@@ -13,7 +14,7 @@ import {
 } from './constraints.mjs';
 import { assert, fold, key, parse, guardText, distinct, isoDate } from '../common/safety.mjs';
 import { eligibleFacts, forProfession } from '../profile/schema.mjs';
-import { canonical, domainSummary, skillTerms } from './domains.mjs';
+import { canonical, domainSummary, skillTerms, withheld } from './domains.mjs';
 
 const text = z.string().trim().min(1).max(150);
 const customDomain = z
@@ -80,11 +81,16 @@ export const criteriaSchema = z
     references: z.enum(['exclude-required', 'review']).default('review'),
     restrictedForms: z.enum(['exclude-required', 'review']).default('review'),
     // User preferences may narrow the path, never confer access or answer a field.
-    requiredFieldRules: z.array(z.strictObject({
-      label: z.string().trim().min(1).max(350),
-      employer: z.string().trim().min(1).max(180).optional(),
-      action: z.enum(['exclude','review']),
-    })).max(100).default([]),
+    requiredFieldRules: z
+      .array(
+        z.strictObject({
+          label: z.string().trim().min(1).max(350),
+          employer: z.string().trim().min(1).max(180).optional(),
+          action: z.enum(['exclude', 'review']),
+        })
+      )
+      .max(100)
+      .default([]),
     executionOrder: z.enum(['direct-first', 'ranked']).default('direct-first'),
     maxDrafts: z.number().int().min(1).max(10000).default(50),
     allowSyntheticAccounts: z.boolean().default(false),
@@ -98,7 +104,7 @@ export const criteriaSchema = z
 export function criteria(input = {}) {
   const parsed = parse(criteriaSchema, input, 'campaign criteria');
   assert(!guardText(JSON.stringify(parsed)).length, 'Unsafe criteria.');
-  const scope = parsed.requiredFieldRules.map(r => JSON.stringify([key(r.label), key(r.employer || '')]));
+  const scope = parsed.requiredFieldRules.map((r) => JSON.stringify([key(r.label), key(r.employer || '')]));
   assert(new Set(scope).size === scope.length, 'Duplicate required field rule. Resolve it first.');
   if (parsed.availability)
     assert(parsed.availability.from <= parsed.availability.through, 'Invalid availability window.');
@@ -185,46 +191,142 @@ function conflictingPay(text) {
       +hourly[1].replaceAll(',', '') > +price[2].replaceAll(',', ''))
   );
 }
-export function postedPay(job) {
-  if (job.pay) return job.pay;
-  // Multiple bands, bare dollar signs outside a resolved market and unspecified
-  // periods remain ambiguous. Never silently annualize or convert currencies.
-  const country = countriesOf(job);
-  const bands = [
-    ...job.description.matchAll(
-      /(US\$|CA\$|USD|CAD|EUR|GBP|£|€|\$)\s?(\d[\d,]*(?:\.\d+)?)\s*(?:(?:-|–|—|to)\s*(?:US\$|CA\$|USD|CAD|EUR|GBP|£|€|\$)?\s*(\d[\d,]*(?:\.\d+)?))?\s*(?:\/\s*|per\s+|an?\s+)?(hour(?:ly)?|hr|year(?:ly)?|annum|annually|month(?:ly)?)\b/gi
-    ),
-  ];
-  if (bands.length !== 1 || conflictingPay(job.description)) return null;
-  const [, unit, low, high, period] = bands[0];
-  const markers = bands[0][0].match(/US\$|CA\$|USD|CAD|EUR|GBP|£|€|\$/gi) || [];
-  if (markers.some((m) => m.toUpperCase() !== unit.toUpperCase())) return null;
-  const currency =
-    {
+function parseCompensation(job) {
+  // Parse only explicitly stated units. No conversion, assumption about
+  // the length of a work year or silent selection among regional bands.
+  const text = job.description || '';
+  const countries = countriesOf(job);
+  const unit = (u) =>
+    ({
       US$: 'USD',
       CA$: 'CAD',
       '£': 'GBP',
       '€': 'EUR',
-      $: country.length === 1 ? { US: 'USD', CA: 'CAD' }[country[0]] : null,
-    }[unit.toUpperCase()] ?? (/^[a-z]{3}$/i.test(unit) ? unit.toUpperCase() : null);
-  const [min, max] = [low, high || low].map((n) => Number(n.replaceAll(',', '')));
-  if (!currency || max < min || max <= 0 || !Number.isFinite(max)) return null;
-  return {
+      $: countries.length === 1 ? { US: 'USD', CA: 'CAD' }[countries[0]] : null,
+    })[u.toUpperCase()] ?? (/^[a-z]{3}$/i.test(u) ? u.toUpperCase() : null);
+  const amount = (value) => {
+    const scale = /k$/i.test(value) ? 1000 : 1;
+    const raw = value.replace(/k$/i, '').trim();
+    if (/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(raw)) return Number(raw.replaceAll(',', '')) * scale;
+    if (/^\d+(?:[.,]\d{1,2})?$/.test(raw)) return Number(raw.replace(',', '.')) * scale;
+    return NaN;
+  };
+  const prefix = [
+    ...text.matchAll(
+      /(?<![a-z])((?:US|CA)?\$|USD|CAD|EUR|GBP|£|€)\s?(\d[\d,]*(?:\.\d+)?k?)\s*(?:(?:-|–|—|to)\s*((?:US|CA)?\$|USD|CAD|EUR|GBP|£|€)?\s*(\d[\d,]*(?:\.\d+)?k?))?\s*(?:\/\s*|per\s+|an?\s+)?(hour(?:ly)?|hr|year(?:ly)?|annum|annually|month(?:ly)?)\b/gi
+    ),
+  ];
+  const suffix = [
+    ...text.matchAll(
+      /(?<![\d.,$£€])(\d[\d,]*(?:\.\d+)?k?)\s*(?:(?:-|–|—|to|à)\s*(\d[\d,]*(?:\.\d+)?k?))?\s*(€|EUR|USD|CAD|GBP)\s*(?:\/\s*|par\s+|per\s+)(heure|hour|hr|h|an|année|year|mois|month)(?!\p{L})/giu
+    ),
+  ].map((match) => {
+    const [full, lo, hi, curr, freq] = match;
+    return Object.assign([full, curr, lo, undefined, hi, freq], { index: match.index });
+  });
+  const bands = [...prefix, ...suffix];
+  if (conflictingPay(text)) return { pay: null, conflict: true };
+  if (bands.length > 1) {
+    // Employers sometimes repeat an identical rate in the closing section.
+    const first = key(bands[0][0]);
+    if (bands.some((b) => key(b[0]) !== first)) return { pay: null, conflict: true };
+  }
+  if (!bands.length) return { pay: job.pay || null };
+  const [band] = bands;
+  const [, currencyLabel, low, highUnit, high, period] = band;
+  const currency = unit(currencyLabel);
+  const left = text.slice(Math.max(0, band.index - 55), band.index);
+  if (
+    /\b(?:up to|at most|maximum(?: of)?|at least|starting (?:at|from)|from|jusqu['’]à|minimum(?: of)?|more than|less than)\s*:?\s*$/i.test(
+      left
+    ) &&
+    !high
+  )
+    return { pay: null, uncertain: true };
+  if (
+    /\b(?:not|instead of|bonus|stipend|reimbursement|allowance|overtime|differential|premium)(?: of| is| pay)?\s*:?\s*$/i.test(
+      left
+    ) ||
+    /^\s*(?:or (?:more|less|above|below)|minimum|maximum|in (?:bonuses|stipends)|overtime|bonus|stipend|differential|reimbursement)\b/i.test(
+      text.slice(band.index + band[0].length)
+    )
+  )
+    return { pay: null, uncertain: true };
+  if (
+    !currency ||
+    (highUnit && unit(highUnit) !== currency) ||
+    (high && /k$/i.test(low) !== /k$/i.test(high))
+  )
+    return { pay: null, uncertain: true };
+  const [min, max] = [low, high || low].map(amount);
+  if (![min, max].every(Number.isFinite) || min < 0 || max < min || max <= 0)
+    return { pay: null, uncertain: true };
+  const parsed = {
     min,
     max,
     currency,
     period: /^h/i.test(period) ? 'hour' : /^m/i.test(period) ? 'month' : 'year',
   };
+  if (job.pay && Object.keys(parsed).some((k) => parsed[k] !== job.pay[k]))
+    return { pay: null, conflict: true };
+  return { pay: parsed };
+}
+export function postedPay(job) {
+  return parseCompensation(job).pay;
 }
 const must =
-  /\b(?:must|mandatory|required|requires?|essential|minimum qualifications?|requirements?|obligatoire|exig[ée])\b/i;
-const plus = /\b(?:preferred|bonus|plus|optional|ideally|nice.to.have|not required|souhait[ée])\b/i;
+  /\b(?:must|mandatory|required|requires?|essential|minimum qualifications?|requirements?|obligatoires?|requis(?:e|es|s)?|exig[ée]s?)\b/i;
+const plus =
+  /\b(?:preferred|bonus|a plus|optional|ideally|nice.to.have|not required|souhait[ée]e?s?|facultati(?:f|ve)s?)\b/i;
+// A normalized public posting can have HTML list boundaries but no colons.
+// Keep headings ordered: for example, physical requirements are not skills.
+// Each alternative below supplies one capture for the corresponding section.
+const headings = [
+  [
+    'ignore',
+    /physical (?:demands|requirements)(?=\s*[:•])|what you.ll learn|hiring process(?: and how to apply)?/i,
+  ],
+  [
+    'ignore',
+    /benefits include|perks and benefits|avantages:|nos avantages|our benefits|compensation and benefits|equal (?:employment )?opportunity|about (?:us|the company):/i,
+  ],
+  ['ignore', /(?:what we offer|what we provide|compensation|benefits|perks)(?=\s*[:•▪]|$)/i],
+  [
+    'preferred',
+    /(?:preferred|optional|desired|bonus)(?=\s*(?::\s*)?[•▪])|compétences souhaitées|atouts facultatifs|technologies souhaitées|bonus points|what sets you apart|nice.to.haves?(?=[: •▪]|$)|preferred (?:qualifications|skills|requirements)|desired skills/i,
+  ],
+  [
+    'required',
+    /(?:required|mandatory|minimum|essential|compétences obligatoires)(?=\s*(?::\s*)?[•▪])|(?:qualifications|requirements|who you are)(?=\s*[:•▪])|compétences requises|profil recherché|(?:required|mandatory) skills/i,
+  ],
+  [
+    'required',
+    /(?:minimum|basic|your) qualifications|qualifications minimales|skills you.ll need to bring:|what you bring|what you(?:.ll)? need(?=[: •▪]|$)|what we.re looking for/i,
+  ],
+  [
+    'mentioned',
+    /(?:job |key )?responsibilities(?=\s*[:•▪]|$)|job responsibilities|key responsibilities|responsabilités|vos missions|the opportunity|how you will work|what you.ll do/i,
+  ],
+];
+const phases = new RegExp(
+  '\\b(?:' + headings.map(([, pattern]) => '(' + pattern.source + ')').join('|') + ')\\s*',
+  'gi'
+);
+function* sections(text) {
+  let status = 'mentioned',
+    offset = 0;
+  for (const match of text.matchAll(phases)) {
+    yield [status, text.slice(offset, match.index)];
+    status = headings[match.slice(1).findIndex(Boolean)][0];
+    offset = match.index + match[0].length;
+  }
+  yield [status, text.slice(offset)];
+}
+
 export function requirementsFor(job, extra = []) {
   const result = new Map();
-  const phases =
-    /\b(minimum qualifications|preferred qualifications|basic qualifications|qualifications:|requirements:|nice.to.haves?:|benefits:|our benefits|equal (?:employment )?opportunity|what we offer:|about (?:us|the company):|skills you.ll need to bring:|what you need(?=[: •]|$)|what you.ll need(?=[: •]|$)|what sets you apart|hiring process(?: and how to apply)?|compensation and benefits|what you.ll do|key responsibilities|the opportunity|how you will work|what we.re looking for)\s*/gi;
-  let heading = 'mentioned',
-    choiceId = 0;
+  const requiredChoices = new Map();
+  let choiceId = 0;
   let text = job.description;
   if (
     key(text).startsWith('about ' + key(job.company)) &&
@@ -234,50 +336,83 @@ export function requirementsFor(job, extra = []) {
       text.search(/\b(?:the opportunity|what you need|what you.ll do|key responsibilities)\b/i)
     );
   }
-  const chunks = [job.title, ...text.split(phases)];
-  for (const [i, chunk] of chunks.entries()) {
-    if (i && i % 2 === 0) {
-      heading = /preferred|nice.to.have|sets you apart/i.test(chunk)
-        ? 'preferred'
-        : /qualification|requirements|skills|what you(?:.ll)? need|looking for/i.test(chunk)
-          ? 'required'
-          : /opportunity|responsibilities|how you will work|what you.ll do/i.test(chunk) &&
-              !/^equal/i.test(chunk)
-            ? 'mentioned'
-            : 'ignore';
-      continue;
-    }
+  for (const [heading, chunk] of [['mentioned', job.title], ...sections(text)]) {
     if (heading === 'ignore') continue;
     const scopes = chunk.split(
-      /(?<=[.!?])\s+|[•▪]\s*|;|,\s*(?=(?:preferred|bonus|optional|required|must|nice.to.have)\b)/iu
+      /(?<=[.!?])\s+|[•▪]\s*|;|\s+(?:but|whereas|mais|tandis que)\s+|,\s*(?=(?:preferred|bonus|optional|required|must|nice.to.have)\b)/iu
     );
+    let inline;
     for (const scope of scopes) {
+      if (/^\s*(?:required|obligatoire|mandatory)\s*:/i.test(scope)) inline = 'required';
+      if (/^\s*(?:preferred|optional|desired|bonus)\s*:/i.test(scope)) inline = 'preferred';
+      const inherited = inline || heading;
+      if (/[.!?]\s*$/.test(scope)) inline = null;
       if (
         !scope.trim() ||
-        /\b(?:without (?:any )?prior|no (?:prior )?.{0,35} (?:is )?(?:required|needed)|not (?:required|necessary))\b/i.test(
+        /\b(?:non (?:requis|exigé)|pas (?:obligatoire|nécessaire)|without (?:any )?prior|no (?:prior )?.{0,55} (?:is )?(?:required|needed)|not (?:required|necessary|mandatory)|not a requirement)(?!\p{L})/iu.test(
           scope
         )
       )
         continue;
-      const status = plus.test(scope) ? 'preferred' : must.test(scope) ? 'required' : heading;
-      const terms = skillTerms(scope, extra).filter(
+      // A degree field belongs to the academic check, not the skill score.
+      // Preserve a separate technical clause after it, if there is one.
+      const skillsClause = scope.replace(
+        /\b(?:degree|degree program|major|master['’]?s|bachelor['’]?s|ph\.?d\.?)\s+in\s+[^.;•]{1,200}?(?=(?:,?\s+(?:and|plus|with)\s+(?:(?:prior|demonstrated|strong|technical|practical)\s+)?(?:experience|familiarity|knowledge|proficiency|skills?|expertise|ability)\b)|[.?!]?$)/iu,
+        ''
+      );
+      const interest =
+        /^\s*(?:(?:strong|demonstrated|a|an)\s+)*(?:passion(?:ate)? (?:for|about)|interest(?:ed)? in|eager to learn)\b/i.test(
+          skillsClause
+        ) && !/\b(?:experience|proficiency|expertise|hands.on|demonstrated skills?)\b/i.test(skillsClause);
+      const status = interest
+        ? 'mentioned'
+        : plus.test(scope)
+          ? 'preferred'
+          : must.test(scope)
+            ? 'required'
+            : inherited;
+      const terms = skillTerms(skillsClause, extra).filter(
         (t) =>
           !(
             t === 'Training' &&
             /\b(?:receive|classroom|on.the.job|provided?|paid)\s+training\b/i.test(scope) &&
             !must.test(scope)
-          ) &&
-          !(t === 'Research' && /\b(?:coursework|internships?)\b/i.test(scope) && /\bor\b/i.test(scope))
+          ) && !(t === 'Research' && /\b(?:coursework|internships?)\b/i.test(scope) && /\bor\b/i.test(scope))
       );
       // "A or B" is a choice, not two compulsory skills. Mixed and/or
       // predicates require a human reading instead of a silent assumption.
-      const alternatives = terms.length > 1 && /\b(?:or|one of|one or more|any of|either)\b/i.test(scope);
+      const choiceText = skillsClause.replace(
+        /\b(?:or equivalent(?: experience| degree)?|and\/or equivalent|or related (?:field|discipline)|or higher|or later|or more years?)\b/gi,
+        ''
+      );
+      // "Python and SQL, demonstrated through coursework or projects" is
+      // a choice of evidence, not a choice of technologies. Locate an "or"
+      // between actual skills instead of treating the whole sentence as OR.
+      const separators = terms.length > 1 ? choiceText.split(/\b(?:or|ou)\b/i, 16) : [];
+      const alternatives =
+        terms.length > 1 &&
+        (/\b(?:one of|one or more|any of|either|au moins une? (?:des|parmi))\b/i.test(choiceText) ||
+          (separators.length > 1 &&
+            separators.filter((part) => skillTerms(part, extra).some((skill) => terms.includes(skill)))
+              .length > 1));
       const choice = alternatives ? 'choice-' + ++choiceId : undefined;
       const complex =
         alternatives &&
-        /\band\b/i.test(scope) &&
+        /\b(?:and|et)\b/i.test(scope) &&
         !/\b(?:one or more|at least one|one of|any of)\b/i.test(scope);
+      const group = [];
       for (const term of terms) {
+        const at = Math.max(0, key(scope).indexOf(key(term)) - 70);
+        const row = {
+          skill: term,
+          status,
+          excerpt: fold(scope).slice(at, at + 210),
+          ...(choice ? { choice, complex } : {}),
+        };
+        if (choice && status === 'required') {
+          group.push(row);
+          continue;
+        }
         const existing = result.get(term);
         if (
           existing &&
@@ -286,17 +421,25 @@ export function requirementsFor(job, extra = []) {
             (existing.status === 'required' && status === 'preferred'))
         )
           continue;
-        const at = Math.max(0, key(scope).indexOf(key(term)) - 70);
-        result.set(term, {
-          skill: term,
-          status,
-          excerpt: fold(scope).slice(at, at + 210),
-          ...(choice ? { choice, complex } : {}),
-        });
+        result.set(term, row);
+      }
+      if (group.length) {
+        const signature = JSON.stringify([...terms].sort());
+        if (complex || !requiredChoices.has(signature)) requiredChoices.set(signature, group);
       }
     }
   }
-  return [...result.values()];
+  // Keep the two independent predicates in "(Python or Go) AND
+  // (Python or Rust)". Collapsing by technology would make Rust mandatory.
+  const choices = [];
+  for (const group of requiredChoices.values()) {
+    if (!group[0].complex && group.some((r) => result.get(r.skill)?.status === 'required')) continue;
+    for (const row of group) {
+      if (result.get(row.skill)?.status !== 'required') result.delete(row.skill);
+      choices.push(row);
+    }
+  }
+  return [...result.values(), ...choices];
 }
 
 const month = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -304,18 +447,15 @@ function gradRange(text) {
   const m = text.match(
     /\b(?:graduat(?:e|ing|ion)(?: date)?|degree completion)\b[^.]{0,38}\b(?:between|from)\s+([a-z]{3,10})\s+(20\d\d)\s+(?:and|to|through|[-–])\s+([a-z]{3,10})\s+(20\d\d)/i
   );
-  if (!m) return null;
+  if (!m || optionalCondition(text, m.index)) return null;
   const n = [m[1], m[3]].map((a) => month.indexOf(a.slice(0, 3).toLowerCase()) + 1);
   return n.every(Boolean)
     ? [m[2] + '-' + String(n[0]).padStart(2, '0'), m[4] + '-' + String(n[1]).padStart(2, '0')]
     : null;
 }
 export function staleSnapshot(job, policy, today) {
-  return (
-    !job.synthetic &&
-    (!Number.isFinite(Date.parse(job.seenAt)) ||
-      (Date.parse(today) - Date.parse(job.seenAt)) / 86400000 > policy.maxSnapshotDays)
-  );
+  const age = (Date.parse(today) - Date.parse(job.seenAt)) / 86400000;
+  return !job.synthetic && (!Number.isFinite(age) || age <= -1 || age > policy.maxSnapshotDays);
 }
 export function evaluate(
   job,
@@ -358,7 +498,8 @@ export function evaluate(
   const restricted = restrictedApplication(job);
   if (restricted === 'required' && policy.restrictedForms === 'exclude-required')
     blocks.push('Mandatory tax screening or social security disclosure; excluded by policy');
-  else if (restricted) flag('restrictedForm', 'Clarify restricted field requirements without sharing information');
+  else if (restricted)
+    flag('restrictedForm', 'Clarify restricted field requirements without sharing information');
   const restriction = fieldGate(job, policy);
   if (restriction === 'exclude') blocks.push('Required field excluded by campaign policy');
   else if (restriction) flag('requiredField', 'Campaign policy requires review of this field');
@@ -368,7 +509,8 @@ export function evaluate(
   else if (references) flag('references', 'Review reference requirements without sharing contact details');
   if (job.status === 'closed' || (job.closes && job.closes < today)) blocks.push('Posting closed');
   else if (job.status !== 'open') flag('opening', 'Opening not confirmed');
-  if (!listingLink(job)) flag('opening', 'The public link no longer identifies the exact posting. Verify the source.');
+  if (!listingLink(job))
+    flag('opening', 'The public link no longer identifies the exact posting. Verify the source.');
   if (staleSnapshot(job, policy, today)) flag('stale', 'Recheck the listing; the snapshot is stale');
   if (job.posted && job.posted > today) flag('opening', 'Confirm a future publication date');
   if (job.description.length < 32) flag('description', 'Full job description needed');
@@ -380,8 +522,7 @@ export function evaluate(
     flag('chooseLocation', 'Choose among multiple countries');
   if (policy.countries.length) {
     if (!countries.length) flag('location', 'Confirm location');
-    else if (!countries.some((c) => policy.countries.includes(c)))
-      blocks.push('Outside selected countries');
+    else if (!countries.some((c) => policy.countries.includes(c))) blocks.push('Outside selected countries');
     else if (countries.length > 1) flag('chooseLocation', 'Choose among multiple countries');
   }
   const place = key(job.location);
@@ -413,8 +554,7 @@ export function evaluate(
     else notes.push('Scheduled dates fit availability');
   }
   if (policy.workMode !== 'any') {
-    if (!['remote', 'hybrid', 'onsite'].includes(job.workplace))
-      flag('location', 'Work arrangement unknown');
+    if (!['remote', 'hybrid', 'onsite'].includes(job.workplace)) flag('location', 'Work arrangement unknown');
     else if (job.workplace !== policy.workMode) blocks.push('Different work arrangement');
   }
   if (policy.maxAgeDays) {
@@ -439,7 +579,8 @@ export function evaluate(
   const window = gradRange(job.description);
   if (window) {
     const grad = profile.educationDate?.slice(0, 7) || profile.educationMonth;
-    if (!grad) flag('graduation', 'Graduation date needed');
+    if (window[1] < window[0]) flag('graduation', 'Review contradictory graduation dates');
+    else if (!grad) flag('graduation', 'Graduation date needed');
     else if (grad < window[0] || grad > window[1])
       blocks.push('Outside graduation window ' + window.join(' to '));
     else notes.push('Graduation window matches');
@@ -468,16 +609,23 @@ export function evaluate(
     flag('authorization', 'Confirm work eligibility for this role before proceeding');
   if (sponsorshipBan(job.description)) {
     const known = decisions.filter((d) => d.kind === 'sponsorship' && applies(d));
-    if (known.some((d) => d.value === true && d.horizon === 'now'))
+    const special = /\b(?:CPT|OPT|F[ -]?1|STEM[ -]OPT|work permit|obtain or maintain)\b/i.test(
+      job.description
+    );
+    if (special)
+      flag(
+        'sponsorship',
+        'Check the specific support or training terms; a general answer does not cover them'
+      );
+    else if (known.some((d) => d.value === true && d.horizon === 'now'))
       blocks.push('Posting excludes confirmed current sponsorship need');
     else if (!known.some((d) => d.value === false && d.horizon === 'both'))
       flag('sponsorship', 'Verify sponsorship restriction');
   }
-  const pay = postedPay(job),
+  const { pay, conflict: payConflict } = parseCompensation(job),
     floor = policy.floor;
-  if (conflictingPay(job.description))
-    flag('pay', 'Conflicting compensation figures; verify the unit and amount');
-  if (floor) {
+  if (payConflict) flag('pay', 'Conflicting compensation figures; verify the unit and amount');
+  if (floor && !payConflict) {
     const uncertain = (message) => (floor.hard ? flag('pay', message) : notes.push(message));
     if (!pay || pay.period !== floor.period || pay.currency !== floor.currency)
       uncertain('Pay unknown or not comparable');
@@ -492,11 +640,7 @@ export function evaluate(
   const languages = languageChecks(job, scoped, snapshots, today);
   checks.push(...languages);
   const facts = eligibleFacts(scoped, snapshots),
-    declared = new Set(
-      profile.skills
-        .filter((s) => !scoped.preferences.avoid.some((w) => key(s).includes(key(w))))
-        .map(canonical)
-    );
+    declared = new Set(profile.skills.filter((s) => !withheld(s, scoped.preferences.avoid)).map(canonical));
   const byTerm = new Map();
   for (const f of facts)
     for (const skill of f.skills.map(canonical)) {
@@ -511,8 +655,19 @@ export function evaluate(
       support: ids.length ? 'example' : declared.has(canonical(r.skill)) ? 'listed' : 'unverified',
     };
   });
-  let capacity = 0,
-    total = 0;
+  const breakdown = Object.fromEntries(
+    ['required', 'preferred', 'mentioned'].map((status) => [
+      status,
+      { groups: 0, examples: 0, listed: 0, missing: 0, weight: 0, earned: 0 },
+    ])
+  );
+  const count = (status, weight, support) => {
+    const row = breakdown[status];
+    row.groups++;
+    row[support === 1 ? 'examples' : support ? 'listed' : 'missing']++;
+    row.weight += weight;
+    row.earned += weight * support;
+  };
   const missing = [],
     groups = new Map();
   for (const r of requirements) {
@@ -526,31 +681,39 @@ export function evaluate(
     const support = Math.max(
       ...list.map((r) => (r.support === 'example' ? 1 : r.support === 'listed' ? 0.55 : 0))
     );
-    capacity += w;
-    total += w * support;
+    count(first.status, w, support);
     if (first.status === 'required' && !support) missing.push(list.map((r) => r.skill).join(' or '));
     if (first.status === 'required' && first.complex)
       flag('alternatives', 'Read mixed alternative requirements carefully');
   }
   for (const language of languages) {
     const weight = language.status === 'required' ? 4 : 2;
-    capacity += weight;
-    if (language.state === 'satisfied') total += weight;
-    else if (language.status === 'required') missing.push(language.language + ' proficiency');
+    count(language.status, weight, Number(language.state === 'satisfied'));
+    if (language.state !== 'satisfied' && language.status === 'required')
+      missing.push(language.language + ' proficiency');
     if (language.state === 'verify') flag('language', language.message);
     else notes.push(language.message);
   }
-  const matched = requirements.filter((r) => r.support !== 'unverified').map((r) => r.skill);
-  const unsupported = missing.filter(
-    (term) => !languages.some((l) => l.language + ' proficiency' === term)
-  );
+  const matched = distinct(requirements.filter((r) => r.support !== 'unverified').map((r) => r.skill));
+  const unsupported = missing.filter((term) => !languages.some((l) => l.language + ' proficiency' === term));
   if (unsupported.length) flag('evidence', 'Required evidence missing: ' + unsupported.join(', '));
   if (!reqs.length && !languages.length) flag('manual', 'No recognized requirements; review manually');
   if (!matched.length && !languages.some((l) => l.state === 'satisfied'))
     flag('evidence', 'No matching evidence');
   // Multiple tracks can have mutually exclusive skills. Report recognized
   // evidence but do not rank the person against all tracks as a single job.
-  const coverage = capacity && !issueCodes.includes('track') ? Math.round((100 * total) / capacity) : null;
+  const { required, preferred, mentioned } = breakdown;
+  // A long technology menu must not drown out mandatory requirements.
+  // Keep 4:2:1 within each tier and cap ancillary evidence at 1/3 of the total
+  // when explicit requirements are available. This is not an odds estimate.
+  const optionalWeight = preferred.weight + mentioned.weight;
+  const scale = required.weight && optionalWeight ? Math.min(1, required.weight / (2 * optionalWeight)) : 1;
+  const capacity = required.weight + scale * optionalWeight;
+  const total = required.earned + scale * (preferred.earned + mentioned.earned);
+  const coverage =
+    capacity && !issueCodes.some((k) => ['track', 'alternatives'].includes(k))
+      ? Math.min(100, Math.round((100 * total) / capacity))
+      : null;
   const prefer = policy.prefer || {};
   const signals = [
     [prefer.titles, prefer.titles?.some((t) => titleMatches(job.title, t)), 'title'],
@@ -558,11 +721,14 @@ export function evaluate(
     [prefer.companies, prefer.companies?.some((c) => key(c) === key(job.company)), 'employer'],
     [prefer.workModes, prefer.workModes?.includes(job.workplace), 'work arrangement'],
   ].filter(([choices]) => choices?.length);
-  let penalty = 5 * notes.filter((n) => n.includes('pay') || n.toLowerCase().startsWith('duration')).length;
+  const penalties = notes
+    .filter((n) => /^(?:below requested pay|pay unknown|range straddles|duration)/i.test(n))
+    .map((reason) => ({ reason, points: 5 }));
   for (const [, yes, label] of signals) {
     notes.push((yes ? 'Preferred ' : 'Unmatched preference: ') + label);
-    if (!yes) penalty += 3;
+    if (!yes) penalties.push({ reason: 'Unmatched preference: ' + label, points: 3 });
   }
+  const penalty = penalties.reduce((sum, p) => sum + p.points, 0);
   const score = coverage == null ? null : Math.max(0, coverage - penalty);
   const band = blocks.length
     ? 'excluded'
@@ -588,6 +754,15 @@ export function evaluate(
     missing,
     coverage,
     score,
+    scoring: {
+      breakdown,
+      optionalScale: scale,
+      capacity,
+      earned: total,
+      penalties,
+      basis: required.groups ? 'requirements' : preferred.groups ? 'preferences' : 'mentions-only',
+      eligibility: review.length ? 'needs-review' : 'no-known-blocker',
+    },
     band,
     graduationWindow: window,
     checks,

@@ -63,6 +63,8 @@ export function validateFlags(options) {
         'allow-refresh',
         'allow-public',
         'boards',
+        'github',
+        'host-memory',
         'lead-list',
         'questions',
         'share-postings',
@@ -78,6 +80,8 @@ export function validateFlags(options) {
         'allow-refresh',
         'allow-public',
         'boards',
+        'github',
+        'host-memory',
         'lead-list',
         'questions',
       ].some((k) => options[k] !== undefined && options[k] !== false),
@@ -117,6 +121,21 @@ export function launchConfig(client, command, args, options) {
     'allow-refresh',
   ]) {
     if (options[flag] === true) args.push('--' + flag);
+  }
+  if (options.github !== undefined) {
+    assert(
+      options.bind === true && typeof options.github === 'string' && !!options.github,
+      'Bind a personal workspace and provide an approved GitHub source file.'
+    );
+    args.push('--github', literal(resolve(options.github)));
+  }
+  if (options['host-memory'] !== undefined) {
+    const file = options['host-memory'];
+    assert(
+      options.bind === true && typeof file === 'string' && !!file,
+      'Bind a personal workspace and provide an approved host memory source file.'
+    );
+    args.push('--host-memory', literal(resolve(file)));
   }
   const list = options['lead-list'];
   assert(!list || ['internships', 'graduates'].includes(list), 'Choose a supported public list.');

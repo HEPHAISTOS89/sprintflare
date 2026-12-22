@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { withheld } from '../campaign/domains.mjs';
 import { layouts } from '../resume/composition.mjs';
 import {
   assert,
@@ -53,6 +54,7 @@ export const factSchema = z
     allowed: z.enum(['resume', 'internal']).default('resume'),
     // Optional binding to a reviewed source snapshot (prevents silent re-use).
     project: identifier.optional(),
+    action: identifier.optional(),
     document: identifier.optional(),
     snapshot: z
       .string()
@@ -60,6 +62,7 @@ export const factSchema = z
       .optional(),
   })
   .strict()
+  .refine(v => !v.action || !!v.project)
   .refine((v) => Number(!!v.project) + Number(!!v.document) === Number(!!v.snapshot));
 const provenance = {
   source: nonempty(120),
@@ -323,6 +326,7 @@ export function candidate(input) {
       }
   }
   for (const e of result.entries) {
+    assert(e.kind === 'project' || !e.facts.some(f=>f.action), 'Keep project actions under projects.');
     assert(
       !e.recognition || e.kind === 'award',
       'Separate recognition from employment, education and projects.'
@@ -390,7 +394,7 @@ export function visibleRecognition(e, profile, snapshots = {}, receivedOnly = fa
     !p.hide.includes(e.id) &&
     !p.hide.includes(r.document) &&
     ![e.title, e.organization, e.location, e.dates].some((value) =>
-      p.avoid.some((word) => key(value).includes(key(word)))
+      withheld(value,p.avoid)
     )
   );
 }
@@ -399,7 +403,7 @@ export function visibleEntry(entry, profile) {
   return (
     !hide.includes(entry.id) &&
     ![entry.title, entry.organization, entry.location, entry.dates].some((value) =>
-      avoid.some((word) => key(value).includes(key(word)))
+      withheld(value,avoid)
     )
   );
 }
@@ -410,7 +414,9 @@ export function eligibleFacts(profile, snapshots = {}) {
     f.allowed === 'resume' &&
     currentSource(f, snapshots) &&
     !profile.preferences.hide.includes(f.project || f.document) &&
-    !profile.preferences.avoid.some((word) => f.text.toLowerCase().includes(word.toLowerCase()));
+    !withheld(f.project || f.document, profile.preferences.avoid) &&
+    !withheld(f.text, profile.preferences.avoid) &&
+    !f.skills.some((s) => withheld(s, profile.preferences.avoid));
   return profile.entries
     .filter((e) => visibleEntry(e, profile))
     .flatMap((entry) =>

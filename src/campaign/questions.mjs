@@ -4,30 +4,45 @@ import { orderedLinks } from '../resume/links.mjs';
 import { agentFamilies } from '../common/agents.mjs';
 import { assert, fold, key, hash, isoDate, guardText, distinct, now } from '../common/safety.mjs';
 import { eligibleFacts, forProfession, visibleEntry } from '../profile/schema.mjs';
-import { domainSummary } from './domains.mjs';
+import { canonical, domainSummary, withheld } from './domains.mjs';
 import { timeScope, employmentOf } from './constraints.mjs';
 import { backgroundField, backgroundValue } from './background-fields.mjs';
-import { countriesOf } from './evaluate.mjs';
+import { countriesOf, requirementsFor } from './evaluate.mjs';
 
 // Matches are deliberately conservative. Re-use is by explicit proposition AND
 // scope, not string similarity. An unknown qualifier creates a separate decision.
 const simple = [
-  ['name', /^(?:(?:your|candidate) )?(?:full |first and last )?name$/],
-  ['givenName', /^(?:first|given) name$/],
-  ['familyName', /^(?:last name|family name|surname)$/],
-  ['email', /^(?:your |primary |personal |contact )?e[ -]?mail(?: address)?$/],
-  ['phone', /^(?:your |primary |contact )?(?:mobile |cell )?(?:phone|telephone|mobile)(?: number)?$/],
-  ['city', /^(?:current |home )?city(?: of residence)?$/],
-  ['links.github', /^(?:your )?github(?: profile)?(?: link| url)?$/],
-  ['links.linkedin', /^(?:your )?linkedin(?: profile)?(?: link| url)?$/],
-  ['links.portfolio', /^(?:your |personal )?portfolio(?: link| url)?$/],
+  ['name', /^(?:(?:(?:your|candidate) )?(?:full |first and last )?name|nom complet)$/],
+  ['givenName', /^(?:(?:first|given) name|prénom)$/],
+  ['familyName', /^(?:last name|family name|surname|nom de famille)$/],
+  [
+    'email',
+    /^(?:(?:your |primary |personal |contact )?e[ -]?mail(?: address)?|adresse (?:e[ -]?mail|électronique)|courriel)$/,
+  ],
+  [
+    'phone',
+    /^(?:(?:your |primary |contact )?(?:mobile |cell )?(?:phone|telephone|mobile)(?: number)?|(?:numéro de )?téléphone(?: portable)?)$/,
+  ],
+  ['city', /^(?:(?:current |home )?city(?: of residence)?|ville de résidence)$/],
+  [
+    'links.github',
+    /^(?:(?:your )?github(?: profile)?(?: link| url| \(url\))?|(?:url|lien)(?: du profil| du compte)? github|profil github)$/,
+  ],
+  [
+    'links.linkedin',
+    /^(?:(?:your )?linkedin(?: profile)?(?: link| url| \(url\))?|(?:url|lien)(?: du profil)? linkedin|profil linkedin)$/,
+  ],
+  [
+    'links.portfolio',
+    /^(?:(?:your |personal )?portfolio(?: link| url| \(url\))?|(?:url|lien) du portfolio)$/,
+  ],
   [
     'links.choice',
     /^(?:github\s*(?:or|\/)\s*(?:portfolio|website|other professional sites?)|(?:portfolio|website)\s*(?:or|\/)\s*github)(?: link| url)?$/,
   ],
   [
     'links.generic',
-    /^(?:(?:your |personal |relevant )?websites?(?: link| url)?|relevant url|additional website)(?: #?[1-9])?$/,
+    /^(?:(?:your |personal |relevant )?websites?(?: link| url)?|relevant url|additional website|site (?:web|internet)(?: personnel)?|(?:personal )?website (?:or|\/) portfolio|portfolio (?:or|\/) (?:personal )?website)(?: #?[1-9])?$/,
   ],
   [
     'educationDate',
@@ -40,25 +55,28 @@ const simple = [
   ],
 ];
 const protectedLabel =
-  /\b(?:agree|accept|acknowledge|certify|declare|consent|attest|signature|sign here|terms|privacy|truthful|arbitration|policy|opt in|subscribe|marketing emails|background check|disclos(?:e|ure)|understand|i confirm)\b/i;
+  /\b(?:agree|accept|acknowledge|certify|declare|consent|attest|signature|sign here|terms|privacy|truthful|arbitration|policy|opt in|subscribe|marketing emails|background check|disclos(?:e|ure)|understand|i confirm|accepte|atteste|certifie|consentement|arbitrage|renonciation|confidentialité|conditions d.utilisation)(?!\p{L})/iu;
 const sensitive =
   /\b(?:gender|sex|orientation|race|ethnicity|disability|veteran|religion|pronouns|passport|nationality|citizen(?:ship)?|security clearance|date of birth|social security|ssn|medical|conviction|criminal|salary history|bank|routing number|password|one.time code|verification code|pin number|visa type|immigration status|government id)\b/i;
 const regions = {
   'united states of america': 'US',
   'united states': 'US',
   'u.s.a.': 'US',
+  'u.s.a': 'US',
   us: 'US',
   'u.s.': 'US',
+  'u.s': 'US',
   usa: 'US',
   canada: 'CA',
   france: 'FR',
   'united kingdom': 'GB',
   uk: 'GB',
   'u.k.': 'GB',
+  'u.k': 'GB',
   'great britain': 'GB',
 };
 const regionRx =
-  /\b(?:united states(?: of america)?|u\.s\.(?:a\.)?|usa|US|canada|france|united kingdom|uk|u\.k\.|great britain)(?![a-z])/gi;
+  /\b(?:united states(?: of america)?|u\.s(?:\.a)?\.?|usa|US|canada|france|united kingdom|uk|u\.k\.?|great britain)(?![a-z])/gi;
 const punctuation = (s) =>
   key(s)
     .replace(/\*+$/, '')
@@ -169,7 +187,12 @@ export function interpret(field, job, policy) {
       ? { skip: 'Protected optional field' }
       : { manual: 'Provider ' + field.protection + ' control requires personal review' };
   const background = backgroundField(field, s);
-  const website = !field.group && simple.some(([k, r]) => k.startsWith('links.') && r.test(s));
+  // Remove a request prefix only for a closed list of contact labels. It
+  // must never erase a qualifier in a declaration or an eligibility question.
+  const contact = s.replace(/^(?:what is your |what's your |(?:please )?(?:enter|provide|share) (?:a )?(?:link to )?your |(?:please )?link to (?:your )?|lien vers (?:votre |le )?)/, '');
+  const recognized = simple.find(([k,rx]) => rx.test(
+    ['educationDate','experienceYears','file'].includes(k) ? s : contact));
+  const website = !field.group && recognized?.[0].startsWith('links.');
   const usefulLink = ['useful-links', 'useful-evidence'].includes(policy.optionalFields) && website;
   const usefulEvidence =
     policy.optionalFields === 'useful-evidence' &&
@@ -177,7 +200,11 @@ export function interpret(field, job, policy) {
     ['long', 'text'].includes(field.type);
   if (field.required === false && !usefulLink && !usefulEvidence) return { skip: 'Optional field' };
   if (field.required == null) return { manual: 'Required status not established' };
-  if (field.type === 'url' && !website) return { manual: 'Check the purpose of this URL field' };
+  const projectLink = field.group?.kind === 'project' && ['project url', 'link'].includes(s);
+  if (field.type === 'url' && !website && !projectLink)
+    return { manual: 'Check the purpose of this URL field' };
+  if (field.type === 'email' && (field.group || recognized?.[0] !== 'email'))
+    return { manual: 'Check whose email is requested' };
   // A terminal 'Bank' in an exact employer name is not a request for
   // financial information. Keep the sensitive gate for every other phrase.
   const namedBank = s.endsWith(' bank') && !sensitive.test(s.slice(0, -5)) &&
@@ -198,7 +225,7 @@ export function interpret(field, job, policy) {
         title: ['degree', 'degree title', 'program'],
       },
       project: {
-        organization: ['project description', 'description'],
+        description: ['project description', 'description'],
         title: ['project name', 'project title'],
         url: ['project url', 'link'],
       },
@@ -208,11 +235,15 @@ export function interpret(field, job, policy) {
     if (!match) return { manual: 'No exact mapping in this section' };
     return { entry: { kind, index, property: match[0] } };
   }
-  const recognized = simple.find(([, rx]) => rx.test(s));
   if (recognized) {
     const path = recognized[0];
     if (field.type === 'checkbox') return { manual: 'A checkbox cannot capture this field' };
     if ((field.type === 'file') !== (path === 'file')) return { manual: 'Unexpected field type' };
+    if (
+      (field.type === 'number' && path !== 'experienceYears') ||
+      (field.type === 'date' && path !== 'educationDate')
+    )
+      return { manual: 'Unexpected field type' };
     return { path };
   }
   if (field.type === 'file') return { manual: 'File must be reviewed' };
@@ -220,9 +251,18 @@ export function interpret(field, job, policy) {
   // Facts about secondary education are independent of the target employer.
   // Never treat a high-school year as the current degree graduation date.
   if (!field.when && !field.limit) {
-    if (s === 'high school name' && ['text', 'long'].includes(field.type) && !field.options.length)
+    if (
+      [
+        'high school name',
+        'name of high school',
+        'name of your high school',
+        'what is the name of your high school',
+      ].includes(s) &&
+      ['text', 'long'].includes(field.type) &&
+      !field.options.length
+    )
       return { decision: descriptor(field.label, 'school-name', { stage: 'secondary' }, 'text') };
-    if (s === 'year of high school graduation' && field.type === 'select' &&
+    if (['year of high school graduation','high school graduation year','what year did you graduate from high school'].includes(s) && field.type === 'select' &&
         field.options.length && field.options.every((o) => /^(?:19\d{2}|20\d{2}|Other)$/.test(o)))
       return { decision: descriptor(field.label, 'school-year', { stage: 'secondary' }, 'choice', field.options) };
   }
@@ -250,7 +290,7 @@ export function interpret(field, job, policy) {
     const support = /^(?:do|will|would) you (?:need|require) employer (?:support|assistance) to (?:obtain|maintain|obtain or maintain) (?:work authorization|authorization to work)(?: in (?:that|this) country)?(?:\? e\.g\. \(work permit\))?$/.test(s);
     const defined = s.match(/^(?:do|will|would) you (?:now or in the future |currently )?(?:need|require) (?:employer |visa |employment visa )?sponsorship(?: for (?:work authorization|employment visa status))?(?: now or in the future)? \((?:including|e\.g\.,?|for example,?) (.+)\)$/);
     if (support || (defined && defined[1].split(/\s*(?:,|\/|\band\b|\bor\b)\s*/).every(
-        example => /^(?:f[ -]?1(?: cpt)?|cpt|opt|stem opt|h[ -]?1b)$/.test(example)))) {
+        example => /^(?:f[ -]?1(?: cpt| opt)?|cpt|opt|stem[ -]opt|h[ -]?1b(?: visa)?)$/.test(example)))) {
       return { decision: descriptor(field.label, support ? 'employer-support' : 'defined-sponsorship', {
         ...scope, employer: key(job.company), origin: new URL(job.url).origin, tenant: job.tenant || null,
         wording: s,
@@ -258,9 +298,23 @@ export function interpret(field, job, policy) {
     }
   }
   // "us" may be either a pronoun or a country. Only replace a place after a preposition.
+  if (
+    s.includes('@') ||
+    (/\bin the country (?:where|of employment|in which|for which)\b/.test(s) && countriesOf(job).length !== 1)
+  )
+    return { manual: 'Confirm the place and the purpose of this field' };
   const proposition = s
     .replace(/,/g, '')
     .replace(/\s+/g, ' ')
+    .replace(/\bnow or (?:at (?:any|some) (?:time|point) )?in (?:the )?future\b/g, 'now or in the future')
+    .replace(
+      /^do you (?:now|currently) or will you (?:at (?:any|some) (?:time|point) )?in the future (need|require) /,
+      'will you now or in the future $1 '
+    )
+    .replace(
+      /\b(?:in|within) the country (?:where (?:this|the) (?:role|job|position) is (?:located|based)|of employment|in which (?:this|the) (?:role|job|position) is (?:located|based)|for which you are applying)$/,
+      'in @'
+    )
     .replace(
       /\b(?:in|within) (?:the )?(?:united states(?: of america)?|usa|u\.?s(?:\.?a)?\.?|canada|france|united kingdom|uk|u\.?k\.?|great britain)(?![a-z])/g,
       (m) => m.split(' ')[0] + ' @'
@@ -508,7 +562,7 @@ function websiteAssignments(active, profile, used) {
   const sites = [];
   for (const name of orderedLinks(profile.preferences.linkOrder)) {
     const value = profile.links?.[name];
-    if (!value || profile.preferences.avoid.some((term) => key(value).includes(key(term)))) continue;
+    if (!value || withheld(value, profile.preferences.avoid)) continue;
     const href = new URL(value).href;
     if (used.has(href)) continue;
     if (!bits.has(href)) bits.set(href, 1 << bits.size);
@@ -579,7 +633,15 @@ export function resolveFields(
   const active = (field) => {
     if (!field.when) return true;
     const parent = resolved[field.when.field];
-    return parent?.state === 'filled' && key(parent.value) === key(field.when.equals);
+    if (parent?.state !== 'filled') return false;
+    const expected = field.when.equals;
+    if (
+      typeof expected === 'boolean' &&
+      typeof parent.value === 'string' &&
+      ['yes', 'no'].includes(key(parent.value))
+    )
+      return (key(parent.value) === 'yes') === expected;
+    return key(parent.value) === key(expected);
   };
   const resolveOne = (field, index) => {
     const base = { index, label: fold(field.label), required: field.required, type: field.type };
@@ -621,8 +683,22 @@ export function resolveFields(
         (entry.facts.length && !eligibleFacts(profile, snapshots).some((f) => f.entryId === entry.id))
       )
         return manual('No approved entry for this section');
+      if (kind === 'project' && property === 'description') {
+        if (!['text', 'long'].includes(field.type) || field.options.length)
+          return manual('Review the project description control');
+        const required = new Set(
+          requirementsFor(job, policy.customDomain?.skills).map((r) => canonical(r.skill))
+        );
+        const fact = eligibleFacts(profile, snapshots)
+          .filter((f) => f.entryId === entry.id && (!field.limit || f.text.length <= field.limit))
+          .map((f) => ({ f, fit: f.skills.filter((s) => required.has(canonical(s))).length }))
+          .sort((a, b) => b.fit - a.fit)[0]?.f;
+        return fact
+          ? { ...base, state: 'filled', source: 'entry.' + entry.id + '.fact.' + fact.id, value: fact.text }
+          : manual('No approved description fits this project control');
+      }
       const value = entry[property];
-      if (value && profile.preferences.avoid.some((x) => key(value).includes(key(x))))
+      if (value && withheld(value, profile.preferences.avoid))
         return manual('Excluded by candidate preference');
       const mapped = mapValue(value, field);
       return mapped.manual
