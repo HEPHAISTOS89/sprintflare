@@ -17,7 +17,7 @@ import {
 } from '../src/discovery/boards.mjs';
 import { boardPlan } from '../src/discovery/plan.mjs';
 import { readHistory } from '../src/discovery/history.mjs';
-import { importListings } from '../src/discovery/jobs.mjs';
+import { importListings, listingLink } from '../src/discovery/jobs.mjs';
 import { discoverRoots } from '../src/profile/projects.mjs';
 import { intake } from '../src/profile/intake.mjs';
 import { planFormWave } from '../src/campaign/form-wave.mjs';
@@ -385,7 +385,7 @@ async function main() {
           item.band === 'quarantine'
             ? {}
             : {
-                publicLink: job.url,
+                publicLink: listingLink(job),
                 realm: realm(job),
                 observed: job.seenAt,
                 ...(v.private ? { untrustedListing: job.description } : {}),

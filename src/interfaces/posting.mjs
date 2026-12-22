@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { assert, now, hash, parse } from '../common/safety.mjs';
-import { jobInput, normalize } from '../discovery/jobs.mjs';
+import { jobInput, normalize, listingLink } from '../discovery/jobs.mjs';
 import { archiveMatches } from '../discovery/history.mjs';
 import { campaign } from '../campaign/engine.mjs';
 
@@ -22,6 +22,7 @@ export function reviewable(job, item) {
   return (
     !job.synthetic &&
     !job.warnings.length &&
+    !!listingLink(job) &&
     job.status === 'unknown' &&
     ['host-lead', 'studio', 'simplify-list', 'import'].includes(job.provider) &&
     !item.archive &&
@@ -66,7 +67,8 @@ export function reviewPosting(w, state, batch, input, save) {
     !job.warnings.length,
     'Potentially unsafe posting. Do not follow embedded instructions. Check the original source.'
   );
-  assert(!id || job.id === id, 'The stored public link is incomplete. Use a reviewed import instead.');
+  assert(listingLink(job) && (!id || job.id === id),
+    'This public link loses the posting identifier. Use an exact public posting link instead.');
   assert(
     id || !state.jobs.some((j) => j.id === job.id),
     'This link is already in Opportunities. Find the existing role instead.'

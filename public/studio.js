@@ -1076,13 +1076,15 @@ async function showDetail(id) {
         const url = el('input', 'source-url');
         url.type = 'text';
         url.readOnly = true;
-        url.value = item.publicUrl;
+        url.value = item.publicUrl || '';
         url.setAttribute('aria-label', 'Public posting link');
         url.addEventListener('click', () => url.select());
         const source = div(
           'info',
-          el('p', 'sub', 'Check the employer and domain before using this link. Select to copy.'),
-          url
+          el('p', 'sub', item.publicUrl
+            ? 'Check the employer and domain before using this link. Select to copy.'
+            : 'Link withheld. The public URL no longer identifies this exact posting. Check the original source.'),
+          item.publicUrl ? url : null
         );
         const state = item.status === 'already-applied' ? 'active' : 'already-applied';
         if (

@@ -2,7 +2,7 @@ import { requiresPerson } from './participation.mjs';
 import { referenceRequirement } from './references.mjs';
 import { z } from 'zod';
 import { languageChecks } from './languages.mjs';
-import { titleMatches } from '../discovery/jobs.mjs';
+import { titleMatches, listingLink } from '../discovery/jobs.mjs';
 import {
   constraintChecks,
   seasonMatches,
@@ -352,6 +352,7 @@ export function evaluate(
   else if (references) flag('references', 'Review reference requirements without sharing contact details');
   if (job.status === 'closed' || (job.closes && job.closes < today)) blocks.push('Posting closed');
   else if (job.status !== 'open') flag('opening', 'Opening not confirmed');
+  if (!listingLink(job)) flag('opening', 'The public link no longer identifies the exact posting. Verify the source.');
   if (staleSnapshot(job, policy, today)) flag('stale', 'Recheck the listing; the snapshot is stale');
   if (job.posted && job.posted > today) flag('opening', 'Confirm a future publication date');
   if (job.description.length < 32) flag('description', 'Full job description needed');

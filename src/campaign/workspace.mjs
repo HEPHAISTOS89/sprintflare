@@ -32,7 +32,7 @@ import { campaign } from './engine.mjs';
 import { queueView, prepareNext, selected } from './queue.mjs';
 import { guardPacket, retryDraft } from './reservations.mjs';
 import { archiveRecords, archiveMatches } from '../discovery/history.mjs';
-import { uniqueListings, enrichmentDirection } from '../discovery/jobs.mjs';
+import { uniqueListings, enrichmentDirection, listingLink } from '../discovery/jobs.mjs';
 import { surfaces } from '../simulation/environment.mjs';
 import { demoData } from '../simulation/fixtures.mjs';
 import { recentDifference } from '../resume/diff.mjs';
@@ -554,7 +554,7 @@ export class Workspace {
   origins(id) {
     const job = this.db.get('jobs', id);
     assert(job && !job.warnings.length, 'Choose a known, non-quarantined listing.');
-    return this.db.values('origins').filter((o) => o.id === id);
+    return this.db.values('origins').filter((o) => o.id === id).map((o) => ({ ...o, url: listingLink(o) }));
   }
   pilotPool() {
     return pilotPool(this.state());

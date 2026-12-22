@@ -7,7 +7,7 @@ export { campaign, safeDetail, safeOverview } from './campaign/engine.mjs';
 export { domainSummary, skillTerms } from './campaign/domains.mjs';
 export { interpret, resolveFields, groupQuestions, decisionFor } from './campaign/questions.mjs';
 export { boardPlan } from './discovery/plan.mjs';
-export { normalize, uniqueListings, importListings, findListings } from './discovery/jobs.mjs';
+export { normalize, listingLink, uniqueListings, importListings, findListings } from './discovery/jobs.mjs';
 export {
   replayBoard,
   scanBoards,

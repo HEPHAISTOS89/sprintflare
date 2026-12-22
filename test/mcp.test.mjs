@@ -156,6 +156,18 @@ test('actual MCP client negotiates stdio, uses real schemas and cannot browse ar
   assert.equal((await second.call('pending')).total, 1);
   assert.equal((await call('pending')).total, 1);
 });
+test('posting disclosure returns an exact route or no link, never another job at the same path', async (t) => {
+  const { normalize } = await import('../src/index.mjs');
+  const jobs = ['vacancyNo=VN104', 'vacancyNo=VN105', 'customJob=secret-route'].map((q) =>
+    normalize({ company: 'Meadow', title: 'Analyst', url: 'https://jobs.example.org/role?' + q }));
+  const { home } = setup(t, { jobs });
+  const { call } = await connect(t, home, ['--read-only', '--share-postings']);
+  for (const [i, { id, url }] of jobs.entries()) {
+    const out = await call('posting', { id });
+    assert.equal(out.publicLink, i < 2 ? url : null);
+    assert.ok(!JSON.stringify(out).includes('secret-route'));
+  }
+});
 test('MCP capabilities are opt-in at startup and local writing briefs disclose excerpts, not raw repos or contacts', async (t) => {
   const { home, jobs } = setup(t);
   const { client, call } = await connect(t, home, [

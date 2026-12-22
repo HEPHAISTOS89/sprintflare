@@ -1,4 +1,5 @@
 import { originTag } from '../common/agents.mjs';
+import { listingLink } from '../discovery/jobs.mjs';
 import { join } from 'node:path';
 import { lstatSync, mkdirSync, renameSync, rmSync, existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -198,7 +199,7 @@ function assemble(state, item, job, output, version, changes) {
     packetVersion: version,
     employer: job.company,
     title: job.title,
-    link: job.url,
+    link: listingLink(job),
     provider: job.provider,
     observed: job.seenAt,
     synthetic: job.synthetic,
