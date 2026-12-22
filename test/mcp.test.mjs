@@ -440,6 +440,21 @@ test('host observations stay read-only, minimal and separate from candidate conf
   assert.deepEqual(planned.wave.held, [{ id: job.id, reason: 'received' }]);
   assert.equal(planned.wave.next.length, 0);
   assert.equal(planned.saved, false);
+  const account = { portal: 2, tenant: 1, identity: 9 };
+  const scoped = {
+    ...forms,
+    items: [
+      { id: 'f'.repeat(24), phase: 'draft', tab: 2, portal: 2, tenant: 1, access: 'session',
+        target: account, presented: { ...account, tenant: 3 } },
+      { id: 'a'.repeat(24), phase: 'review', tab: 3, access: 'public',
+        readback: [{ field: 'school', expected: [3], observed: [2] }] },
+    ],
+  };
+  const checked = await call('environment', { inventory: {}, forms: scoped });
+  assert.equal(checked.wave.held[0].reason, 'employer');
+  assert.deepEqual(checked.wave.next[0].differences, ['school']);
+  assert.ok(!JSON.stringify(checked.wave).includes('observed'));
+  assert.equal(checked.wave.authorized, false);
   assert.equal(w.db.revision(), before);
   await call('environment', { inventory: {}, forms: { ...forms, raw: 'no' } }, true);
   for (const secret of [event.document, job.url, w.db.workspaceId])
