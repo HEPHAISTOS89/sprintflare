@@ -444,3 +444,22 @@ test('Application codes stay inside the host; no link, login, changed form or re
   assert.equal((await second('verify_submission', { id })).status, 'received');
   assert(!JSON.stringify(reopened.db.get('host', id)).includes(challengeId));
 });
+
+test('A bank name is not a bank-details question; never relax the gate for sensitive requests', async (t) => {
+  const { sample } = await import('../src/simulation/fixtures.mjs');
+  const job = offer(109, { company: 'Example Bank', fields: [
+    select('Do you know anyone at Example Bank?'),
+    select('Are you related to anyone who works at Example Bank?'),
+    select('Do you know anyone at Example Bank or an affiliate?'),
+    select('Do you have a bank account with Example Bank?'),
+    select('Do you know anyone at Example Bank? Provide a routing number.'),
+    select('Do you know anyone at Another Bank?'),
+  ] });
+  const profile = { ...sample(), noCurrentConnections: {
+    postings: { [job.id]: job.company }, confirmed: '2026-01-01',
+  } };
+  const { w } = setup(t, { jobs: [job], profile });
+  const fields = w.run({ persist: false }).results[0].fields;
+  assert.deepEqual(fields.slice(0, 2).map((f) => f.value), ['No', 'No']);
+  assert(fields.slice(2).every((f) => f.state === 'manual'));
+});

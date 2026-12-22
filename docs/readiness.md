@@ -1,6 +1,6 @@
 # What can this release actually do?
 
-Use this map to audit a campaign, not to estimate hiring odds. A person controls activation and disclosure. **There is no live send path.** A successful test is evidence only within the boundary in its row.
+Use this map to audit a campaign, not to estimate hiring odds. A person controls activation and disclosure. **The stock CLI, Studio and stdio server cannot send applications.** A separately authorized, embedded host can dispatch an approved form at L4. A successful test is evidence only within the boundary in its row.
 
 - **Local**: real code, storage and/or documents on this machine. A test input may be fictional.
 - **Host**: protocol behavior tested with an isolated client. Host UI, trust, permissions, tool routing by a particular model and a remote computer's access still require that host.

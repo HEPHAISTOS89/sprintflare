@@ -174,7 +174,11 @@ export function interpret(field, job, policy) {
   if (field.required === false && !usefulLink && !usefulEvidence) return { skip: 'Optional field' };
   if (field.required == null) return { manual: 'Required status not established' };
   if (field.type === 'url' && !website) return { manual: 'Check the purpose of this URL field' };
-  if (protectedLabel.test(s) || sensitive.test(s))
+  // A terminal 'Bank' in an exact employer name is not a request for
+  // financial information. Keep the sensitive gate for every other phrase.
+  const namedBank = s.endsWith(' bank') && !sensitive.test(s.slice(0, -5)) &&
+    job.company && /^[a-z0-9 .'-]+ bank$/.test(key(job.company)) && connectionQuestion(field, job);
+  if (protectedLabel.test(s) || (sensitive.test(s) && !namedBank))
     return { manual: 'Individual decision; cannot be delegated' };
   if (background) return { background };
   if (field.group) {
@@ -519,8 +523,12 @@ function websiteAssignments(active, profile, used) {
 // a different proposition. Do not guess from keywords or fuzzy similarity.
 function noConnection(field, job, profile, today) {
   const rule = profile.noCurrentConnections;
-  if (!rule || rule.confirmed > today || !job.company || rule.postings[job.id] !== job.company ||
-      field.required !== true || field.group || field.when || field.protection || field.limit ||
+  return !!rule && rule.confirmed <= today && !!job.company &&
+    rule.postings[job.id] === job.company && connectionQuestion(field, job);
+}
+
+function connectionQuestion(field, job) {
+  if (field.required !== true || field.group || field.when || field.protection || field.limit ||
       !['radio', 'select'].includes(field.type) || field.options.length !== 2 ||
       !['yes', 'no'].every((v) => field.options.some((o) => key(o) === v))) return false;
   const text = punctuation(field.label);
