@@ -11,6 +11,68 @@ const item = (n, change = {}) => ({
 });
 const plan = (items, options = {}, tracks = {}) =>
   planFormWave({ transport: 'independent-tabs', items, ...options }, tracks);
+const account = { portal: 9, tenant: 1, identity: 4 };
+const signedIn = { access: 'session', portal: 9, target: account, presented: account };
+test('shared sign-in origins serialize different tenants, but never share a suggested login', () => {
+  const other = { ...account, tenant: 2 };
+  const x = item(1, signedIn);
+  const y = item(2, { ...signedIn, target: other, presented: other });
+  const mix = plan([x, y, item(3)], { limit: 4 });
+  assert.deepEqual(mix.next.map((j) => j.id), [item(3).id, x.id]);
+  assert.deepEqual(mix.deferred, [y.id]);
+  for (const [key, reason] of [['tenant', 'employer'], ['identity', 'identity'], ['portal', 'portal']]) {
+    const bad = { ...x, presented: { ...account, [key]: 12 } };
+    assert.deepEqual(plan([bad]).held, [{ id: x.id, reason }]);
+  }
+  assert.equal(plan([{ ...x, tenant: 3 }]).held[0].reason, 'portal');
+  assert.equal(plan([{ ...x, target: undefined }]).held[0].reason, 'portal');
+  const missing = plan([item(1, { access: 'session' }), y]);
+  assert.equal(missing.capacity, 1);
+  assert.equal(missing.next[0].action, 'review-access');
+  assert.equal(missing.authorized, false);
+});
+test('an application verification does not authorize account access, signup, reset, or MFA', () => {
+  const check = (purpose, allowed, change = {}) =>
+    plan([item(1, { ...signedIn, challenge: { purpose, allowed }, ...change })]);
+  for (const purpose of ['login', 'registration', 'reset', 'mfa', 'unknown']) {
+    assert.equal(check(purpose, 'application').held[0].reason, 'challenge');
+    if (['reset', 'mfa', 'unknown'].includes(purpose))
+      assert.equal(check(purpose, purpose).held[0].reason, 'challenge');
+  }
+  assert.equal(check('application').held[0].reason, 'challenge');
+  assert.equal(check('login', 'login', { presented: undefined }).held[0].reason, 'challenge');
+  const same = check('application', 'application');
+  assert.equal(same.next[0].action, 'review-access');
+  assert.equal(same.capacity, 1);
+  assert.equal(same.authorized, false);
+  assert.throws(() => check('login', 'login', { challenge: { purpose: 'login', code: 'private' } }));
+  assert.equal(check('login', 'application', { phase: 'attempt' }).held[0].reason, 'reconcile');
+});
+test('readback catches a stale CV, dates, added employer, lost or reordered links and new fields', () => {
+  const diff = (field, expected, observed) => ({ field, expected, observed });
+  const readback = [
+    diff('document', [1], [2]),
+    diff('school', [3, 7], [3, 6]),
+    diff('employment', [2, 4], [2, 4, 9]),
+    diff('links', [1, 2], [2, 1]),
+    diff('links', [1, 2], [1]),
+    diff('field-set', [1, 2], [1, 2, 3]),
+    diff('contact', [2], [2]),
+  ];
+  const review = plan([item(1, { readback }), item(2)]);
+  assert.equal(review.capacity, 1);
+  assert.equal(review.next[0].action, 'read-back');
+  assert.deepEqual(review.next[0].differences, ['document','school','employment','links','field-set']);
+  for (const field of ['posting', 'consent', 'signature', 'authorization', 'opt-in']) {
+    const changed = plan([item(1, { readback: [...readback, diff(field, [], [1])] })]);
+    assert.equal(changed.held[0].reason, field);
+  }
+  for (const unsafe of [['private'], [0], [-1], [1001], [null], Array(65).fill(1)]) {
+    assert.throws(() => plan([item(1, { readback: [diff('document', [1], unsafe)] })]));
+  }
+  const ok = plan([item(1, { readback: readback.map((r) => ({ ...r, observed: r.expected })) })]);
+  assert.deepEqual(ok.next, [{ id: item(1).id, action: 'review-draft' }]);
+});
 test('form review limits parallelism to independent tenants and recovers only after three clean readbacks', () => {
   const items = [
     item(1, { access: 'register' }),

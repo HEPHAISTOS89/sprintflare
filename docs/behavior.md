@@ -106,3 +106,24 @@ For an offline pre-import check, the library's `replayObservations(normalizedJob
 }
 ```
 This returns readback on the first row, postpones the second and holds the third for reconciliation. Use temporary integer aliases for tabs and tenants. The server does not infer isolation or attest receipt; mark activity in an external host separately.
+
+An employer account and the portal hosting it are different boundaries. For example, after a redirect to a shared sign-in site, two employer tenants can use the same browser session storage. Give them different tenant numbers and **one** portal number. This prevents overlapping reviews on that portal without treating the accounts as interchangeable.
+
+```json
+{
+  "transport": "independent-tabs",
+  "items": [
+    {"id":"aaaaaaaaaaaaaaaaaaaaaaaa","tab":1,"tenant":1,"portal":9,"access":"session","phase":"draft",
+     "target":{"tenant":1,"portal":9,"identity":2},"presented":{"tenant":3,"portal":9,"identity":2}},
+    {"id":"bbbbbbbbbbbbbbbbbbbbbbbb","tab":2,"tenant":2,"portal":7,"access":"sign-in","phase":"draft",
+     "target":{"tenant":2,"portal":7,"identity":2},"presented":{"tenant":2,"portal":7,"identity":2},
+     "challenge":{"purpose":"login","allowed":"application"}},
+    {"id":"cccccccccccccccccccccccc","tab":3,"tenant":5,"portal":4,"access":"public","phase":"review",
+     "readback":[{"field":"employment","expected":[1,2],"observed":[1,2,3]}]}
+  ]
+}
+```
+
+The first row stops at an employer mismatch, the second at a purpose mismatch. The third requires rereading the extra employer. All numbers are temporary aliases, assigned by the host from evidence within the wave. Use a fresh alias for each distinct value within a field and the same alias for equal values. Do not derive them from personal identifiers. Compare dates and roles with their owning records, not as independent sets. Example: a school plus dates constitutes one value. Compare a verified local file binding, not two equal filenames. Missing evidence is not agreement. Do not use the aliases to represent any secret.
+
+Use `application`, `login` or `registration` only for the observed purpose. Missing eligibility, a missing target or observed identity, a different purpose, `mfa`, `reset` or `unknown` cannot clear a challenge. The planner never handles a code. Accounts without a reviewed identity require isolated access review even if the host reports an existing session. Readback arrays are ordered; an empty list represents absence. Consent, posting, eligibility, signature and opt-in changes stop the row. Other differences require an isolated reread. Only categories and opaque listing IDs are returned. Like all host reports, aliases can be wrong: the engine checks their consistency, not the truth of what the agent observed.

@@ -195,6 +195,16 @@ test('form wave planning in the CLI is stateless and never schedules a submissio
   });
   const result = cli(home, ['plan-forms', form]);
   assert.equal(result.held[0].reason, 'reconcile');
+  const changed = write(join(dir, 'change.json'), {
+    transport: 'shared-focus',
+    items: [
+      { id: 'b'.repeat(24), tab: 1, phase: 'review',
+        readback: [{ field: 'employment', expected: [2, 3], observed: [2, 3, 4] }] },
+    ],
+  });
+  const comparison = cli(home, ['plan-forms', changed]);
+  assert.deepEqual(comparison.next[0].differences, ['employment']);
+  assert.equal(comparison.next[0].action, 'read-back');
   assert.equal(result.authorized, false);
   assert.equal(existsSync(home), false);
 });

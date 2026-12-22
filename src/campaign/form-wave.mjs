@@ -19,7 +19,61 @@ const discrepancy = z.enum([
   'duplicate',
   'references',
   'restriction',
+  'portal',
+  'challenge',
+  'school',
+  'employment',
+  'links',
+  'authorization',
+  'signature',
+  'opt-in',
 ]);
+// Aliases only live in the host's current review, never in the profile.
+// The host assigns the same positive number to matching values within a
+// category. No text, URLs, digests of personal data, credentials or codes.
+const binding = z.strictObject({ portal: slot, tenant: slot, identity: slot });
+const purpose = z.enum(['application', 'login', 'registration', 'mfa', 'reset', 'unknown']);
+const comparison = z.strictObject({
+  field: z.enum([
+    'contact',
+    'location',
+    'document',
+    'school',
+    'employment',
+    'links',
+    'authorization',
+    'answer',
+    'field-set',
+    'consent',
+    'opt-in',
+    'signature',
+    'posting',
+  ]),
+  expected: z.array(slot).max(64),
+  observed: z.array(slot).max(64),
+});
+function differencesFor(item) {
+  const out = new Set(item.differences);
+  const { challenge, target, presented } = item;
+  if (target && (target.tenant !== item.tenant || target.portal !== item.portal)) out.add('portal');
+  if (presented) {
+    if (!target || presented.portal !== target.portal) out.add('portal');
+    if (!target || presented.tenant !== target.tenant) out.add('employer');
+    if (!target || presented.identity !== target.identity) out.add('identity');
+  }
+  if (
+    challenge &&
+    (!presented ||
+      !target ||
+      challenge.purpose !== challenge.allowed ||
+      !['application', 'login', 'registration'].includes(challenge.purpose))
+  )
+    out.add('challenge');
+  for (const { field, expected, observed } of item.readback) {
+    if (expected.length !== observed.length || expected.some((v, i) => v !== observed[i])) out.add(field);
+  }
+  return [...out];
+}
 export const formWave = z.strictObject({
   transport: z.enum(['independent-tabs', 'shared-focus']),
   order: z.enum(['public-first', 'given']).default('public-first'),
@@ -33,9 +87,14 @@ export const formWave = z.strictObject({
       z.strictObject({
         id: z.string().regex(/^[0-9a-f]{24}$/),
         tab: slot,
-        // Equal tenant slots mean shared account/session state. Omission is
-        // conservative: unidentified portals share one serialization lane.
+        // Tenants can differ on a shared portal. Never interchange credentials
+        // and never run two stateful reviews on a shared session surface.
         tenant: slot.optional(),
+        portal: slot.optional(),
+        target: binding.optional(),
+        presented: binding.optional(),
+        challenge: z.strictObject({ purpose, allowed: purpose.optional() }).optional(),
+        readback: z.array(comparison).max(32).default([]),
         access: z.enum(['public', 'session', 'sign-in', 'register', 'unknown']).default('unknown'),
         phase: z.enum(['inspect', 'draft', 'attachment', 'review', 'attempt', 'received', 'manual']),
         differences: z.array(discrepancy).max(20).default([]),
@@ -53,6 +112,11 @@ const stop = new Set([
   'references',
   'restriction',
   'consent',
+  'challenge',
+  'portal',
+  'authorization',
+  'opt-in',
+  'signature',
 ]);
 
 export function planFormWave(input, tracks = {}) {
@@ -64,7 +128,8 @@ export function planFormWave(input, tracks = {}) {
   const next = [],
     held = [],
     deferred = [],
-    occupied = new Set();
+    occupied = new Set(),
+    portals = new Set();
   const duplicates = new Set(
     items.filter((x, i) => items.findIndex((y) => x.tab === y.tab) !== i).map((x) => x.tab)
   );
@@ -72,7 +137,8 @@ export function planFormWave(input, tracks = {}) {
   const ranked =
     order === 'given' ? items : [...items].sort((a, b) => lane.indexOf(a.access) - lane.indexOf(b.access));
   for (const item of ranked) {
-    const { id, phase, differences, tab, tenant = 0, access } = item;
+    const { id, phase, tab, tenant = 0, access, portal } = item;
+    const differences = differencesFor(item);
     const prior = tracks[id];
     let reason;
     // A timeout or a changed draft must never cancel a recorded attempt.
@@ -92,26 +158,33 @@ export function planFormWave(input, tracks = {}) {
       held.push({ id, reason });
       continue;
     }
-    const action = differences.length
-      ? 'read-back'
-      : phase === 'inspect' || (phase === 'draft' && access === 'unknown')
-        ? 'inspect'
-        : access === 'register' || access === 'sign-in'
-          ? 'review-access'
-          : phase === 'attachment'
-            ? 'review-attachment'
-            : phase === 'review'
-              ? 'review-only'
-              : 'review-draft';
+    // A matching account alias is not proof of a completed sign-in. Missing
+    // session evidence and even a matching challenge require an isolated check.
+    const checkAccess = item.challenge || (access === 'session' && (!item.target || !item.presented));
+    let action;
+    if (checkAccess) action = 'review-access';
+    else if (differences.length) action = 'read-back';
+    else if (phase === 'inspect' || (phase === 'draft' && access === 'unknown')) action = 'inspect';
+    else if (access === 'register' || access === 'sign-in') action = 'review-access';
+    else if (phase === 'attachment') action = 'review-attachment';
+    else if (phase === 'review') action = 'review-only';
+    else action = 'review-draft';
     // Only independent inspections or independent draft reviews may overlap.
     // Picker, focus, session transitions and final checks are exclusive.
     const single = !tenant || !['inspect', 'review-draft'].includes(action);
-    if (exclusive || next.length >= capacity || (next.length && single) || occupied.has(tenant)) {
+    if (
+      exclusive ||
+      next.length >= capacity ||
+      (next.length && single) ||
+      occupied.has(tenant) ||
+      (portal && portals.has(portal))
+    ) {
       deferred.push(id);
       continue;
     }
     next.push({ id, action, ...(differences.length ? { differences: [...new Set(differences)] } : {}) });
     occupied.add(tenant);
+    if (portal) portals.add(portal);
     exclusive = single;
   }
   return {
