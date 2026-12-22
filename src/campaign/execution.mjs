@@ -1,7 +1,7 @@
 import { assert, hash, now } from '../common/safety.mjs';
 import { verificationHost, matchedProof, verifyApplication } from './verification.mjs';
 import { campaign } from './engine.mjs';
-import { executionOrder, routePlanner } from './routing.mjs';
+import { executionOrder, routePlanner, lanes } from './routing.mjs';
 import { referenceRequirement } from './references.mjs';
 import { requiresPerson } from './participation.mjs';
 import { bindFormPage } from './readback.mjs';
@@ -51,7 +51,7 @@ function outline(row) {
   const manual = item.fields.filter((f) => f.state === 'manual').map((f) => f.index);
   const unknown = item.fields.filter((f) => f.state === 'ask').length;
   const reused = item.fields.filter((f) => f.source?.startsWith('decision.') || f.source === 'candidate.noCurrentConnections').length;
-  const next = stop || (item.band === 'review' || job.status !== 'open' ? 'screen' :
+  const next = stop || (lane === 'handoff' ? 'handoff' : item.band === 'review' || job.status !== 'open' ? 'screen' :
     !job.fields.length ? 'scan' : item.status === 'deferred' ? 'deferred' :
     !item.fields.length ? 'check-policy' : manual.length || unknown ? 'resolve' :
     lane !== 'direct' ? 'check-account' : item.packet.state !== 'current' ? 'prepare' :
@@ -68,11 +68,28 @@ function outline(row) {
 }
 
 export function resumeCampaign(w, { limit = 50, offset = 0 } = {}) {
+  assert(Number.isInteger(limit) && limit > 0 && limit <= 100 && Number.isSafeInteger(offset) &&
+    offset >= 0, 'Invalid resumption page.');
   const { rows, state } = current(w);
-  const items = rows.map(outline);
   const totals = {};
-  for (const { next } of items) totals[next] = (totals[next] || 0) + 1;
-  return { revision: state.revision, total: items.length, totals,
+  const byLane = Object.fromEntries(lanes.map(l => [l, { total: 0, received: 0, reconcile: 0, stopped: 0 }]));
+  // Barriers do not consume the first page of independent work. They remain
+  // visible in totals on every page, even when there is nothing to dispatch.
+  const pending = [], stopped = [], history = [];
+  for (const row of rows) {
+    const item = outline(row);
+    const { lane, next } = item;
+    const summary = byLane[lane];
+    summary.total++;
+    totals[next] = (totals[next] || 0) + 1;
+    if (next === 'received') { summary.received++; history.push(item); }
+    else if (next === 'reconcile') { summary.reconcile++; stopped.push(item); }
+    else if (barrier(row) || next === 'handoff') { summary.stopped++; stopped.push(item); }
+    else pending.push(item);
+  }
+  const items = [...pending, ...stopped, ...history];
+  return { revision: state.revision, total: items.length, totals, byLane,
+    order: state.policy.executionOrder, advisoryOnly: true,
     items: items.slice(offset, offset + limit), nextOffset: offset + limit < items.length ? offset + limit : null };
 }
 

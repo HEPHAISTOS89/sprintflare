@@ -1,0 +1,98 @@
+#!/usr/bin/env node
+// Private, dependency-free npx bootstrap. The distribution is built by bundle.mjs.
+// Never bind an MCP client to this process or to a disposable npm cache.
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, realpathSync, writeFileSync, readFileSync } from 'node:fs';
+import { resolve, basename, dirname, join, isAbsolute } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+
+const checksum = (bytes) => createHash('sha256').update(bytes).digest('hex');
+export function destinationFor(destination) {
+  assert(destination && isAbsolute(destination) && !/[\x00-\x1f\x7f]|\$\{|\{(?:env|file):/i.test(destination),
+    'Choose an absolute new directory under a private, existing parent.');
+  const path = resolve(destination);
+  const parent = realpathSync(dirname(path));
+  const target = join(parent, basename(path));
+  for (let p = parent; ; p = dirname(p)) {
+    assert(!existsSync(join(p, '.git')) && !/^(_npx|node_modules)$/i.test(basename(p)),
+      'Keep your installation outside Git projects and transient package trees.');
+    if (p === dirname(p)) break;
+  }
+  assert(!existsSync(target), 'Destination already exists. Do not overwrite a workspace.');
+  return target;
+}
+
+export function validatePayload(entries) {
+  const names = new Set();
+  for (const { path, digest, bytes } of entries) {
+    assert(/^[a-zA-Z0-9._/-]+$/.test(path) &&
+      path.split('/').every((part) => part && !part.startsWith('.') && part !== 'node_modules') &&
+      !names.has(path.toLowerCase()), 'Invalid or duplicate release path.');
+    names.add(path.toLowerCase());
+    assert(checksum(Buffer.from(bytes, 'base64')) === digest, 'Release file failed verification.');
+  }
+  for (const name of ['package.json','package-lock.json','bin/sprintflare.mjs','skills/sprintflare/skill.md'])
+    assert(names.has(name), 'Incomplete release.');
+}
+
+function install([command, client, destination, ...extra]) {
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  assert(major > 24 || (major === 24 && minor >= 14), 'Use Node 24.14 or newer.');
+  assert(command === 'install' && !extra.length && destination,
+    'Use sprintflare install CLIENT|all /absolute/new/private/directory');
+  const source = dirname(fileURLToPath(import.meta.url));
+  const bundle = JSON.parse(readFileSync(join(source, 'release.json'), 'utf8'));
+  assert(client === 'all' || bundle.clients.includes(client), 'Unknown client. Choose ' + bundle.clients.join(', ') + ' or all.');
+  validatePayload(bundle.files);
+  const out = destinationFor(destination);
+  const engine = join(out, 'engine');
+  const workspace = join(out, 'workspace');
+  const kits = join(out, 'clients');
+  const npm = process.env.npm_execpath;
+  assert(npm && isAbsolute(npm) && basename(npm) === 'npm-cli.js', 'Run via npm exec or npx.');
+  // Exclusive mkdir, never merge. On failure leave the private tree for inspection,
+  // not a recursive removal that could delete a concurrent user's files.
+  mkdirSync(out, { mode: 0o700 });
+  writeFileSync(join(out, '.gitignore'), '*\n', { flag: 'wx', mode: 0o600 });
+  mkdirSync(engine, { mode: 0o700 });
+  for (const { path, bytes } of bundle.files) {
+    const file = join(engine, path);
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    writeFileSync(file, Buffer.from(bytes, 'base64'),
+      { flag: 'wx', mode: path.startsWith('bin/') ? 0o700 : 0o600 });
+  }
+  const opts = { cwd: engine, timeout: 240_000, encoding: 'utf8', stdio: ['ignore','pipe','pipe'] };
+  try {
+    execFileSync(process.execPath, [npm, 'ci', '--ignore-scripts', '--omit=dev', '--no-fund',
+      '--no-audit', '--include=optional', '--workspaces=false'], opts);
+  } catch {
+    throw Error('Dependency installation failed. Check npm connectivity or cache. No client was configured.');
+  }
+  const cli = join(engine, 'bin', 'sprintflare.mjs');
+  let result;
+  try {
+    result = JSON.parse(execFileSync(process.execPath,
+      [cli, 'setup', client, kits, '--onboard', '--home', workspace], opts));
+    assert(result.folder === kits && !result.hostSettingsChanged && !result.hostRuntimeVerified);
+    assert(client === 'all' ? result.protocolChecked === bundle.clients.length && result.onboarding :
+      result.client === client && result.checked.onboarding && result.checked.mode === 'simulation-only');
+  } catch {
+    throw Error('Local protocol check failed. Do not connect this incomplete installation.');
+  }
+  const report = { version: bundle.version, engine: cli, workspace, open: kits,
+    instructions: join(kits, 'CONNECT.md'), client, verifiedConnections: result.protocolChecked ?? 1,
+    hostSettingsChanged: false, hostRuntimeVerified: false, mode: 'simulation-only',
+    next: result.action ?? 'Open one client folder and review CONNECT.md. Do not open the workspace folder.' };
+  writeFileSync(join(out, 'installation.json'), JSON.stringify(report, null, 2) + '\n',
+    { flag: 'wx', mode: 0o600 });
+  console.log(JSON.stringify(report, null, 2));
+}
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try { install(process.argv.slice(2)); }
+  catch (e) {
+    console.error(e.code && e.code !== 'ERR_ASSERTION' ? 'Check the new private path and installer archive.' : e.message);
+    process.exitCode = 1;
+  }
+}

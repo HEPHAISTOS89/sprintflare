@@ -402,3 +402,11 @@ test('seasonal decisions follow unambiguous start terms, not graduating cohorts 
     'filled'
   );
 });
+
+test('general work permission and sponsorship never answer unrestricted authorization or the age threshold', () => {
+  for (const label of ['Do you have the unrestricted legal authorization to work in the country for which you are applying?',
+    'Do you meet the minimum age requirement for unrestricted employment in the country for which you are applying?']) {
+    for (const decision of [decisionFor(ask(auth), true), decisionFor(ask(both), false)])
+      assert.equal(reuse(label, decision).value, undefined);
+  }
+});

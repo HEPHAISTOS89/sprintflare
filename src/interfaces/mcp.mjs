@@ -217,10 +217,7 @@ export function createBridge(
       if (id) assert(job && !job.warnings.length, 'Unknown or quarantined posting.');
       return {
         capabilities: environment(discovered),
-        ...(forms ? { wave: w.db.read(() => {
-          const tracks = formTracks(forms.items, w.db.values('jobs'), w.db.values('archive'), w.db.map('tracks'));
-          return planFormWave(forms, tracks);
-        }) } : {}),
+        ...(forms ? { wave: workspaceWave(w, forms) } : {}),
         advisoryRoute: job ? selectRoute(job, discovered) : null,
         saved: false,
         note: 'This is a scoped preview, not authorization or evidence of a real login.',
@@ -284,7 +281,7 @@ export function createBridge(
   );
   const ids = z.array(id).min(1).max(25);
   const execute = executionBridge(w, portal);
-  tool('resume_campaign', 'Return the ordered local next steps. Preserve holds, attempts and receipts. No dispatch.',
+  tool('resume_campaign', 'Return ordered local next steps and full access-lane totals. Protected cases and receipts follow independent work. No dispatch.',
     page, (args) => resumeCampaign(w, args));
   tool('resolve_questions', 'Group pending compatible decisions for selected jobs. Returns no confirmed values.',
     { ids }, ({ ids }) => resolveQuestions(w, ids));
@@ -573,4 +570,23 @@ export async function serveMcp(w, options = {}) {
     w.close();
   };
   return server;
+}
+
+
+// Explicit wave order wins. Otherwise, never mistake the host's tab order
+// for the candidate's ranking. Guard the rank snapshot across the two reads.
+function workspaceWave(w, forms) {
+  const revision = w.db.revision();
+  let spec = forms;
+  if (!forms.order && w.db.get('policy')?.executionOrder === 'ranked') {
+    const ranked = campaign(w.state()).results;
+    const position = new Map(ranked.map((r, i) => [r.id, i]));
+    const rank = (item) => position.get(item.id) ?? ranked.length;
+    spec = { ...forms, order: 'given', items: [...forms.items].sort((a, b) => rank(a) - rank(b)) };
+  }
+  return w.db.read(() => {
+    assert(revision === w.db.revision(), 'Workspace changed. Refresh before continuing.');
+    const tracks = formTracks(spec.items, w.db.values('jobs'), w.db.values('archive'), w.db.map('tracks'));
+    return planFormWave(spec, tracks);
+  });
 }

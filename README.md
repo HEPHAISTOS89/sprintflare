@@ -8,6 +8,18 @@ Sprintflare is a free, MIT-licensed, local-first tool for candidates and their a
 
 Use the **agent**, **terminal** or optional **Studio**. They share one candidate-owned workspace. No Sprintflare account, required model, API key, cloud service or paid plan. [Product and architecture](docs/architecture.md) · [Agent setup](docs/hosts.md) · [Resume design](docs/resumes.md) · [Verification](docs/verification.md).
 
+## Install by asking your agent
+
+> Install Sprintflare for Codex from the trusted private archive (or my authorized repository checkout). Follow [the installation guide](docs/install.md). Use a new private folder, check the MCP connection and show me the project to open. Do not change my global settings, approve my profile or send an application.
+
+For a verified local archive, from a clean directory with Node.js 24.14+ and npm:
+
+```sh
+npx --yes --ignore-scripts --package="/absolute/path/sprintflare-installer-0.1.0.tgz" sprintflare install codex "/absolute/new/private/Sprintflare"
+```
+
+Use `all` for nine configurations, or `claude` or `cursor` for one. This is a private file, **not** a public package name. The agent can verify the server, not grant itself trust. Open the returned project, not the engine or workspace directory.
+
 ## Create a tested connection kit
 
 In the extracted source folder, use Node.js **24.14 or newer** and npm:

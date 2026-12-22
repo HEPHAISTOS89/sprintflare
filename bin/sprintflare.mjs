@@ -20,6 +20,7 @@ import { readHistory } from '../src/discovery/history.mjs';
 import { importListings, listingLink } from '../src/discovery/jobs.mjs';
 import { discoverRoots } from '../src/profile/projects.mjs';
 import { intake } from '../src/profile/intake.mjs';
+import { resumeCampaign } from '../src/campaign/execution.mjs';
 import { planFormWave } from '../src/campaign/form-wave.mjs';
 import { reviewAnnualBasePay } from '../src/campaign/pay.mjs';
 import { environment, realm, hostInventory } from '../src/simulation/environment.mjs';
@@ -105,6 +106,7 @@ const help = [
   '  diff JOB_ID                                     Compare the two latest verified packets without values',
   '  versions JOB_ID                                Check file integrity and earlier versions',
   '  batch [--limit 5] [--offset 0]                 Save a fixed page of ranked drafts',
+  '  resume-campaign [--limit 50] [--offset 0]       Access lanes, next steps and protected history; no dispatch',
   '  queue [--status ready|active|blocked]          Inspect the durable draft work queue',
   '  prepare-next [--limit 5 | --selection FILE]    Claim missing and stale packets, optionally pin queue IDs',
   '  retry JOB_ID --confirm                          Release an interrupted or failed draft after review',
@@ -448,6 +450,8 @@ async function main() {
         return print(w.difference(a));
       case 'versions':
         return print(w.versions(a));
+      case 'resume-campaign':
+        return print(resumeCampaign(w, { limit: integer(v.limit, 50), offset: integer(v.offset, 0) }));
       case 'queue':
         return print(
           w.queue({ limit: integer(v.limit, 20), offset: integer(v.offset, 0), status: v.status })

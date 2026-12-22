@@ -369,3 +369,15 @@ test('form review accounts for every job exactly once across 1,000 simulated ind
     assert.equal(wave.held.length, 20);
   }
 });
+
+test('all form access lanes share a stable priority and challenges never dispatch', () => {
+  const items = ['handoff', 'register', 'verify', 'sign-in', 'unknown', 'session', 'public'].map((access, i) =>
+    item(i + 1, { access }));
+  const wave = plan(items, { transport: 'shared-focus' });
+  assert.equal(wave.next[0].id, items[6].id);
+  assert.deepEqual(wave.deferred, items.slice(1, 6).reverse().map(i => i.id));
+  assert.deepEqual(wave.held, [{ id: items[0].id, reason: 'manual' }]);
+  assert.equal(plan(items.slice(0, 3)).next[0].action, 'review-access');
+  assert.equal(plan(items.slice(0, 3)).capacity, 1);
+  assert.equal(plan(items, { order: 'given' }).next[0].id, items[1].id);
+});

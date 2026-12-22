@@ -342,3 +342,21 @@ test('a strict three-packet cap survives a client restart and a lost MCP respons
   assert.equal(w.queue().counts.ready, 0);
   assert.equal(w.queue().counts.current, 5);
 });
+
+test('private npx bootstrap refuses path escapes, transient destinations and incomplete or corrupt payloads', async t => {
+  const { destinationFor, validatePayload } = await import('../scripts/agent-install.mjs');
+  const dir = temp(t);
+  assert.throws(() => destinationFor('relative'));
+  assert.throws(() => destinationFor(dir));
+  write(join(dir, 'repo', '.git', 'HEAD'), 'fixture');
+  write(join(dir, '_npx', 'temporary'), 'fixture');
+  for (const x of ['repo', '_npx']) assert.throws(() => destinationFor(join(dir, x, 'new')));
+  const entries = ['package.json','package-lock.json','bin/sprintflare.mjs','skills/sprintflare/SKILL.md']
+    .map(path => ({ path, bytes: 'eA==', digest: hash('x') }));
+  assert.doesNotThrow(() => validatePayload(entries));
+  assert.throws(() => validatePayload(entries.slice(1)));
+  assert.throws(() => validatePayload([...entries, entries[0]]));
+  for (const path of ['../escape', '/absolute', 'skills/.secret', 'src/node_modules/file', 'a\\b'])
+    assert.throws(() => validatePayload([...entries, { ...entries[0], path }]));
+  assert.throws(() => validatePayload([...entries, { path: 'src/file', bytes: 'eQ==', digest: hash('x') }]));
+});
