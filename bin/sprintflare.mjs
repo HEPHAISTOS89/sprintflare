@@ -21,6 +21,7 @@ import { importListings } from '../src/discovery/jobs.mjs';
 import { discoverRoots } from '../src/profile/projects.mjs';
 import { intake } from '../src/profile/intake.mjs';
 import { planFormWave } from '../src/campaign/form-wave.mjs';
+import { reviewAnnualBasePay } from '../src/campaign/pay.mjs';
 import { environment, realm, hostInventory } from '../src/simulation/environment.mjs';
 
 const help = [
@@ -31,6 +32,7 @@ const help = [
   '  preview                                        Open a separate fictional studio session',
   '  demo                                           Create or reopen a fictional campaign',
   '  plan-forms FILE                                Stateless form review advice; no portal action',
+  '  review-pay FILE [--private]                    Check a scoped, required annual base amount offline',
   '  studio                                         Start the private loopback interface',
   '  mcp [--read-only] [--boards FILE] [--lead-list internships|graduates] [--allow-public] [--share-evidence] [--share-postings] [--allow-refresh] [--inline-review] [--allow-import]',
   '  schema profile|policy|jobs|boards|capabilities|proposal|events|observations|measurement|history|mandate|receipt|votes|comparison',
@@ -214,6 +216,7 @@ async function main() {
   if (command === 'config')
     return print(clientConfig(a, v.home || process.env.SPRINTFLARE_HOME || '.sprintflare', v));
   if (command === 'plan-forms') return print(planFormWave(read(a)));
+  if (command === 'review-pay') return print(reviewAnnualBasePay(read(a), v.private));
   if (command === 'roots') {
     assert(a, 'Specify one dedicated project directory.');
     return print(discoverRoots(a));

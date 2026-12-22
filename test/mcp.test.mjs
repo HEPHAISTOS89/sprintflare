@@ -447,12 +447,16 @@ test('host observations stay read-only, minimal and separate from candidate conf
       { id: 'f'.repeat(24), phase: 'draft', tab: 2, portal: 2, tenant: 1, access: 'session',
         target: account, presented: { ...account, tenant: 3 } },
       { id: 'a'.repeat(24), phase: 'review', tab: 3, access: 'public',
-        readback: [{ field: 'school', expected: [3], observed: [2] }] },
+        readback: [{ field: 'school', expected: [3], observed: [2] },
+          { field: 'pay', expected: [1, 2, 3, 4], observed: [5, 2, 3, 4] }] },
+      { id: 'b'.repeat(24), phase: 'draft', tab: 4, portal: 2, tenant: 1, access: 'register',
+        target: account, account: { stage: 'activation-opened' } },
     ],
   };
   const checked = await call('environment', { inventory: {}, forms: scoped });
   assert.equal(checked.wave.held[0].reason, 'employer');
-  assert.deepEqual(checked.wave.next[0].differences, ['school']);
+  assert.equal(checked.wave.held[1].reason, 'verify-activation');
+  assert.deepEqual(checked.wave.next[0].differences, ['school', 'pay']);
   assert.ok(!JSON.stringify(checked.wave).includes('observed'));
   assert.equal(checked.wave.authorized, false);
   assert.equal(w.db.revision(), before);

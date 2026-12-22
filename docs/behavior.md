@@ -129,3 +129,36 @@ The first row stops at an employer mismatch, the second at a purpose mismatch. T
 Use `application`, `login` or `registration` only for the observed purpose. Missing eligibility, a missing target or observed identity, a different purpose, `mfa`, `reset` or `unknown` cannot clear a challenge. The planner never handles a code. Accounts without a reviewed identity require isolated access review even if the host reports an existing session. Readback arrays are ordered; an empty list represents absence. Consent, posting, eligibility, signature and opt-in changes stop the row. Other differences require an isolated reread. Only categories and opaque listing IDs are returned. Like all host reports, aliases can be wrong: the engine checks their consistency, not the truth of what the agent observed.
 
 One exception to ordering: `{"field":"skills","expected":[1,2],"observed":[2,1,3]}` compares **unranked** selections. Only the extra value, not sorting, triggers isolated readback; a repeated value or substitution also fails. For ranked skills use `answer`. In all categories `observed: null` means unknown, never equivalent to an empty list. Read the whole settled selection after closing the menu, not only the value just clicked.
+
+### Host-reported account progress
+
+For account work send `account` with the current `stage`, signed-in listing check (`listing: "match" | "unknown" | "other"`) and, if relevant, a categorical `vault` observation. Supply the target binding. A missing item in a password manager is not proof the account does not exist. A matched item is not a sign-in. Never send secrets or their aliases.
+
+| Host observation | Planner boundary |
+|---|---|
+| `lookup`, `signed-out` | Isolated access review. A matched item blocks a new registration. A stale suggestion, mismatch or domain warning stops this row. |
+| `registration-requested` | Reconcile the existing request. Do not repeat it. |
+| `activation-pending` | Wait for matching evidence; leave unrelated rows available. |
+| `activation-opened` | Require a positive activation result. |
+| `activated` | Verify sign-in separately. |
+| `authenticated` | A session claim needs matching target, presented binding and listing to resume draft review. |
+
+Example challenge metadata: `{"purpose":"registration","allowed":"registration","method":"link","allowedMethod":"link","delivery":"single-fresh-match"}`. Registration and login reviews require matching methods. MFA, resets and unknown challenges are not eligible. A link is never a code. The host, not this planner, must check the original recipient, sender, destination, expiry and mandate. A match gives no authority. Keep in-flight registration rows in every wave involving their tenant, including after a restart. This stateless planner does not maintain account sessions.
+
+### Required annual pay
+
+`review-pay FILE` is offline arithmetic, not a consent verifier or an instruction to populate a field. Supply a private local file only after checking the applicable candidate decision and the actual form. The field and the decision must agree on country, employment type and currency. There is **no** default hours figure. This example uses a fictional decision and a corrupted readback:
+
+```json
+{
+  "agreement": {"country":"US","currency":"USD","employment":"internship","approved":true,
+    "hoursPerYear":2000,"purpose":"required-annual-base-equivalent"},
+  "field": {"country":"US","currency":"USD","employment":"internship","type":"number",
+    "required":true,"unit":"year","basis":"base","decimals":0},
+  "hourly":"41","observed":"4143"
+}
+```
+
+The result is `mismatch`. Pass `--private` in a trusted terminal to see the expected annual equivalent (82000), never an internship total. Use `null` for unread control values. Only plain decimal strings with up to two fractional digits are supported; a rate requiring rounding to the field precision stops review. This computes no conversion between currencies. No workspace updates, portal access or implicit answer reuse.
+
+Recheck after blur and on final review. For MCP or `plan-forms`, send only disposable aliases for amount, currency, period, and basis, e.g. `{"field":"pay","expected":[1,2,3,4],"observed":[5,2,3,4]}`. Any mismatch or incomplete tuple requires a separate readback. A clean comparison cannot make an unapproved answer valid.

@@ -20,6 +20,23 @@ function cli(home, args, { failure = false, text = false } = {}) {
   assert.equal(r.status, 0, r.stderr);
   return text ? r.stdout : JSON.parse(r.stdout);
 }
+test('annual pay review runs offline, hides the amount by default and rejects pasted ranges', (t) => {
+  const dir = temp(t), file = join(dir, 'review.json'), home = join(dir, 'unused');
+  const scope = { country: 'US', currency: 'USD', employment: 'internship' };
+  const input = {
+    agreement: { ...scope, approved: true, hoursPerYear: 2000, purpose: 'required-annual-base-equivalent' },
+    field: { ...scope, required: true, basis: 'base', type: 'number', unit: 'year', decimals: 0 },
+    hourly: '41', observed: '4143',
+  };
+  write(file, input);
+  const result = cli(home, ['review-pay', file]);
+  assert.equal(result.result, 'mismatch');
+  assert.equal(result.expected, undefined);
+  assert.equal(cli(home, ['review-pay', file, '--private']).expected, '82000');
+  write(file, { ...input, hourly: '41-43' });
+  assert.doesNotMatch(cli(home, ['review-pay', file], { failure: true }), /41-43/);
+  assert.equal(existsSync(home), false);
+});
 test('CLI first run, demo idempotence, no live actions and portable changes in a path with spaces', (t) => {
   const dir = temp(t),
     home = join(dir, 'My Example');

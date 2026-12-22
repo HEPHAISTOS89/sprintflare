@@ -26,6 +26,7 @@ const discrepancy = z.enum([
   'skills',
   'links',
   'authorization',
+  'pay',
   'signature',
   'opt-in',
 ]);
@@ -34,6 +35,45 @@ const discrepancy = z.enum([
 // category. No text, URLs, digests of personal data, credentials or codes.
 const binding = z.strictObject({ portal: slot, tenant: slot, identity: slot });
 const purpose = z.enum(['application', 'login', 'registration', 'mfa', 'reset', 'unknown']);
+const method = z.enum(['code', 'link']);
+const challenge = z.strictObject({
+  purpose,
+  allowed: purpose.optional(),
+  method: method.optional(),
+  allowedMethod: method.optional(),
+  delivery: z.enum(['single-fresh-match', 'missing', 'ambiguous', 'expired', 'unknown']).optional(),
+});
+const account = z.strictObject({
+  stage: z.enum([
+    'lookup',
+    'registration-requested',
+    'activation-pending',
+    'activation-opened',
+    'activated',
+    'authenticated',
+    'signed-out',
+  ]),
+  vault: z.enum(['unavailable', 'no-match', 'matched', 'mismatch', 'domain-warning', 'stale']).optional(),
+  listing: z.enum(['match', 'unknown', 'other']).default('unknown'),
+});
+const inFlight = new Set(['registration-requested', 'activation-pending', 'activation-opened']);
+function accountHold(item) {
+  const { account, challenge, target } = item;
+  if (!account) return;
+  if (!target) return 'identity';
+  if (account.listing === 'other') return 'posting';
+  if (account.vault === 'domain-warning') return 'domain-warning';
+  if (['mismatch', 'stale'].includes(account.vault)) return 'vault-mismatch';
+  if (account.stage === 'registration-requested') return 'reconcile-registration';
+  if (account.stage === 'activation-opened') return 'verify-activation';
+  if (account.stage === 'activation-pending') {
+    if (!challenge) return 'await-activation';
+    if (challenge.purpose !== 'registration' || !challenge.method) return 'challenge';
+    return;
+  }
+  if (item.access === 'register' && (account.vault === 'matched' ||
+    ['activated', 'authenticated', 'signed-out'].includes(account.stage))) return 'check-existing-account';
+}
 const comparison = z.strictObject({
   field: z.enum([
     'contact',
@@ -44,6 +84,7 @@ const comparison = z.strictObject({
     'skills',
     'links',
     'authorization',
+    'pay',
     'answer',
     'field-set',
     'consent',
@@ -58,6 +99,9 @@ const comparison = z.strictObject({
 });
 function matchesReadback({ field, expected, observed }) {
   if (observed === null || expected.length !== observed.length) return false;
+  // Pay is a fixed tuple: amount, currency, period, basis. Empty or
+  // underspecified comparisons must not pass even if both sides agree.
+  if (field === 'pay' && expected.length !== 4) return false;
   // Unranked skill chips may be sorted by a portal. Compare multiplicity,
   // not just membership: a duplicate chip must not hide a missing skill.
   if (field === 'skills') {
@@ -81,6 +125,10 @@ function differencesFor(item) {
     (!presented ||
       !target ||
       challenge.purpose !== challenge.allowed ||
+      (challenge.purpose !== 'application' && !challenge.method) ||
+      challenge.method !== challenge.allowedMethod ||
+      ((challenge.method || challenge.delivery) &&
+        (!challenge.method || challenge.delivery !== 'single-fresh-match')) ||
       !['application', 'login', 'registration'].includes(challenge.purpose))
   )
     out.add('challenge');
@@ -106,7 +154,8 @@ export const formWave = z.strictObject({
         portal: slot.optional(),
         target: binding.optional(),
         presented: binding.optional(),
-        challenge: z.strictObject({ purpose, allowed: purpose.optional() }).optional(),
+        challenge: challenge.optional(),
+        account: account.optional(),
         readback: z.array(comparison).max(32).default([]),
         access: z.enum(['public', 'session', 'sign-in', 'register', 'unknown']).default('unknown'),
         phase: z.enum(['inspect', 'draft', 'attachment', 'review', 'attempt', 'received', 'manual']),
@@ -147,6 +196,9 @@ export function planFormWave(input, tracks = {}) {
     items.filter((x, i) => items.findIndex((y) => x.tab === y.tab) !== i).map((x) => x.tab)
   );
   let exclusive = false;
+  // A registration belongs to one employer account. A second owner may
+  // not claim that tenant even if the first is waiting and occupies no slot.
+  const pending = items.filter((i) => inFlight.has(i.account?.stage));
   const ranked =
     order === 'given' ? items : [...items].sort((a, b) => lane.indexOf(a.access) - lane.indexOf(b.access));
   for (const item of ranked) {
@@ -166,14 +218,20 @@ export function planFormWave(input, tracks = {}) {
     else if (phase === 'attempt') reason = 'reconcile';
     else if (phase === 'manual') reason = 'manual';
     else if (duplicates.has(tab)) reason = 'ambiguous-tab';
-    else reason = differences.find((d) => stop.has(d));
+    else reason = differences.find((d) => stop.has(d)) || accountHold(item);
+    if (!reason && tenant && pending.some((other) => other.id !== id &&
+      (other.tenant === tenant || other.target?.tenant === tenant)))
+      reason = 'account-in-progress';
     if (reason) {
       held.push({ id, reason });
       continue;
     }
     // A matching account alias is not proof of a completed sign-in. Missing
     // session evidence and even a matching challenge require an isolated check.
-    const checkAccess = item.challenge || (access === 'session' && (!item.target || !item.presented));
+    const checkAccess = item.challenge ||
+      (access === 'session' && (!item.target || !item.presented)) ||
+      (item.account && (access !== 'session' || item.account.stage !== 'authenticated' ||
+        item.account.listing !== 'match'));
     let action;
     if (checkAccess) action = 'review-access';
     else if (differences.length) action = 'read-back';
