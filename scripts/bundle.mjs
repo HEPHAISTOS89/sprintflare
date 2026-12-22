@@ -1,6 +1,6 @@
 // Make a private npx archive without publishing or embedding node_modules.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, constants, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, constants, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -30,6 +30,10 @@ try {
   writeFileSync(join(stage, 'release.json'), JSON.stringify({ version, clients: Object.keys(clientTargets), files: entries }));
   for (const f of ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'scripts/agent-install.mjs'])
     copyFileSync(join(root, f), join(stage, basename(f)));
+  // Git preserves the executable bit, not the original read mask. Normalize
+  // only these public distribution files, inside the private temporary tree.
+  for (const file of ['package.json', 'release.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'agent-install.mjs'])
+    chmodSync(join(stage, file), file === 'agent-install.mjs' ? 0o755 : 0o644);
   const { filename, integrity } = pack(stage);
   const output = join(destination, filename);
   copyFileSync(join(stage, filename), output, constants.COPYFILE_EXCL);
