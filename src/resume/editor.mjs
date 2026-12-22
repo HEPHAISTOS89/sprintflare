@@ -180,7 +180,7 @@ export function selectContent(profile, evaluation, { snapshots = {}, at = now() 
     0,
     14
   );
-  const links = p.includeOptionalLinks ? contactLinks(profile.links, avoid) : [];
+  const links = p.includeOptionalLinks ? contactLinks(profile.links, avoid, p.linkOrder) : [];
   const contact = [profile.city, profile.email, profile.phone]
     .filter(Boolean)
     .map((label) => ({ label }))

@@ -1,3 +1,4 @@
+import { referenceRequirement } from './references.mjs';
 import { z } from 'zod';
 import { languageChecks } from './languages.mjs';
 import { titleMatches } from '../discovery/jobs.mjs';
@@ -75,6 +76,8 @@ export const criteriaSchema = z
     maxAgeDays: z.number().int().min(1).max(730).optional(),
     maxSnapshotDays: z.number().int().min(1).max(90).default(7),
     humanMinutes: z.number().int().min(1).max(10080).default(120),
+    references: z.enum(['exclude-required', 'review']).default('exclude-required'),
+    executionOrder: z.enum(['direct-first', 'ranked']).default('direct-first'),
     maxDrafts: z.number().int().min(1).max(10000).default(50),
     allowSyntheticAccounts: z.boolean().default(false),
     rehearsalGrants: z
@@ -337,6 +340,10 @@ export function evaluate(
     issueCodes,
   };
   if (job.warnings.length) return { ...blank, band: 'quarantine', review: job.warnings };
+  const references = referenceRequirement(job);
+  if (references === 'required' && policy.references !== 'review')
+    blocks.push('References required to apply; excluded by policy');
+  else if (references) flag('references', 'Review reference requirements without sharing contact details');
   if (job.status === 'closed' || (job.closes && job.closes < today)) blocks.push('Posting closed');
   else if (job.status !== 'open') flag('opening', 'Opening not confirmed');
   if (staleSnapshot(job, policy, today)) flag('stale', 'Recheck the listing; the snapshot is stale');

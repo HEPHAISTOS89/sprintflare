@@ -1,3 +1,5 @@
+import { referenceControl } from './references.mjs';
+import { orderedLinks } from '../resume/links.mjs';
 import { agentFamilies } from '../common/agents.mjs';
 import { assert, fold, key, hash, isoDate, guardText, distinct, now } from '../common/safety.mjs';
 import { eligibleFacts, forProfession, visibleEntry } from '../profile/schema.mjs';
@@ -17,7 +19,15 @@ const simple = [
   ['city', /^(?:current |home )?city(?: of residence)?$/],
   ['links.github', /^(?:your )?github(?: profile)?(?: link| url)?$/],
   ['links.linkedin', /^(?:your )?linkedin(?: profile)?(?: link| url)?$/],
-  ['links.portfolio', /^(?:your |personal )?(?:portfolio|website)(?: link| url)?$/],
+  ['links.portfolio', /^(?:your |personal )?portfolio(?: link| url)?$/],
+  [
+    'links.choice',
+    /^(?:github\s*(?:or|\/)\s*(?:portfolio|website|other professional sites?)|(?:portfolio|website)\s*(?:or|\/)\s*github)(?: link| url)?$/,
+  ],
+  [
+    'links.generic',
+    /^(?:(?:your |personal |relevant )?websites?(?: link| url)?|relevant url|additional website)(?: #?[1-9])?$/,
+  ],
   [
     'educationDate',
     /^(?:(?:what is |when is )?your )?(?:expected |anticipated )?(?:graduation date|date of graduation)$/,
@@ -140,6 +150,11 @@ export function interpret(field, job, policy) {
   const s = punctuation(field.label);
   if (guardText([field.label, ...field.options].join(' ')).length)
     return { manual: 'Untrusted field', security: true };
+  const reference = referenceControl(field);
+  if (reference)
+    return field.required === false
+      ? { skip: 'Optional reference control' }
+      : { manual: reference === 'consent' ? 'Review verification consent separately' : 'Do not supply third-party references' };
   if (field.protection)
     return field.required === false
       ? { skip: 'Protected optional field' }
@@ -432,6 +447,17 @@ export function resolveFields(
 ) {
   profile = forProfession(profile, domainSummary(job.title, policy.customDomain).code);
   const resolved = [];
+  const rules = { ...policy, optionalFields: profile.preferences.optionalFields };
+  // Reserve dedicated destinations before allocating generic spaces. A
+  // requested repository is not interchangeable with a portfolio.
+  const concepts = job.fields.map((field) => interpret(field, job, rules));
+  const reserved = new Set(
+    concepts.flatMap(({ path }) =>
+      ['links.linkedin', 'links.github', 'links.portfolio'].includes(path)
+        ? [profile.links?.[path.slice(6)]]
+        : []
+    )
+  );
   const resolveOne = (field, index) => {
     const base = { index, label: fold(field.label), required: field.required, type: field.type };
     if (field.when) {
@@ -439,10 +465,7 @@ export function resolveFields(
       if (!parent || parent.state !== 'filled' || key(parent.value) !== key(field.when.equals))
         return { ...base, state: 'inactive', reason: 'A prerequisite was not satisfied' };
     }
-    const concept = interpret(field, job, {
-      ...policy,
-      optionalFields: profile.preferences.optionalFields,
-    });
+    const concept = concepts[index];
     if (concept.skip) return { ...base, state: 'skipped', reason: concept.skip };
     const manual = (reason) => ({ ...base, state: 'manual', reason });
     if (concept.manual) return manual(concept.manual);
@@ -512,6 +535,26 @@ export function resolveFields(
       delete concept.path;
     }
     if (concept.path === 'file') return { ...base, state: 'attachment', source: 'reviewed-resume' };
+    if (['links.generic', 'links.choice'].includes(concept.path)) {
+      if (!['text', 'long'].includes(field.type) || field.options.length)
+        return manual('Check the website control type');
+      const used = new Set(resolved.filter((v) => v.state === 'filled').map((v) => v.value));
+      const kind = orderedLinks(profile.preferences.linkOrder).find((name) => {
+        const value = profile.links?.[name];
+        return (
+          value &&
+          !used.has(value) &&
+          !reserved.has(value) &&
+          (concept.path !== 'links.choice' || name !== 'linkedin') &&
+          !profile.preferences.avoid.some((s) => key(value).includes(key(s)))
+        );
+      });
+      if (!kind)
+        return field.required
+          ? manual('No distinct approved website available')
+          : { ...base, state: 'skipped', reason: 'No additional approved website' };
+      concept.path = 'links.' + kind;
+    }
     if (concept.path) {
       const value = concept.path.split('.').reduce((obj, k) => obj?.[k], profile);
       if (

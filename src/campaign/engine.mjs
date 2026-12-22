@@ -1,3 +1,4 @@
+import { routePlanner, executionOrder } from './routing.mjs';
 import { assert, key, now, hash, distinct } from '../common/safety.mjs';
 import { forProfession } from '../profile/schema.mjs';
 import { evidenceHints } from '../profile/projects.mjs';
@@ -38,7 +39,7 @@ export function campaign({
   // Bound cached fits to the posting, date, actual policy and approved evidence.
   // No account, form or question state is served from this optimization.
   const epoch = hash([
-    'fit-v10',
+    'fit-v11',
     today,
     effective,
     policy,
@@ -132,6 +133,8 @@ export function campaign({
     const reg = checkpoint.state?.registration;
     if (reg && (!registrations.has(reg.scope) || reg.verifiedUntil)) registrations.set(reg.scope, reg);
   }
+  const laneFor = routePlanner(caps, at),
+    eligible = [];
   const reference = (job) => (job.requisition ? key(job.company) + '|' + key(job.requisition) : null);
   for (const job of unique)
     if (reference(job) && ['already-applied', 'verify-attempt'].includes(tracks[job.id]?.state))
@@ -148,6 +151,15 @@ export function campaign({
       continue;
     }
     if (collision) batch.set(collision, item.id);
+    item.lane = laneFor(job);
+    eligible.push(item);
+  }
+  // Resolve holds and requisition collisions in match order, then allocate
+  // the bounded preparation budget. A review preview cannot displace a fit.
+  const agenda = executionOrder(eligible, policy);
+  agenda.sort((a, b) => Number(a.band === 'review') - Number(b.band === 'review'));
+  for (const item of agenda) {
+    const job = index.get(item.id);
     const preview =
       item.band === 'review' &&
       previews[job.id] === job.version &&
@@ -253,6 +265,7 @@ export function safeOverview(batch, { limit = 50, offset = 0, status, band, quer
           synthetic,
           band,
           score,
+          lane,
           status,
           reason,
           evaluation,
@@ -266,6 +279,7 @@ export function safeOverview(batch, { limit = 50, offset = 0, status, band, quer
           synthetic,
           band,
           score,
+          lane,
           status,
           reason,
           packet,

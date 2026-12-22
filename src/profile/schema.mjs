@@ -190,7 +190,16 @@ export const preferencesSchema = z
     avoid: z.array(nonempty(70)).max(30).default([]),
     maxBullets: z.number().int().min(1).max(4).default(3),
     includeOptionalLinks: z.boolean().default(false),
-    optionalFields: z.enum(['required-only', 'useful-links', 'useful-evidence']).default('required-only'),
+    // Optional for compatibility with older stored candidate snapshots.
+    linkOrder: z
+      .array(z.enum(['portfolio', 'github', 'linkedin']))
+      .min(1)
+      .max(3)
+      .refine((v) => new Set(v).size === v.length)
+      .optional(),
+    optionalFields: z
+      .enum(['required-only', 'useful-links', 'useful-evidence'])
+      .default('required-only'),
   })
   .strict();
 export const preferencePatch = z.strictObject(
