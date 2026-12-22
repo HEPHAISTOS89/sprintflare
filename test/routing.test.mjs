@@ -220,7 +220,7 @@ test('required references exclude even a high fit before allocation, preview or 
     const result = campaign({
       ...state,
       jobs: [job],
-      policy: criteria({ level: 4 }),
+      policy: criteria({ level: 4, references: 'exclude-required' }),
       previews: { [job.id]: job.version },
     });
     const [r] = result.results;
@@ -250,7 +250,7 @@ test('posting-level requirements are binding, not future checks, legal notices o
     ['Please provide a resume. References are optional.', false],
   ]) {
     const job = mk(22, 'none', { description: mk(22, 'none').description + ' ' + text });
-    const item = campaign({ ...state, jobs: [job] }).results[0];
+    const item = campaign({ ...state, policy: criteria({ references: 'exclude-required' }), jobs: [job] }).results[0];
     assert.equal(
       item.evaluation.blocks.some((b) => b.startsWith('References required')),
       block,

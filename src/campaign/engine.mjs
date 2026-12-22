@@ -40,7 +40,7 @@ export function campaign({
   // Bound cached fits to the posting, date, actual policy and approved evidence.
   // No account, form or question state is served from this optimization.
   const epoch = hash([
-    'fit-v12',
+    'fit-v13',
     today,
     effective,
     policy,
@@ -94,6 +94,10 @@ export function campaign({
             : prior.state === 'verify-attempt'
               ? 'Verify a reported attempt before taking any further step'
               : 'Set aside by the candidate';
+        if (prior.source === 'form-review')
+          record.reason = prior.reason === 'restricted-form'
+            ? 'Restricted form detected. Do not proceed with this application.'
+            : 'Form changed. Review an updated listing before resuming.';
         if (prior.source === 'host') {
           const changed = prior.version !== job.version;
           record.host = { phase: prior.phase, followUp: prior.followUp, changed,
@@ -181,6 +185,8 @@ export function campaign({
     const job = index.get(item.id);
     const preview =
       item.band === 'review' &&
+      !item.evaluation.issueCodes.some(code =>
+        ['requiredField','references','restrictedForm','personalSubmission'].includes(code)) &&
       previews[job.id] === job.version &&
       policy.level >= 2 &&
       !!job.fields.length;

@@ -596,6 +596,12 @@ export class Workspace {
       () => {
         assert(this.db.get('jobs', id), 'Unknown posting.');
         const job = this.db.get('jobs', id);
+        const held = this.db.get('tracks', id);
+        if (held?.source === 'form-review') {
+          if (state === 'skip') return { id, state, source: held.source };
+          assert(state !== 'active' || (job.version !== held.version && job.fields.length),
+            'Review an updated listing and its form before resuming.');
+        }
         assert(!protectedHost(this.db, id), 'Reconcile the protected host observation first.');
         assert(
           !archiveMatches([job], this.db.values('archive'), {})[id],

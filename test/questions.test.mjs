@@ -410,3 +410,34 @@ test('general work permission and sponsorship never answer unrestricted authoriz
       assert.equal(reuse(label, decision).value, undefined);
   }
 });
+
+test('defined sponsorship terms, employer support and ordinary sponsorship have independent memories', () => {
+  const role = { employment: 'internship', title: 'Software Engineer Intern, Summer 2027' };
+  const spec = label => ask(label, {}, role);
+  const apply = (label, decision, options = {}, changes = {}) =>
+    reuse(label, decision, options, { ...role, ...changes });
+  const basic = decisionFor(spec(both), false);
+  assert.equal(one('Will you need sponsorship (including CPT)?').state, 'manual');
+  const asks = [
+    'Will you now or in the future require visa sponsorship (including CPT/OPT)?',
+    'Will you now or in the future require visa sponsorship (e.g. STEM OPT and H-1B)?',
+    'Will you now or in the future require visa sponsorship (including OPT)?',
+    'Will you now or in the future require visa sponsorship (including F-1 CPT)?',
+    'Will you require employer support to obtain or maintain authorization to work in that country? e.g. (work permit)',
+  ];
+  const scopes = asks.map(label => spec(label));
+  assert.deepEqual(scopes.map(q => q?.kind), [...Array(4).fill('defined-sponsorship'), 'employer-support']);
+  assert.equal(new Set(scopes.map(q => q.key)).size, 5);
+  for (const [i, label] of asks.entries()) {
+    assert.equal(apply(label, basic).state, 'ask');
+    const answered = decisionFor(scopes[i], i === 0);
+    assert.equal(apply(label, answered).value, i === 0 ? 'Yes' : 'No');
+    assert.equal(apply(label, answered, {}, { company: 'Other' }).value, undefined);
+    assert.equal(apply(label, answered, {}, { country: 'CA', location: 'Montreal' }).value, undefined);
+    assert.equal(apply(both, answered).state, 'ask');
+    for (const other of asks.filter(x => x !== label)) assert.equal(apply(other, answered).value, undefined);
+    for (const variant of ['Has CPT been issued for this employer?', label + ' and do you agree to our policy?',
+      'Do you require sponsorship (not including CPT)?', 'Do you require sponsorship without CPT?',
+      'Do you need an employer verification letter for CPT?']) assert.equal(apply(variant, answered).value, undefined);
+  }
+});

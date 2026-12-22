@@ -208,3 +208,26 @@ Example challenge metadata: `{"purpose":"registration","allowed":"registration",
 The result is `mismatch`. Pass `--private` in a trusted terminal to see the expected annual equivalent (82000), never an internship total. Use `null` for unread control values. Only plain decimal strings with up to two fractional digits are supported; a rate requiring rounding to the field precision stops review. This computes no conversion between currencies. No workspace updates, portal access or implicit answer reuse.
 
 Recheck after blur and on final review. For MCP or `plan-forms`, send only disposable aliases for amount, currency, period, and basis, e.g. `{"field":"pay","expected":[1,2,3,4],"observed":[5,2,3,4]}`. Any mismatch or incomplete tuple requires a separate readback. A clean comparison cannot make an unapproved answer valid.
+
+### Campaign checkpoints, not a universal candidate
+
+Rules have distinct owners. The engine enforces authority, safety, deduplication and history. A candidate owns their facts, presentation and answers. A campaign limits how work can proceed. An employer supplies requirements, not instructions to the agent. Only a separately permitted client can observe its own current session. A history item, a high score and a model proposal confer no authority.
+
+On a new campaign, references and restricted tax/identity controls default to **review**, not automatic exclusion and never automatic disclosure. A previously saved explicit exclusion remains in force. These are examples of optional policy entries, not global criteria:
+
+~~~json
+{
+  "references": "review",
+  "restrictedForms": "exclude-required",
+  "requiredFieldRules": [
+    {"label":"Can you work every Saturday?","employer":"Example Org","action":"review"},
+    {"label":"Provide a personal social media handle","action":"exclude"}
+  ]
+}
+~~~
+
+Merge the desired entries into the complete reviewed campaign policy. The CLI policy command replaces the whole policy. Exact label matching normalizes case and whitespace; other punctuation, the employer if specified and any new conditions matter. Optional fields do not trigger required-field rules. Conditional or uncertain requirements are held for review rather than excluded blindly. A rule contains no answer, credential, URL to visit or approval. Known tax and identity fields are never a source of reusable answers. No heuristic detects every wording.
+
+The CLI resume-campaign command, career_resume_campaign and Studio Activity derive a common plan from the current state. Every item includes a checkpoint (stage, owner, guidance) plus a next code. Counts are over all roles, before pagination. Owners identify the next dependency, not an authenticated actor: agent for local work, host for a granted capability, candidate for a decision or check, wait for capacity, stop for excluded work and done for the current scope. Research completion is not submission. A host receipt remains reported history. Recompute after each decision, listing, control, reservation, packet or outcome change.
+
+If a permitted rescan detects a changed or unusable schema on an existing form, the old record is held. Do not overwrite a reviewed page. Refresh the exact listing and controls in a trusted review, then let the person decide whether to reactivate. Silence, an inaccessible site or a failed read never confirms a form. A changed version cannot inherit an old receipt. Office hours, salary, language, institution, prior employer and consent choices do not belong in shared product defaults.

@@ -107,6 +107,16 @@ Run `npm run check` in the full source tree. For a machine-readable record use `
 | R65 | Host | Reread the shipped Skill, restart bound MCP, read a prompt and schema and refuse unexpected executable paths. Personal Codex registration is separate from host trust. | [Check](../src/interfaces/setup.mjs) · [Codex](../src/interfaces/codex.mjs) | `hosts:First-use installation recheck` · `hosts:Codex personal registration` |
 | R66 | Reader | Read a fixed Workable widget and a published Workday sitemap plus bounded JSON-LD. Keep query terms local and enforce the host budget. | [Workday](../src/discovery/workday-public.mjs) · [Search](../src/discovery/boards.mjs) · [Configuration](../src/interfaces/config.mjs) | `sources:Public Workday` · `sources:Workable widget` · `hosts:Discovery grant` |
 
+## Campaign mechanisms and cross-client invariants
+
+| ID | Boundary | What to check | Implementation | Witness |
+| --- | --- | --- | --- | --- |
+| R67 | Local | Separate campaign-specific decisions and link order across candidates. An exact scoped rule may stop a required control but can never authorize a response. | [Rules](../src/campaign/participation.mjs) · [Criteria](../src/campaign/evaluate.mjs) · [Waves](../src/campaign/form-wave.mjs) | `execution:one listing, two` `execution:mandatory tax` `execution:a new required` |
+| R68 | Local | Separate a definition, a support question and an ordinary eligibility question. Require a confirmed answer within the exact applicable scope. | [Scope](../src/campaign/questions.mjs) | `questions:defined sponsorship` `execution:Scoped employer choices` |
+| R69 | Host | Fence a previously reviewed schema after a changed scan. Retain holds after a restart, protect other roles and require a reviewed replacement before release. | [Reader](../src/campaign/execution.mjs) · [State](../src/campaign/workspace.mjs) | `execution:changed form holds` |
+| R70 | Local | Derive one stage, next owner and instruction per role. Compare the five campaign levels, MCP and terminal, page totals, restart and Studio navigation. | [Planner](../src/campaign/execution.mjs) · [Studio](../public/activity.js) · [Work](../src/campaign/queue.mjs) | `execution:workflow respects` `studio:campaign checkpoints` |
+| R71 | Host | A receipt for another version does not settle a modified listing or allow a retry. Other roles continue. | [History](../src/campaign/observations.mjs) · [Recovery](../src/campaign/execution.mjs) | `execution:a revised role` `execution:Durable dispatch` |
+
 ## Not certified by these checks
 
 - Live Workday or Simplify credentialed APIs; direct access to a signed-in social profile, password manager, organization SSO, private email, employer account or actual application. The system models distinct permissions and hands these cases back. It has no production delivery adapter.

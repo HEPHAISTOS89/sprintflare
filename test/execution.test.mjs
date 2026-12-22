@@ -749,3 +749,180 @@ test('Chrome review traverses MCP, native frames, popup and an intercepted form 
   assert.equal(w.db.get('host', id).events.length, 1);
   assert(!JSON.stringify(await status()).includes(w.db.get('profile').email));
 });
+
+test('mandatory tax screening and social security inputs stop before drafts, requests or host actions', async (t) => {
+  const fields = ['Social Security Number', 'Last four digits of SSN', 'WOTC Questionnaire',
+    'Work Opportunity Tax Credit screening', 'Enter your S.S.N.'].map(label => ({ label, type: 'text', required: true }));
+  const jobs = fields.map((f, i) => offer(930 + i, { fields: [...basic, f] }));
+  jobs.push(offer(940, { description: 'Applicants must complete the WOTC questionnaire to apply for this paid summer internship.' }));
+  const optional = offer(941, { fields: [...basic, { ...fields[2], required: false }] });
+  const later = offer(942, { description: 'We build Python APIs. A Social Security number is required after hire for payroll only.' });
+  const undecided = offer(943, { fields: [...basic, { ...fields[0], required: null }] });
+  const { w } = setup(t, { jobs: [...jobs, optional, later, undecided], policy: { level: 2, restrictedForms: 'exclude-required' } });
+  const run = w.run({ persist: false });
+  const row = j => run.results.find(r => r.id === j.id);
+  const host = { ...permissions(w), scan() { throw Error('unexpected'); } };
+  const { call } = await client(t, w, host);
+  for (const { id } of jobs) host.allow(id, 'scan', 'authenticate');
+  const ids = jobs.map(j => j.id);
+  const scan = await call('scan_forms', { ids, source: 'host' });
+  assert.equal(scan.requests, 0);
+  assert(scan.items.every(r => r.status === 'restricted-form'));
+  assert.equal((await call('resolve_questions', { ids })).groups.length, 0);
+  for (const job of jobs) {
+    assert.equal(row(job).band, 'excluded');
+    assert.equal(row(job).fields.length, 0);
+    assert.equal((await call('authenticate', { id: job.id })).status, 'restricted-form');
+  }
+  assert.equal(row(undecided).band, 'review');
+  assert.equal(row(optional).fields.at(-1).state, 'skipped');
+  assert(!row(later).evaluation.blocks.length);
+});
+
+test('changed form holds survive restart without replacing the approved schema or freezing another job', async (t) => {
+  const jobs = [offer(961), offer(962), offer(963)];
+  const { w, home } = setup(t, { jobs });
+  const host = { ...permissions(w), scan: async ({ id }) => ({ posting: id, fields: id === jobs[1].id ?
+    basic : [...basic, { label: id === jobs[0].id ? 'New question' : 'SSN', required: true, type: 'text' }] }) };
+  const ids = jobs.map(j => j.id);
+  for (const id of ids) host.allow(id, 'scan');
+  const { call } = await client(t, w, host);
+  const results = (await call('scan_forms', { ids, source: 'host' })).items;
+  assert.deepEqual(ids.map(id => results.find(r => r.id === id).status), ['changed','matched','restricted-form']);
+  const restarted = new Workspace(home);
+  t.after(() => restarted.close());
+  const rows = () => resumeCampaign(restarted).items;
+  for (const index of [0,2]) {
+    const id = ids[index];
+    assert.equal(restarted.db.get('jobs', id).version, jobs[index].version);
+    assert.equal(rows().find(x => x.id === id).next, 'hold');
+    assert.throws(() => restarted.track(id, 'active', true), /updated listing/);
+    assert.equal((await call('submit_application', { id })).status, 'hold');
+  }
+  assert.notEqual(rows().find(x => x.id === ids[1]).next, 'hold');
+  restarted.ingest([offer(961, { fields: [...basic, select('New question')] })], { replace: true });
+  assert.equal(rows().find(x => x.id === ids[0]).next, 'hold');
+  restarted.track(ids[0], 'active', true);
+  assert.notEqual(rows().find(x => x.id === ids[0]).next, 'hold');
+});
+
+test('one listing, two private policies: answers, holds, reference choices and preferences cannot cross workspaces', async t => {
+  const { sample } = await import('../src/simulation/fixtures.mjs');
+  const { criteria } = await import('../src/campaign/evaluate.mjs');
+  const label = 'Can you travel every week?';
+  const other = offer(872, { company: 'Another', fields: [select(label)] });
+  const target = offer(871, { fields: [select(label)] });
+  const reference = offer(873, { fields: [{ label: 'Reference 1: email', type: 'text', required: true }] });
+  const restricted = offer(874, { fields: [{ label: 'WOTC questionnaire', type: 'text', required: true }] });
+  const optional = offer(875, { fields: [{ ...select(label), required: false }] });
+  const website = offer(876, { fields: [{ label: 'Relevant website', type: 'url', required: true }] });
+  const jobs = [target, other, reference, restricted, optional, website];
+  const rule = { employer: target.company, label, action: 'exclude' };
+  const profile = sample();
+  const links = { github:'https://github.com/example', portfolio:'https://portfolio.example.org/' };
+  const a = setup(t, { jobs, profile: { ...profile, links }, policy: { level: 2, references:'exclude-required',
+    restrictedForms:'exclude-required', requiredFieldRules:[rule] } });
+  const b = setup(t, { jobs, profile: { ...profile, name: 'Jamie Gray', links,
+    preferences: { ...profile.preferences, linkOrder:['github','portfolio','linkedin'] } }, policy: {level: 2} });
+  const clientA = await client(t, a.w), clientB = await client(t, b.w);
+  const row = (w, j) => w.run({persist:false}).results.find(r => r.id === j.id);
+  for (const job of [target, reference, restricted]) {
+    assert.equal(row(a.w, job).band, 'excluded');
+    assert.deepEqual(row(a.w, job).fields, []);
+  }
+  for (const job of [reference, restricted]) assert.equal(row(b.w, job).band, 'review');
+  assert.equal(row(a.w, other).fields[0].state, 'ask');
+  assert.equal(row(a.w, optional).fields[0].state, 'skipped');
+  assert.equal(row(a.w, website).fields[0].value, links.portfolio);
+  assert.equal(row(b.w, website).fields[0].value, links.github);
+  const ids = [target.id];
+  const blocked = await clientA.call('resolve_questions', {ids});
+  assert.equal(blocked.items[0].checkpoint.owner, 'stop');
+  assert.equal(blocked.groups.length, 0);
+  const { groups } = await clientB.call('resolve_questions', {ids});
+  assert.equal(groups.length, 1);
+  b.w.answer([{key:groups[0].key, value:'Yes'}], true);
+  assert.equal(row(b.w, target).fields[0].value, 'Yes');
+  assert.equal(a.w.state().decisions.length, 0);
+  assert.equal((await clientA.call('resolve_questions', {ids})).groups.length, 0);
+  const wave = async c => (await c.call('environment', { inventory:{}, forms:{transport:'shared-focus',
+    items:[{id:target.id,phase:'draft',tab:1,access:'public'}]} })).wave;
+  assert.equal((await wave(clientA)).next.length, 0);
+  assert.equal((await wave(clientB)).next.length, 1);
+  for (const bad of [[rule,rule],[{...rule,action:'accept'}],[{...rule,answer:'yes'}]])
+    assert.throws(() => criteria({requiredFieldRules:bad}));
+});
+
+test('workflow respects all five levels and reconciles owners across MCP, CLI, paging and restart', async t => {
+  const { root } = await import('../src/common/safety.mjs');
+  const jobs = [offer(981, { fields:[], login:'new' }), offer(982), offer(983, { login:'mfa' })];
+  for (const level of [0,1,2,3,4]) {
+    const {w,home} = setup(t, {jobs,policy:{level}});
+    let scans=0;
+    const portal = {...permissions(w),scan:async ({id}) => {scans++;return {posting:id,fields:basic};}};
+    portal.allow(jobs[0].id,'scan');
+    const {call} = await client(t,w,portal);
+    const before = w.db.revision();
+    const full = await call('resume_campaign',{});
+    assert.equal(full.level,level);
+    assert.equal(Object.values(full.ownership).reduce((x,y)=>x+y,0),jobs.length);
+    assert.deepEqual((await call('resume_campaign',{limit:1})).ownership,full.ownership);
+    assert.equal(w.db.revision(),before);
+    assert(full.advisoryOnly);
+    if (level < 2) {
+      assert(full.items.every(i=>i.next===(level?'prepare':'research')));
+      const result=await call('scan_forms',{ids:[jobs[0].id],source:'host'});
+      assert.equal(result.items[0].status,'check-policy');
+      assert.equal(scans,0);
+    } else {
+      assert.equal(full.items.find(i=>i.id===jobs[0].id).checkpoint.owner,'host');
+      assert.equal(full.items.find(i=>i.id===jobs[2].id).checkpoint.owner,'candidate');
+    }
+    const cli = spawnSync(process.execPath,[join(root,'bin/sprintflare.mjs'),'resume-campaign','--home',home],{ encoding:'utf8' });
+    assert.equal(cli.status,0,cli.stderr);
+    assert.deepEqual(JSON.parse(cli.stdout),full);
+    const copy = new Workspace(home,{readOnly:true});
+    try {assert.deepEqual(resumeCampaign(copy),full);}finally{copy.close();}
+  }
+});
+
+test('a revised role does not inherit an old receipt or grant; one held role never consumes independent work', async t => {
+  const received = offer(985);
+  const active = offer(986);
+  const {w} = setup(t,{jobs:[received,active]});
+  const event = { id:received.id, version:received.version, kind:'portal-receipt', document:'b'.repeat(64),
+    seq:1, observedAt:'2024-02-01T00:00:00Z' };
+  w.observe({workspace:w.db.workspaceId,events:[event]}, true);
+  assert.equal(resumeCampaign(w).totals.received,1);
+  const changed = offer(985, {title:'Software Analyst Intern, Summer 2027'});
+  w.ingest([changed], {replace:true});
+  const plan=resumeCampaign(w, {limit:1});
+  assert.equal(plan.items[0].id,active.id);
+  assert.equal(plan.totals['version-review'],1);
+  assert.equal(plan.totals.received,undefined);
+  const portal = { ...permissions(w),verify_submission:async()=>{throw Error('not allowed');} };
+  portal.allow(changed.id,'verify_submission');
+  const {call}=await client(t,w,portal);
+  assert.equal((await call('verify_submission',{id:changed.id})).status,'version-review');
+  assert.equal(w.observed(received.id).item.sequence,1);
+  assert.equal(w.observed(received.id).item.phase,'received');
+});
+
+test('a new required control changes campaign routing, optional and conditional controls do not inherit an exclusion', async t => {
+  const label='Are you available on weekends?';
+  const jobs=[offer(990,{fields:[]}),offer(991,{fields:[select('Other'),{...select(label),when:{ field:0, equals:'Yes' }}]})];
+  const {w}=setup(t,{jobs,policy:{level:2,requiredFieldRules:[{label,action:'exclude'}]}});
+  const portal={...permissions(w),scan:async({id})=>({posting:id,fields:[select(label)]})};
+  const {call}=await client(t,w,portal);
+  const [direct, conditional] = jobs;
+  assert.equal(w.run({persist:false}).results.find(x=>x.id===conditional.id).band,'review');
+  portal.allow(direct.id,'scan');
+  const ids=[direct.id];
+  const batch=await call('scan_forms',{ids,source:'host'});
+  assert.equal(batch.items[0].status,'policy-field');
+  assert.equal((await call('resolve_questions',{ids})).items[0].checkpoint.owner,'stop');
+  assert.equal(w.queue().counts.ready,0);
+  w.policy({level:2},true);
+  assert.equal((await call('resolve_questions',{ids})).groups.length,1);
+  assert.equal(w.state().decisions.length,0);
+});
