@@ -90,3 +90,19 @@ A host may have a separately authorized workflow outside Sprintflare. **An obser
 An `attempt` or `verification-required` event freezes further work, including new draft reservations. Neither is a confirmation. Never retry a timeout, lost connection, empty inbox or disabled button. Only an explicit, reviewed field-level failure that proves no receipt can be logged as `validation-blocked`; another attempt can then be **recorded** after correction, never performed by this command. Match the employer, posting, account, document and timing before reporting a `portal-receipt` or `email-receipt`. A receipt may be the first historical observation if no earlier attempt was recorded. A generic `related-email` can supplement a portal receipt but never establish one alone. A `follow-up` remains open until `follow-up-done`; it is not another application.
 
 For an offline pre-import check, the library's `replayObservations(normalizedJobs, events)` returns status tracks and counters without access to any workspace. Pass the tracks to a **fresh** campaign evaluation. This does not replace the bound import or any existing candidate or archive restrictions. Personal submission and no-assistance language is a reason for individual review; a missing phrase is not permission.
+
+### Contention and form readback
+
+`career_environment` accepts optional `forms` review signals. Its advice respects recorded workspace holds, does not open a tab and never authorizes an action. Supply the last twelve readings, oldest first. When a host reports a timeout, busy state or mismatch, only one review may proceed until three clean readbacks. Do not count elapsed time or an accepted command as readback. The host retains history across calls. The stateless library (`planFormWave`) accepts tracks separately. The offline CLI (`plan-forms FILE`) does **not** read workspace history. Neither is a lease; the host remains responsible for exclusive ownership. Set `order: "given"` to honor an explicit user ranking instead of the default public-first order. An unassigned tenant is exclusive. One file:
+```json
+{
+  "transport": "independent-tabs",
+  "recent": ["timeout", "read-back"],
+  "items": [
+    {"id":"aaaaaaaaaaaaaaaaaaaaaaaa","tab":1,"tenant":1,"access":"public","phase":"draft","differences":["location"]},
+    {"id":"bbbbbbbbbbbbbbbbbbbbbbbb","tab":2,"tenant":2,"access":"public","phase":"draft"},
+    {"id":"cccccccccccccccccccccccc","tab":3,"tenant":3,"access":"session","phase":"attempt"}
+  ]
+}
+```
+This returns readback on the first row, postpones the second and holds the third for reconciliation. Use temporary integer aliases for tabs and tenants. The server does not infer isolation or attest receipt; mark activity in an external host separately.

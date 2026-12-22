@@ -1,3 +1,4 @@
+export { planFormWave } from './campaign/form-wave.mjs';
 export { Workspace } from './campaign/workspace.mjs';
 export { criteria, evaluate, countriesOf, requirementsFor, postedPay } from './campaign/evaluate.mjs';
 export { screening } from './campaign/screening.mjs';

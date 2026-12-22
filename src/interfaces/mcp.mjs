@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { assert, safeMessage } from '../common/safety.mjs';
+import { planFormWave, formWave } from '../campaign/form-wave.mjs';
 import { screening, screeningLanes } from '../campaign/screening.mjs';
 import { campaign, safeOverview, safeDetail } from '../campaign/engine.mjs';
 import { environment, hostContext, hostInventory, selectRoute } from '../simulation/environment.mjs';
@@ -199,14 +200,15 @@ export function createBridge(
   );
   tool(
     'environment',
-    'Preview a host-reported inventory and the simulated route. Pass tool names only, no secrets, messages, URLs or user identifiers.',
-    { inventory: hostContext, id: id.optional() },
-    ({ inventory, id }) => {
+    'Preview a simulated route or plan a non-executing form review wave. Use opaque listing IDs, local slot numbers and categories only. No values, secrets, messages, URLs or user identifiers.',
+    { inventory: hostContext, id: id.optional(), forms: formWave.optional() },
+    ({ inventory, id, forms }) => {
       const discovered = hostInventory(inventory),
         job = id ? w.db.get('jobs', id) : null;
       if (id) assert(job && !job.warnings.length, 'Unknown or quarantined posting.');
       return {
         capabilities: environment(discovered),
+        ...(forms ? { wave: w.db.read(() => planFormWave(forms, w.db.map('tracks'))) } : {}),
         advisoryRoute: job ? selectRoute(job, discovered) : null,
         saved: false,
         note: 'This is a scoped preview, not authorization or evidence of a real login.',
