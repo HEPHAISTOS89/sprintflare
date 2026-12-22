@@ -1655,6 +1655,78 @@ function themeEditor(p) {
   section.append(options, fields, button('Review design cue', 'secondary', save));
   return accordion('School and employer colors', section);
 }
+function websiteEditor() {
+  const section = div('info');
+  const box = accordion('Professional websites', section);
+  if (data.handoff && !data.handoff.mismatch) {
+    section.append(el('p', 'sub', 'Review the pending campaign history in Opportunities before changing the profile.'));
+    return box;
+  }
+  box.addEventListener('toggle', async () => {
+    if (!box.open || section.childNodes.length) return;
+    section.append(el('p', 'sub', 'Reading saved websites…'));
+    try {
+      const saved = await get('websites');
+      if (saved.revision !== data.revision) throw new Error('Refresh before editing your websites.');
+      const labels = { portfolio: 'Portfolio', github: 'GitHub', linkedin: 'LinkedIn' };
+      const inputs = {};
+      const list = div('websites');
+      const label = (caption, input) => {
+        input.setAttribute('aria-label', caption);
+        list.append(el('label', '', caption, input));
+      };
+      for (const [key, caption] of Object.entries(labels)) {
+        const field = el('input', 'field');
+        field.type = 'url';
+        field.autocomplete = 'off';
+        field.maxLength = 1024;
+        field.spellcheck = false;
+        field.value = saved.links[key] || '';
+        field.placeholder = 'https://…';
+        inputs[key] = field;
+        label(caption, field);
+      }
+      const order = el('select', 'field');
+      for (const a of Object.keys(labels)) for (const b of Object.keys(labels)) {
+        if (a === b) continue;
+        const keys = [a, b, ...Object.keys(labels).filter((k) => k !== a && k !== b)];
+        const option = el('option', '', keys.map((k) => labels[k]).join(' → '));
+        option.value = keys.join(',');
+        option.selected = option.value === saved.linkOrder.join(',');
+        order.append(option);
+      }
+      label('Preferred order', order);
+      const extras = choose(['required-only', 'useful-links', 'useful-evidence'], saved.optionalFields);
+      ['Required fields only', 'Also useful websites', 'Also websites, awards and languages']
+        .forEach((text, i) => { extras.options[i].textContent = text; });
+      label('Optional form fields', extras);
+      const review = button('Review websites', 'secondary', () => {
+        const links = Object.fromEntries(Object.entries(inputs).map(([k, e]) => [k, e.value.trim()]));
+        const changes = Object.keys(labels).filter((k) => links[k] !== (saved.links[k] || ''))
+          .map((k) => labels[k] + ': ' + (links[k] || 'Remove saved link'));
+        if (order.value !== saved.linkOrder.join(',')) changes.push('Priority: ' + order.selectedOptions[0].textContent);
+        if (extras.value !== saved.optionalFields) changes.push('Forms: ' + extras.selectedOptions[0].textContent);
+        if (!changes.length) return notify('No website settings changed.');
+        const next = { links, linkOrder: order.value.split(','), optionalFields: extras.value, approved: true };
+        confirm('Update your websites?', changes.join('\n') +
+          '\n\nThis may change future resumes and form drafts. Earlier applications will not be changed or resent.',
+          'Save websites', () => {
+            if (saved.revision !== data.revision) return notify('Refresh and review your websites again.', true);
+            return change('websites', next, 'Website settings saved locally.');
+          });
+      });
+      section.replaceChildren(
+        el('p', 'sub', 'Use direct public profile links with no tracking. Clear an address to remove it.'),
+        list,
+        el('p', 'sub', 'Named fields keep their requested link. This order applies to general slots and resume links unless overridden for a profession. Optional checkboxes stay blank.'),
+        review
+      );
+    } catch (e) {
+      section.replaceChildren(el('p', 'sub', e.message));
+    }
+  });
+  return box;
+}
 function memory() {
   const page = div('scroll'),
     p = data.person;
@@ -1748,6 +1820,7 @@ function memory() {
     el('h2', 'subhead', 'Resume preferences'),
     prefs,
     button('Review changes', 'secondary', propose),
+    ...(data.demo ? [] : [websiteEditor()]),
     themeEditor(p)
   );
   const env = data.capabilities;

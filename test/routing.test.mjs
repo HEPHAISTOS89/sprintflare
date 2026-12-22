@@ -129,6 +129,67 @@ test('generic links follow candidate preference then defaults, reserve typed fie
   assert.equal(fields(['Website'], {}, { github: links.github })[0].value, links.github);
   assert.equal(fields(['LinkedIn'], { linkOrder: order })[0].value, links.linkedin);
 });
+test('active website allocation respects required slots, length, typed repeats and hidden controls', () => {
+  const only = { portfolio: links.portfolio };
+  const req = { label: 'Website', required: true };
+  const mandatory = fields(['Website', req], {}, only);
+  assert.deepEqual(mandatory.map((x) => x.state), ['skipped', 'filled']);
+  assert.equal(mandatory[1].value, links.portfolio);
+  const typed = fields(['Portfolio', 'Portfolio', { ...req, label: 'Portfolio' }]);
+  assert.deepEqual(typed.map((x) => x.state), ['skipped', 'skipped', 'filled']);
+  assert.deepEqual(fields([req, req], {}, only).map((x) => x.state), ['filled', 'manual']);
+  const hidden = fields([req, { ...req, label: 'Name' },
+    { ...req, label: 'Portfolio', when: { field: 1, equals: 'Different' } }]);
+  assert.equal(hidden[0].value, links.portfolio);
+  assert.equal(hidden[2].state, 'inactive');
+  const conditional = fields([req, { ...req, label: 'GitHub', when: { field: 0, equals: links.portfolio } },
+    { ...req, label: 'LinkedIn', when: { field: 1, equals: links.github } }]);
+  assert.deepEqual(conditional.map((x) => x.value), [links.portfolio, links.github, links.linkedin]);
+  const long = { ...links, portfolio: 'https://work.example.org/long-example' };
+  assert.equal(fields([{ ...req, limit: links.github.length }], {}, long)[0].value, links.github);
+  assert.equal(fields([{ ...req, type: 'checkbox', label: 'GitHub' }])[0].state, 'manual');
+  const alias = { portfolio: links.portfolio, github: links.portfolio.slice(0, -1) };
+  assert.equal(fields(['Website', 'GitHub'], {}, alias).filter((x) => x.value).length, 1);
+  assert.equal(fields(Array(150).fill('Website')).filter((x) => x.value).length, 3);
+});
+
+test('website optimum matches exhaustive assignment on three control forms, independently of field order', () => {
+  const options = [
+    ['Website', Object.keys(links)], ['LinkedIn', ['linkedin']], ['GitHub', ['github']],
+    ['Portfolio', ['portfolio']], ['Website / GitHub', ['portfolio', 'github']],
+  ].flatMap(([label, names]) => [false, true].map((required) => ({ label, names, required })));
+  // Every admissible assignment, including blanks. Compare the four
+  // priorities lexicographically, without using the implementation score.
+  const tally = (inputs, chosen) => {
+    const counts = [0, 0, 0, 0];
+    inputs.forEach(({ required, names }, i) => {
+      if (!chosen[i]) return;
+      assert.ok(names.includes(chosen[i]));
+      counts[required ? 0 : 2]++;
+      if (names.length === 1) counts[required ? 1 : 3]++;
+    });
+    return counts.join('');
+  };
+  for (const a of options) for (const b of options) for (const c of options) {
+    const inputs = [a, b, c];
+    let best = '0000';
+    function visit(chosen) {
+      if (chosen.length === inputs.length) {
+        const result = tally(inputs, chosen);
+        if (result > best) best = result;
+        return;
+      }
+      for (const value of [null, ...inputs[chosen.length].names])
+        if (!value || !chosen.includes(value)) visit([...chosen, value]);
+    }
+    visit([]);
+    const actual = fields(inputs.map(({ label, required }) => ({ label, required })));
+    const names = actual.map((x) => x.source?.split('.').at(-1));
+    assert.equal(new Set(names.filter(Boolean)).size, names.filter(Boolean).length);
+    assert.equal(tally(inputs, names), best);
+  }
+});
+
 test('no optional permission, no URL guess, no sensitive substitutes or external actions', () => {
   assert.equal(fields(['Website'], { optionalFields: 'required-only' })[0].state, 'skipped');
   assert.equal(fields(['GitHub or portfolio link'], {}, { linkedin: links.linkedin })[0].state, 'skipped');

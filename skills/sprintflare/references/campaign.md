@@ -34,6 +34,8 @@ Only within an explicitly selected private workspace: `context`, `list`, `inspec
 
 ## Form review waves
 
+When reviewing website controls, inspect all active fields before proposing any link. Reserve scarce compatible URLs for required fields first. Fill dedicated slots only with the requested kind. Do not let an optional earlier slot consume the one address that fits a required field. Check length, contact type and duplicates after each conditional change. Use the person's preferences for ties. Direct the person to **Memory → Professional websites** in personal Studio to edit URLs or change optional placement. No optional marketing box is authorized by a link preference.
+
 If a public link is withheld, do not guess a selector or reuse a nearby posting's address. Reconcile the exact vacancy with its original public source. For every tab, compare the destination, employer, title and requisition again after redirects. Matching the employer or even the path alone is insufficient.
 
 When a host reports several forms, pass only the categories in `career_environment.forms` with the existing inventory. Use the exact listing IDs, numbered tab aliases, and one tenant alias per shared portal identity. Do not pass form values or tab URLs. Use shared-focus for native controls, key input and file pickers. Treat a timeout as a request to inspect visible state, never as proof a field or a click failed. Include the timeout both in recent history and as a difference on the affected draft. Do not silently drop outstanding discrepancies.

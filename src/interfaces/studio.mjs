@@ -1,5 +1,6 @@
 import { reviewPosting, reviewable } from './posting.mjs';
 import { listingLink } from '../discovery/jobs.mjs';
+import { readWebsites, saveWebsites } from './websites.mjs';
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
@@ -266,6 +267,7 @@ export async function serveStudio(w, { handoff } = {}) {
           if (path !== '/api/data') return json(res, 404, { error: 'Review the first profile first.' });
           return json(res, 200, { ...onboardingReview(w.db, true), day: now().slice(0, 10) });
         }
+        if (path === '/api/websites') return json(res, 200, readWebsites(w.db));
         const { state, batch } = load();
         if (path === '/api/data') {
           const result = w.db.read(() => {
@@ -352,6 +354,12 @@ export async function serveStudio(w, { handoff } = {}) {
             200,
             decideProfile(w.db, input.id, input.action, input.approved, input.revision)
           );
+        }
+        if (path === '/api/websites') {
+          assert(!history?.preview(), 'Review the pending campaign history before changing this profile.');
+          const result = saveWebsites(w.db, input);
+          cache = null;
+          return json(res, 200, result);
         }
         if (path === '/api/handoff') {
           assert(history, 'Start Studio with a private campaign history file first.');

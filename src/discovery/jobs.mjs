@@ -32,7 +32,7 @@ export const question = z
     label: z.string().trim().min(1).max(700),
     required: z.boolean().nullable().default(null),
     type: z
-      .enum(['text', 'long', 'select', 'radio', 'number', 'date', 'checkbox', 'file', 'email'])
+      .enum(['text', 'long', 'select', 'radio', 'number', 'date', 'checkbox', 'file', 'email', 'url'])
       .default('text'),
     options: z.array(short).max(100).default([]),
     limit: z.number().int().min(1).max(20000).optional(),
