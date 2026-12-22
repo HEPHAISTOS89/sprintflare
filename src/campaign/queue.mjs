@@ -1,4 +1,5 @@
 import { assert, hash } from '../common/safety.mjs';
+import { executionOrder } from './routing.mjs';
 import { campaign, skipBands } from './engine.mjs';
 import { dependencies } from '../resume/packet.mjs';
 import { claim, stopWork, obstruction, workLimits } from './reservations.mjs';
@@ -23,7 +24,7 @@ function plan(state, batch = campaign(state)) {
   const jobs = new Map(state.jobs.map((j) => [j.id, j]));
   const counts = { eligible: 0, current: 0, ready: 0, active: 0, blocked: 0, outside: 0 };
   const work = [];
-  for (const row of batch.results) {
+  for (const row of executionOrder(batch.results, state.policy)) {
     if (!selected(row)) {
       counts.outside++;
       continue;
@@ -45,6 +46,7 @@ function plan(state, batch = campaign(state)) {
       digest,
       info: {
         id: row.id,
+        lane: row.lane,
         status,
         previous: row.packet.state,
         ...(status === 'active' ? { until: new Date(entry.until).toISOString() } : {}),

@@ -50,6 +50,9 @@ requirements          page composition           disconnected receipts
 
 ## Orchestration under failure
 
+The shortlist remains sorted by fit. After evidence, duplicate and eligibility checks, the scheduling lane controls the review budget and the shared queue. The default `direct-first` policy favors no-account forms, then matching sessions, unknowns requiring inspection, sign-in, verification, new accounts and human gates. The `ranked` override retains match order. A portal or employer is not a session. Scope is checked by employer, tenant, identity, browser, expiry and conflicts. A reported session is advisory only. No execution preference unlocks a connector or changes the simulation boundary.
+
+
 The durable records are authoritative; an offset or chat transcript is not. [Setup](../src/interfaces/setup.mjs) verifies a host launch before creating a private kit. A workspace binding rejects a different database under the same path. Capability negotiation is advisory, never permission. Explicit opt-ins and the active policy constrain the tools. A read-only server also opens the store read-only.
 
 The [queue](../src/campaign/queue.mjs) derives eligible work from current inputs and packet state. A selection pins the workspace, input generation, UTC day and job IDs. Draft workers [claim a job](../src/campaign/reservations.mjs) in a short transaction, render outside the lock and check the owner, lease, prior version and input generation on publication. A stale worker cannot publish over a newer result. Up to four such leases can coexist per local workspace. Leases expire after 120 seconds. Three abandoned attempts hold that item for explicit review. A failed document does not block an unrelated role.

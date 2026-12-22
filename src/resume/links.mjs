@@ -14,10 +14,13 @@ export function destination(input) {
   );
   return target;
 }
-export function contactLinks(links, avoid) {
+export const orderedLinks = (preferred = []) => [
+  ...new Set([...preferred, 'portfolio', 'github', 'linkedin']),
+];
+export function contactLinks(links, avoid, preferred) {
   const seen = new Set(),
     out = [];
-  for (const kind of ['portfolio', 'github', 'linkedin']) {
+  for (const kind of orderedLinks(preferred)) {
     const input = links?.[kind];
     if (!input || avoid(input)) continue;
     const href = destination(input),
