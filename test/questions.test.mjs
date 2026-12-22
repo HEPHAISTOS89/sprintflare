@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { sample, exampleJob, demoPolicy } from '../src/simulation/fixtures.mjs';
 import { resolveFields, decisionFor, groupQuestions } from '../src/campaign/questions.mjs';
 import { criteria } from '../src/campaign/evaluate.mjs';
+import { reviewAnnualBasePay } from '../src/campaign/pay.mjs';
 const p = sample(),
   policy = demoPolicy();
 const f = (label, obj = {}) => ({ type: 'radio', options: ['Yes', 'No'], label, required: true, ...obj });
@@ -127,6 +128,47 @@ test('compensation never silently converts values, periods, employers or currenc
   assert.equal(reuse(label, d, pay, { company: 'Other' }).state, 'ask');
   assert.equal(reuse('Expected compensation', d, pay).state, 'ask');
   assert.equal(reuse('Expected salary (GBP)', d, pay).state, 'manual');
+});
+test('annual pay labels check the stated period, options and basis before matching memory', () => {
+  const field = { type: 'number', options: [], unit: 'year', currency: 'USD' };
+  const label = 'Expected annual base salary (USD)';
+  const answer = decisionFor(ask(label, field), 50000);
+  assert.equal(answer.kind, 'compensation');
+  assert.equal(reuse('Desired annualised salary', answer, field).value, '50000');
+  assert.equal(reuse('Desired annualized compensation', answer, field).state, 'ask');
+  assert.equal(reuse('Expected annual base compensation', answer, field).value, '50000');
+  assert.equal(reuse(label, answer, { ...field, unit: 'hour' }).state, 'manual');
+  assert.equal(reuse(label, answer, { ...field, type: 'checkbox' }).state, 'manual');
+  assert.equal(reuse(label, answer, { ...field, options: ['One', 'Two'] }).state, 'manual');
+  assert.equal(reuse('Expected monthly salary', answer, field).state, 'manual');
+  assert.equal(reuse('Expected total internship pay', answer, field).state, 'ask');
+  assert.equal(reuse(label, answer, { ...field, required: false }).state, 'skipped');
+});
+test('annual pay review is scoped, refuses ranges and never silently rounds or grants authority', () => {
+  const scope = { country: 'US', currency: 'USD', employment: 'internship' };
+  const agreement = { ...scope, approved: true, hoursPerYear: 2000, purpose: 'required-annual-base-equivalent' };
+  const field = { ...scope, type: 'number', required: true, unit: 'year', basis: 'base', decimals: 0 };
+  const input = { hourly: '42', observed: '84000', agreement, field };
+  const check = (change) => reviewAnnualBasePay({ ...input, ...change });
+  assert.deepEqual(check({}), {
+    advisoryOnly: true, authorized: false, basis: 'annual-base-equivalent', result: 'matched',
+  });
+  assert.equal(check({ observed: null }).result, 'unread');
+  for (const observed of ['4248', '42-48', '84,000', '8400', '84000 USD', '8.4e4', ''])
+    assert.equal(check({ observed }).result, 'mismatch');
+  for (const value of ['42 to 48', '0', '1,240', '34.111', '1e2', 42, -5])
+    assert.throws(() => check({ hourly: value }));
+  for (const change of [{ approved: false }, { hoursPerYear: 0 }, { country: 'CA' },
+    { employment: 'full_time' }, { currency: 'CAD' }, { purpose: 'total' }])
+    assert.throws(() => check({ agreement: { ...agreement, ...change } }));
+  for (const change of [{ unit: 'hour' }, { basis: 'total' }, { required: false }, { type: 'text' }])
+    assert.throws(() => check({ field: { ...field, ...change } }));
+  assert.throws(() => check({ agreement: undefined }));
+  const adjusted = { ...input, hourly: '42.01', agreement: { ...agreement, hoursPerYear: 2010 } };
+  assert.throws(() => reviewAnnualBasePay(adjusted), /rounding/);
+  const precise = { ...adjusted, field: { ...field, decimals: 2 }, observed: '84440.1' };
+  assert.equal(reviewAnnualBasePay(precise).result, 'matched');
+  assert.equal(reviewAnnualBasePay(precise, true).expected, '84440.10');
 });
 test('profile data fills only explicit fields; file attachment is not a path or upload', () => {
   const fields = [

@@ -284,16 +284,20 @@ export function interpret(field, job, policy) {
     };
   }
   if (
-    /^(?:what (?:is|are) your )?(?:expected|desired) (?:base )?(?:salary|pay|hourly rate|compensation)(?: \([a-z]{3}\))?$/.test(
+    /^(?:what (?:is|are) your )?(?:expected|desired) (?:base hourly rate|hourly rate|(?:(?:annual|annualized|annualised|monthly) )?(?:base )?(?:salary|pay|compensation))(?: \([a-z]{3}\))?$/.test(
       s
     )
   ) {
     const currency = field.currency?.toUpperCase();
     if (
       !scope ||
+      !['text', 'number', 'long'].includes(field.type) ||
+      field.options.length ||
       !['hour', 'year', 'month'].includes(field.unit) ||
       !/^[A-Z]{3}$/.test(currency || '') ||
       (s.includes('hourly') && field.unit !== 'hour') ||
+      (s.includes('annual') && field.unit !== 'year') ||
+      (s.includes('monthly') && field.unit !== 'month') ||
       (s.includes('(') && !s.includes('(' + currency.toLowerCase() + ')'))
     )
       return { manual: 'Pay needs a market, currency and period' };
@@ -306,7 +310,7 @@ export function interpret(field, job, policy) {
           unit: field.unit,
           currency,
           role: key(job.title),
-          basis: s.includes('compensation') ? 'total' : 'base',
+          basis: s.includes('compensation') && !s.includes('base ') ? 'total' : 'base',
           employer: key(job.company),
         },
         'number'

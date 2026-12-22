@@ -48,6 +48,53 @@ test('an application verification does not authorize account access, signup, res
   assert.throws(() => check('login', 'login', { challenge: { purpose: 'login', code: 'private' } }));
   assert.equal(check('login', 'application', { phase: 'attempt' }).held[0].reason, 'reconcile');
 });
+test('account handoff separates saved items, registration, activation, sign-in and the exact role', () => {
+  const state = (stage, changes = {}, more = {}) =>
+    item(1, { ...signedIn, account: { stage, vault: 'matched', ...changes }, ...more });
+  const reason = (...args) => plan([state(...args)]).held[0]?.reason;
+  const action = (...args) => plan([state(...args)]).next[0]?.action;
+  for (const stage of ['lookup', 'activated', 'signed-out', 'authenticated'])
+    assert.equal(action(stage), 'review-access');
+  assert.equal(reason('registration-requested'), 'reconcile-registration');
+  assert.equal(reason('activation-pending'), 'await-activation');
+  assert.equal(reason('activation-opened'), 'verify-activation');
+  for (const stage of ['lookup', 'activated', 'authenticated', 'signed-out'])
+    assert.equal(reason(stage, {}, { access: 'register' }), 'check-existing-account');
+  assert.equal(reason('authenticated', { listing: 'other' }), 'posting');
+  assert.equal(reason('lookup', { vault: 'stale' }), 'vault-mismatch');
+  assert.equal(reason('lookup', { vault: 'domain-warning' }), 'domain-warning');
+  assert.equal(action('authenticated', { listing: 'match' }), 'review-draft');
+  assert.equal(action('authenticated', { listing: 'match' }, { presented: undefined }), 'review-access');
+  assert.equal(reason('authenticated', { listing: 'match' }, { target: undefined }), 'portal');
+  assert.equal(reason('authenticated', { listing: 'match' }, { presented: { ...account, identity: 6 } }), 'identity');
+  assert.equal(reason('activated', {}, { phase: 'attempt' }), 'reconcile');
+  assert.throws(() => action('activated', { credential: 'not-an-input' }));
+});
+test('account handoff isolates in-flight tenants, recovers capacity and distinguishes links from codes', () => {
+  const activation = {
+    purpose: 'registration', allowed: 'registration', method: 'link', allowedMethod: 'link',
+    delivery: 'single-fresh-match',
+  };
+  const owner = (challenge) => item(1, { ...signedIn, access: 'register',
+    account: { stage: 'activation-pending', vault: 'matched' }, challenge });
+  const sibling = item(2, { tenant: 1, access: 'sign-in' });
+  const wave = plan([sibling, owner(), item(3), item(4)]);
+  assert.deepEqual(wave.held.map((x) => x.reason), ['account-in-progress', 'await-activation']);
+  assert.deepEqual(wave.next.map((x) => x.id), [item(3).id, item(4).id]);
+  for (const change of [{ purpose: 'login' }, { allowed: 'application' }, { method: 'code' },
+    { method: undefined, allowedMethod: undefined }, { delivery: 'ambiguous' },
+    { delivery: 'expired' }, { delivery: 'missing' }, { delivery: undefined }])
+    assert.equal(plan([owner({ ...activation, ...change })]).held[0].reason, 'challenge');
+  const exact = plan([owner(activation)]);
+  assert.equal(exact.next[0].action, 'review-access');
+  assert.equal(exact.capacity, 1);
+  assert.equal(exact.authorized, false);
+  assert.throws(() => plan([owner({ ...activation, message: 'do-not-send' })]));
+  for (const purpose of ['registration', 'login', 'reset', 'mfa']) {
+    const challenge = { purpose, allowed: purpose };
+    assert.equal(plan([item(1, { ...signedIn, challenge })]).held[0].reason, 'challenge');
+  }
+});
 test('readback catches a stale CV, dates, added employer, lost or reordered links and new fields', () => {
   const diff = (field, expected, observed) => ({ field, expected, observed });
   const readback = [
@@ -90,6 +137,18 @@ test('readback catches a stray skill after blur without confusing sorting with a
   assert.equal(check(null, [], 'consent').held[0].reason, 'consent');
   assert.equal(check(sorted, [10, 3, 1], 'answer').next[0].action, 'read-back');
   assert.throws(() => check(['untrusted']));
+});
+test('pay readback requires amount, currency, period and basis to match after blur', () => {
+  const check = (observed, expected = [1, 2, 3, 4]) =>
+    plan([item(1, { readback: [{ field: 'pay', expected, observed }] }), item(2)]);
+  assert.equal(check([1, 2, 3, 4]).next.length, 2);
+  for (const seen of [null, [], [1], [5, 2, 3, 4], [1, 6, 3, 4], [1, 2, 7, 4], [1, 2, 3, 8]]) {
+    const wave = check(seen);
+    assert.deepEqual(wave.next, [{ id: item(1).id, action: 'read-back', differences: ['pay'] }]);
+    assert.deepEqual(wave.deferred, [item(2).id]);
+  }
+  assert.equal(check([1], [1]).next[0].action, 'read-back');
+  assert.throws(() => check([82000, 2, 3, 4]));
 });
 test('form review limits parallelism to independent tenants and recovers only after three clean readbacks', () => {
   const items = [
