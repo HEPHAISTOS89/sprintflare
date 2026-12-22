@@ -287,7 +287,11 @@ test('one public URL may have more than one origin; TXT links are inert, not evi
 });
 test('a disconnected campaign runs approval, resume, browser upload, interruptions, replay and receipts across all fixture layouts', async () => {
   const { fullExercise } = await import('../scripts/rehearsal.mjs');
-  const result = await fullExercise(11, 4);
+  const result = await fullExercise(11, 4, { batchSize: 4 });
+  assert.deepEqual(result.batches, [4, 4, 3]);
+  assert.equal(result.heldOnReplay, 11);
+  await assert.rejects(fullExercise(11, 4, { batchSize: 301 }), /4 to 300/);
+  await assert.rejects(fullExercise(1001, 4), /4 to 1000/);
   assert.equal(result.forms.waves, 3);
   assert.equal(result.forms.verified, 11);
   assert(result.forms.peakContexts > 1 && result.forms.peakContexts <= 4);
