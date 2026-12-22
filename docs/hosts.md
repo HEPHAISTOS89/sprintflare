@@ -40,6 +40,10 @@ node bin/sprintflare.mjs onboarding DRAFT_ID accept --confirm --home "/absolute/
 
 Replace `accept` with `reject` to discard the draft. Check `career_capabilities` again after review. Reconnect for the normal 16-tool surface; adding discovery later requires a new approved configuration. Do not expose private review commands to a host.
 
+**Correct a proposed date before first use.** If an existing entry has the wrong dates, `suggest-dates FILE` can stage one change for the person without displacing the pending first profile. Use a private JSON file with exactly `draft` (the pending ID), `entry` (the entry ID), `before` (the original text), and `after` (the proposed date). The new date can be a year, a three-letter English month and year, or an ordered range such as `Sep 2024 – May 2026`. No general profile changes, decision, grants or links are accepted. The original draft remains intact and cannot be activated until the pending suggestion has been reviewed.
+
+The person can choose which date to keep in Studio or use `review-dates CORRECTION_ID apply|dismiss --confirm` in a trusted terminal. The ID and side-by-side dates are in the private view only. Either choice creates a fresh **unapproved** draft ID, invalidating old approvals. Check all three sections again. Rejecting the entire draft erases its suggestion. These commands do not change an activated profile, past documents or an external portal.
+
 Check `career_capabilities.host` for coarse client family and negotiated features, not proof of user identity, actual roots, logged-in websites or installed extensions. For a cross-client handoff, match the tag, call `career_context`, read `career_pending` and load the current `career_queue`. Use `career_queue({status:"ready",limit:5})` and pass its **selection** to `career_prepare({selection:…})`. If the response gets lost, reuse that selection. Do not substitute a fresh batch. A changed input, workspace or day requires a new review. Studio's Activity view shows current reservations and recent saves, not general client presence.
 
 ## Print configuration without a kit

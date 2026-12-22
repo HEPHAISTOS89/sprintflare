@@ -141,7 +141,7 @@ function guide(target, check, launch) {
     ...(check.onboarding
       ? [
           '4. Ask: “Help me set up my first private Sprintflare profile. Ask for the minimum missing context and stage one draft for me to review. Do not approve it or send anything.”',
-          '5. Review all personal details, disclosure choices and campaign limits in Studio or a trusted terminal. Only a person can accept or discard the draft. To revise it, discard it and ask the agent to suggest a corrected version.',
+          '5. Review all personal details, disclosure choices and campaign limits in Studio or a trusted terminal. Only a person can accept or discard the draft. Resolve pending date suggestions first. For other changes discard the draft and ask for a corrected version.',
           '6. After approval, ask the agent to check career_capabilities again. The original connection can work locally, but cannot replace your profile. Make a new kit for any extra permissions.',
         ]
       : [

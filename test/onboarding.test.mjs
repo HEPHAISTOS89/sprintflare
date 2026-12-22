@@ -11,6 +11,8 @@ import {
   beginOnboarding,
   proposeProfile,
   onboardingReview,
+  suggestDates,
+  reviewDates,
   decideProfile,
 } from '../src/profile/onboarding.mjs';
 import { sample, exampleJob } from '../src/simulation/fixtures.mjs';
@@ -18,7 +20,7 @@ import { setupClient } from '../src/interfaces/setup.mjs';
 import { clientConfig } from '../src/interfaces/config.mjs';
 import { serveStudio } from '../src/interfaces/studio.mjs';
 import { isolated, launchLocalBrowser } from './browser.mjs';
-import { setup, temp } from './support.mjs';
+import { setup, temp, write } from './support.mjs';
 
 async function connect(t, launch, name = 'codex_cli') {
   const cli = new Client({ name, version: 'fixture' }, { capabilities: { roots: { listChanged: true } } });
@@ -142,6 +144,55 @@ test('first-use approval cannot target an outdated proposal, a secret, or an unr
   assert.equal(onboardingReview(w.db).pending.id, b.id);
 });
 
+test('pending date corrections do not overwrite, activate, leak or unfreeze a first-use draft', async (t) => {
+  const { w, home, dir, launch } = await start(t);
+  const { use, cli } = await connect(t, launch);
+  const data = { profile: sample() };
+  const draft = await use('onboard', data);
+  assert(!(await cli.listTools()).tools.some((t) => /dates/.test(t.name)));
+  const original = onboardingReview(w.db, true);
+  const edit = { draft: draft.id, entry: 'lumen', before: 'May 2026 – Aug 2026', after: 'Apr 2026 – Aug 2026' };
+  for (const changes of [{ entry: 'wrong' }, { before: '2021' }, { after: edit.before },
+    { after: '2025 – 2022' }, { after: 'May 2025 – Apr 2025' }, { after: 'Read my messages' },
+    { approved: true }, { policy: {} }])
+    assert.throws(() => suggestDates(w.db, { ...edit, ...changes }));
+  const file = write(join(dir, 'edit.json'), edit);
+  assert.match(local(home, ['suggest-dates', file, '--confirm'], false), /decision/);
+  const proposed = local(home, ['suggest-dates', file]);
+  assert.deepEqual(proposed, { pending: true, initialized: false });
+  const pending = onboardingReview(w.db, true);
+  const redacted = local(home, ['onboarding']);
+  assert.equal(redacted.needsDateReview, true);
+  assert(!JSON.stringify(redacted).includes(edit.after));
+  assert.deepEqual(pending.profile, original.profile);
+  assert.equal(pending.pending.id, draft.id);
+  assert.deepEqual(suggestDates(w.db, edit), proposed);
+  assert.equal(w.db.revision(), pending.revision);
+  assert.throws(() => suggestDates(w.db, { ...edit, after: '2021' }), /different/);
+  assert.throws(() => decideProfile(w.db, draft.id, 'accept', true), /pending date/);
+  assert.throws(() => reviewDates(w.db, pending.correction.id, 'apply', true, original.revision), /changed/);
+  const id = pending.correction.id;
+  assert.match(local(home, ['review-dates', id, 'apply'], false), /confirm/);
+  const next = local(home, ['review-dates', id, 'apply', '--confirm']);
+  assert.equal(next.initialized, false);
+  assert.notEqual(next.id, draft.id);
+  assert.equal(w.db.get('profile'), undefined);
+  assert.throws(() => reviewDates(w.db, id, 'apply', true), /Refresh/);
+  assert.throws(() => decideProfile(w.db, draft.id, 'accept', true), /Refresh/);
+  original.profile.entries.find((e) => e.id === edit.entry).dates = edit.after;
+  assert.deepEqual(onboardingReview(w.db, true).profile, original.profile);
+  assert.deepEqual(onboardingReview(w.db, true).policy, original.policy);
+  await use('onboard', data, true);
+  const second = { ...edit, draft: next.id, before: edit.after, after: '2026' };
+  suggestDates(w.db, second);
+  const revised = reviewDates(w.db, onboardingReview(w.db, true).correction.id, 'dismiss', true);
+  assert.notEqual(revised.id, next.id);
+  assert.deepEqual(onboardingReview(w.db, true).profile, original.profile);
+  suggestDates(w.db, { ...second, draft: revised.id });
+  decideProfile(w.db, revised.id, 'reject', true);
+  assert.equal(w.db.get('intake-date'), undefined);
+  assert.equal(w.db.get('profile'), undefined);
+});
 test('onboarding does not repurpose another workspace or grant access to more services', async (t) => {
   const { home, w, dir } = setup(t);
   const old = w.db.revision();
@@ -201,14 +252,21 @@ test('the Studio review shows every proposed section, supports discard and requi
     await page.getByRole('button', { name: 'Discard draft' }).click();
     await page.getByText('Waiting for your draft').waitFor();
     assert.equal(w.db.get('profile'), undefined);
-    await use('onboard', input);
+    const fresh = await use('onboard', input);
+    suggestDates(w.db, {
+      draft: fresh.id, entry: 'lumen', before: 'May 2026 – Aug 2026', after: 'Apr 2026 – Aug 2026',
+    });
     await page.getByRole('button', { name: 'Refresh' }).click();
     await save.waitFor();
+    await page.getByText('Review a date correction').waitFor();
+    assert.equal(await page.getByRole('checkbox').first().isEnabled(), false);
+    assert.equal(await save.isEnabled(), false);
+    assert.equal(await page.locator('.date-values strong').count(), 2);
     for (const width of [1400, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 760 });
       assert.deepEqual(
         await page.evaluate(() =>
-          [...document.querySelectorAll('body,#screen,.scroll,.intake-column,.intake-part,.intake-footer')]
+          [...document.querySelectorAll('body,#screen,.scroll,.intake-column,.intake-part,.intake-footer,.date-review,.date-values,.date-review .actions')]
             .filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 2)
             .map((e) => e.className)
         ),
@@ -216,6 +274,13 @@ test('the Studio review shows every proposed section, supports discard and requi
         String(width)
       );
     }
+    await page.getByRole('button', { name: 'Use suggested dates' }).click();
+    assert.equal(w.db.get('profile'), undefined);
+    await page.getByRole('button', { name: 'Update draft' }).click();
+    await page.locator('.date-review').waitFor({ state: 'hidden' });
+    assert.equal(w.db.get('profile'), undefined);
+    assert.equal(await save.isEnabled(), false);
+    assert.equal(await page.locator('.intake-entry').filter({ hasText: 'Apr 2026 – Aug 2026' }).count(), 1);
     const boxes = page.getByRole('checkbox');
     await page.getByRole('button', { name: 'Evidence · not yet reviewed', exact: true }).click();
     assert.match(await page.evaluate(() => document.activeElement.textContent), /Career evidence/);

@@ -1663,6 +1663,32 @@ dialog p {
   margin-top: 6px;
   max-width: 62ch;
 }
+.date-review {
+  margin-top: 20px;
+  overflow-wrap: anywhere;
+}
+.date-review h3 {
+  margin: 0;
+}
+.date-values,
+.date-review .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+}
+.date-values div {
+  flex: 1 1 160px;
+}
+.date-values strong {
+  display: block;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.date-review .actions button {
+  max-width: 100%;
+  white-space: normal;
+}
 .intake-part {
   margin-top: 32px;
   padding-top: 22px;

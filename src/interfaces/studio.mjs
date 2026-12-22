@@ -10,7 +10,7 @@ import { screening } from '../campaign/screening.mjs';
 import { hostSummary } from '../campaign/observations.mjs';
 import { activity, readActivity } from '../campaign/activity.mjs';
 import { queueView } from '../campaign/queue.mjs';
-import { isOnboarding, onboardingReview, decideProfile } from '../profile/onboarding.mjs';
+import { isOnboarding, onboardingReview, decideProfile, reviewDates } from '../profile/onboarding.mjs';
 import { readPacketFile } from '../resume/packet.mjs';
 import { environment } from '../simulation/environment.mjs';
 import { answerDrafts } from '../resume/answers.mjs';
@@ -338,6 +338,8 @@ export async function serveStudio(w) {
         if (input.revision !== w.db.revision())
           return json(res, 409, { error: 'Workspace changed. Refresh before confirming.' });
         if (isOnboarding(w.db)) {
+          if (path === '/api/review-dates')
+            return json(res, 200, reviewDates(w.db, input.id, input.action, input.approved, input.revision));
           if (path !== '/api/onboarding')
             return json(res, 400, { error: 'Review the first profile before continuing.' });
           return json(
