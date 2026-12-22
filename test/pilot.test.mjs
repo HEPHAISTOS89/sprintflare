@@ -24,9 +24,11 @@ test('neutral pilot view, locked calibration split and independent paired arithm
     { w, home } = setup(t, { jobs });
   const pool = w.pilotPool();
   assert.equal(pool.length, 30);
+  assert.equal(w.pilotProgress().available, 0);
   assert.ok(pool.every((j) => !('score' in j || 'band' in j || 'evaluation' in j)));
   assert.throws(() => w.planPilot(labels(jobs)), /Confirm/);
   const frozen = w.planPilot(labels(jobs), true);
+  assert.equal(w.pilotProgress().stage, 'practice-only');
   assert.equal(frozen.calibration.length, 10);
   assert.equal(frozen.holdout.length, 20);
   assert.equal(new Set([...frozen.calibration.map((v) => v.id), ...frozen.holdout]).size, 30);

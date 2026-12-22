@@ -36,8 +36,8 @@ const help = [
   '  review-pay FILE [--private]                    Check a scoped, required annual base amount offline',
   '  studio                                         Start the private loopback interface',
   '  studio --home DIR --handoff FILE               Review an initial local campaign history',
-  '  mcp [--read-only] [--boards FILE] [--lead-list internships|graduates] [--allow-public] [--share-evidence] [--share-postings] [--allow-refresh] [--inline-review] [--allow-import]',
-  '  schema profile|policy|jobs|boards|capabilities|proposal|events|observations|measurement|history|mandate|receipt|votes|comparison',
+  '  mcp [--read-only] [--github FILE] [--host-memory FILE] [--boards FILE] [--lead-list internships|graduates] [--allow-public] [--share-evidence] [--share-postings] [--allow-refresh] [--inline-review] [--allow-import]',
+  '  schema profile|policy|jobs|boards|github|host-memory|capabilities|proposal|events|observations|measurement|history|mandate|receipt|votes|comparison',
   '  config CLIENT [--bind] [--read-only]             Print a local host configuration only',
   '  setup [CLIENT|all] [NEW_DIRECTORY] [--read-only]       Check the bridge and build a private connection kit',
   '  setup CLIENT --onboard --home NEW_DIRECTORY      Allow one agent-proposed first profile for local review',
@@ -143,6 +143,8 @@ const options = Object.fromEntries([
     'profile',
     'policy',
     'boards',
+    'github',
+    'host-memory',
     'lead-list',
     'query',
     'keywords',
@@ -215,6 +217,16 @@ async function main() {
     assert(
       (command === 'setup' && v.home) || (command === 'mcp' && v.home && v['workspace-id']),
       'Use setup --onboard with --home and an explicit private path.'
+    );
+  if (v.github !== undefined)
+    assert(
+      ['config', 'setup', 'mcp'].includes(command) && !!v.github,
+      'Use --github FILE with setup, a bound config or mcp.'
+    );
+  if (v['host-memory'] !== undefined)
+    assert(
+      ['config', 'setup', 'mcp'].includes(command) && !!v['host-memory'],
+      'Use --host-memory FILE with setup, a bound config or mcp.'
     );
   if (v.bind) assert(['config', 'setup'].includes(command), 'Use --bind with config or setup.');
   if (v['read-only'])
@@ -536,6 +548,8 @@ async function main() {
           boardPages: integer(v.pages, 1),
           boardDetails: integer(v.details, 0),
           leadList: v['lead-list'],
+          github: v.github ? read(v.github) : null,
+          hostMemory: v['host-memory'] ? read(v['host-memory']) : null,
           boards: v.boards ? read(v.boards) : [],
           shareEvidence: !!v['share-evidence'],
           sharePostings: !!v['share-postings'],

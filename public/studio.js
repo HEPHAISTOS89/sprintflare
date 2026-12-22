@@ -341,7 +341,7 @@ function populateList() {
       const name = div(
         'row-head',
         el('strong', '', row.title),
-        span('score', row.score === null ? '—' : row.score + '%')
+        span('score', row.score == null ? '—' : row.score + ' pts')
       );
       const b = button('', 'job-row' + (row.id === selected ? ' active' : ''), () => {
         selected = row.id;
@@ -355,7 +355,7 @@ function populateList() {
         showDetail(row.id);
       });
       b.setAttribute('aria-pressed', String(row.id === selected));
-      name.querySelector('.score').title = 'Weighted skill evidence, not hiring probability';
+      name.querySelector('.score').title = 'Ranking after preference adjustments, not hiring probability';
       b.append(
         avatar(row.company),
         div(
@@ -605,31 +605,76 @@ function accordion(heading, inside) {
   return el('details', '', el('summary', '', heading, icon('right', 16)), inside);
 }
 function evidence(item) {
-  const rows = item.fit.requirements;
-  const supported = rows.filter((r) => r.support !== 'unverified').length;
-  const chart = div('segments');
-  for (const r of [...rows].sort((a, b) => a.support.localeCompare(b.support)))
-    chart.append(span(r.support));
+  const { requirements: rows, coverage, scoring } = item.fit;
+  const tiers = Object.values(scoring?.breakdown || {});
+  const groups = tiers.reduce((n, tier) => n + tier.groups, 0);
+  const supported = groups - tiers.reduce((n, tier) => n + tier.missing, 0);
+  const chart = el('progress', 'folder-progress');
+  chart.max = 100;
+  chart.setAttribute('aria-label', 'Weighted evidence coverage');
+  if (coverage != null) chart.value = coverage;
   const group = div(
     'evidence',
     div(
       'between',
       el('h3', '', 'Evidence coverage'),
-      span('percent', item.score == null ? '—' : item.score + '%')
+      span('percent', coverage == null ? '—' : coverage + '%')
     ),
-    chart,
+    coverage != null && chart,
     el(
       'p',
       'sub',
-      supported +
-        ' of ' +
-        rows.length +
-        ' recognized skills have support. Required skills carry more weight.'
+      (groups && coverage != null ? 'Supported groups: ' + supported + ' of ' + groups + '. ' : '') +
+        (item.fit.review.length
+          ? 'Review the open checks before proceeding.'
+          : 'This is not a hiring prediction.')
     )
   );
+  if (scoring) {
+    const explanation = div('info');
+    for (const [tier, counts] of Object.entries(scoring.breakdown)) {
+      if (!counts.groups) continue;
+      explanation.append(
+        div(
+          'between',
+          span('', title(tier)),
+          span('', counts.groups - counts.missing + ' of ' + counts.groups + ' supported')
+        )
+      );
+    }
+    explanation.append(
+      el(
+        'p',
+        'sub',
+        'Alternatives count as one group. A listed skill earns 55% credit; a concrete example earns full credit. ' +
+          (scoring.basis === 'mentions-only'
+            ? 'Only mentions were recognized. Check the actual requirements.'
+            : 'Required, preferred and mentioned groups weigh 4, 2 and 1.') +
+          (scoring.optionalScale < 1 ? ' Optional groups are capped at one third of the total.' : '')
+      )
+    );
+    if (coverage == null)
+      explanation.append(el('p', 'sub', 'No reliable score. Check ambiguous or missing requirements.'));
+    else {
+      explanation.append(div('between', span('', 'Weighted coverage'), span('', coverage + '%')));
+      for (const { reason, points } of scoring.penalties)
+        explanation.append(div('between', span('', reason), span('note', '−' + points)));
+      explanation.append(
+        div('between', el('strong', '', 'Ranking score'), el('strong', '', item.score + ' / 100'))
+      );
+    }
+    group.append(accordion('How this score works', explanation));
+  }
   for (const req of rows) {
     const references = item.evidence.filter((f) => req.evidence.includes(f.id));
-    const label = span('match ' + req.support, icon(req.support === 'unverified' ? 'cross' : 'check', 14));
+    const covered =
+      req.choice &&
+      !req.complex &&
+      req.support === 'unverified' &&
+      rows.find((r) => r.choice === req.choice && r.support !== 'unverified');
+    const label = covered
+      ? span('match alternative', '–')
+      : span('match ' + req.support, icon(req.support === 'unverified' ? 'cross' : 'check', 14));
     const top = div(
       'skill-line',
       label,
@@ -644,7 +689,7 @@ function evidence(item) {
       d.className = 'skill';
       group.append(d);
     } else {
-      top.append(span('note', req.support === 'listed' ? 'Listed' : 'Gap'));
+      top.append(span('note', covered ? 'Covered by ' + covered.skill : req.support === 'listed' ? 'Listed' : 'Gap'));
       group.append(div('skill', top));
     }
   }
@@ -1035,7 +1080,7 @@ async function showDetail(id) {
             change('practice', { id, approved: true }, 'Practice event processed. No mailbox was accessed.')
           )
         );
-      if (item.fit.requirements.length) details.append(evidence(item));
+      if (item.fit.requirements.length || item.fit.scoring?.capacity) details.append(evidence(item));
       const info = div('info', el('p', '', item.fit.domain.intent), el('p', '', item.fit.domain.avoid));
       if (item.structure?.headings?.length) {
         info.append(
@@ -1357,6 +1402,27 @@ function decisions() {
     for (const p of data.proposals) {
       const suggestion = p.request;
       const box = proposalView(p, data.person);
+      if (!p.stale && suggestion.kind === 'fact' && suggestion.fact.action) {
+        const input = el('textarea');
+        input.setAttribute('aria-label', 'Edit project wording');
+        input.value = suggestion.fact.text;
+        input.maxLength = 460;
+        input.rows = 3;
+        const edit = el(
+          'details',
+          '',
+          el('summary', '', 'Edit wording'),
+          input,
+          button('Save revised draft', 'secondary', () =>
+            change(
+              'revise-phrase',
+              { id: p.id, text: input.value },
+              'Wording updated. Review it before accepting.'
+            )
+          )
+        );
+        box.append(edit);
+      }
       if (!p.stale && multiple && suggestion.kind !== 'answer') {
         const pick = el('input');
         pick.type = 'checkbox';
@@ -1374,7 +1440,9 @@ function decisions() {
         const revision = data.revision;
         let note =
           action === 'reject'
-            ? 'This removes only the proposed change. Confirmed information stays unchanged.'
+            ? suggestion.fact?.action && !p.stale
+              ? 'This action will not be suggested again for this version of the project. Confirmed facts stay unchanged.'
+              : 'This removes only the proposed change. Confirmed information stays unchanged.'
             : 'Only approve information you know to be accurate and safe to retain.';
         if (action === 'accept' && suggestion.kind === 'answer') {
           const { key, value, expires } = suggestion;

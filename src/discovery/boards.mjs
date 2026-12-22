@@ -1,9 +1,10 @@
 import { workdayRoot, readWorkday } from './workday-public.mjs';
 import { boardPlan, ashbySlug } from './plan.mjs';
 import { greenhouseQuestions, questionBoard } from './questions.mjs';
+import { disclosed, publicRows } from './public-row.mjs';
 import { z } from 'zod';
 import { assert, parse, now, guardText, fold, safeMessage } from '../common/safety.mjs';
-import { normalize, uniqueListings, findListings, titleMatches } from './jobs.mjs';
+import { normalize, uniqueListings, findListings, keywordFilter } from './jobs.mjs';
 import greenhouse from '../../vendor/career-ops/providers/greenhouse.mjs';
 import lever from '../../vendor/career-ops/providers/lever.mjs';
 import ashby from '../../vendor/career-ops/providers/ashby.mjs';
@@ -31,8 +32,16 @@ export const boardSchema = z
       .string()
       .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/)
       .optional(),
-    shard: z.string().regex(/^wd[1-9][0-9]?$/).optional(),
+    shard: z
+      .string()
+      .regex(/^wd[1-9][0-9]{0,2}$/)
+      .optional(),
     origin: z.string().max(200).optional(),
+    only: z
+      .array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/))
+      .min(1)
+      .max(100)
+      .optional(),
   })
   .strict()
   .refine(
@@ -42,6 +51,14 @@ export const boardSchema = z
 
 function config(spec) {
   const { board, company, provider, origin, site } = parse(boardSchema, spec, 'board');
+  assert(
+    !spec.only ||
+      (LIVE.includes(provider) &&
+        new Set(spec.only).size === spec.only.length &&
+        (provider !== 'smartrecruiters' || spec.only.every((id) => /^[0-9]{3,25}$/.test(id))) &&
+        (provider !== 'greenhouse' || spec.only.every((id) => /^[0-9]{1,20}$/.test(id)))),
+    'Use unique public posting references for a supported board.'
+  );
   assert(!spec.shard || provider === 'workday', 'Only Workday has a shard.');
   assert(!guardText(company).length, 'Unsafe company name.');
   const base = {
@@ -79,13 +96,16 @@ export async function replayBoard(
 ) {
   const entry = config(spec);
   const { provider: p, board, company } = spec;
+  const failures = [];
+  let hidden = 0;
+  if (feeds.includes(p) || p === 'workable') {
+    const filtered = publicRows(p, document, failures);
+    document = filtered.doc;
+    hidden = filtered.hidden;
+  }
   let rows;
   if (feeds.includes(p)) {
     const implementation = { greenhouse, lever, ashby, smartrecruiters }[p];
-    const data =
-      p === 'ashby' && Array.isArray(document?.jobs)
-        ? { ...document, jobs: document.jobs.filter((j) => j?.isListed !== false) }
-        : document;
     // A provider may parse the supplied page but cannot request another URL.
     let used = false;
     rows = await implementation.fetch(entry, {
@@ -95,7 +115,7 @@ export async function replayBoard(
       fetchJson: async () => {
         assert(!used, 'This snapshot requires more than one page.');
         used = true;
-        return data;
+        return document;
       },
     });
   } else if (p === 'workday' && document?.jobPostingInfo) {
@@ -142,19 +162,19 @@ export async function replayBoard(
       boardId: spec.site,
     }).jobs;
   }
-  const jobs = [],
-    failures = [];
-  const contents =
-    p === 'greenhouse' && Array.isArray(document?.jobs)
-      ? new Map(document.jobs.map((r) => [r?.absolute_url, r?.content]))
-      : new Map();
+  const jobs = [];
   for (const [index, r] of rows.entries()) {
     try {
       // Some upstream adapters annualize hourly pay; only preserve a known original
       // period here. Never decide an hourly cutoff from a converted annual number.
       let pay;
-      if (p === 'lever' && r.salary && r.externalId != null) {
-        const original = document.find((j) => String(j?.id) === r.externalId)?.salaryRange;
+      if (p === 'lever' && r.externalId != null) {
+        const raw = document[index];
+        assert(
+          raw?.hostedUrl === r.url && String(raw.id) === String(r.externalId),
+          'Mismatched compensation row.'
+        );
+        const original = raw.salaryRange;
         const period = { 'per-hour-wage': 'hour', 'per-month-salary': 'month', 'per-year-salary': 'year' }[
           original?.interval
         ];
@@ -168,16 +188,17 @@ export async function replayBoard(
           pay = { min: original.min, max: original.max, currency: original.currency, period };
         }
       }
-      const when = Number.isFinite(r.postedAt)
-        ? new Date(r.postedAt).toISOString().slice(0, 10)
-        : undefined;
+      const when = Number.isFinite(r.postedAt) ? new Date(r.postedAt).toISOString().slice(0, 10) : undefined;
+      // Keying content by URL loses evidence when two copies disagree.
+      const original = p === 'greenhouse' ? document.jobs[index] : undefined;
+      if (p === 'greenhouse') assert(original?.absolute_url === r.url, 'Mismatched description row.');
       jobs.push(
         normalize(
           {
             company,
             title: r.title,
             url: r.url,
-            description: contents.get(r.url) || r.description || '',
+            description: original?.content || r.description || '',
             location: r.location || '',
             country: r.country || '',
             employment: r.employmentType || '',
@@ -194,7 +215,7 @@ export async function replayBoard(
       failures.push({ index, reason: 'Rejected incomplete or unsafe row' });
     }
   }
-  return { jobs, failures };
+  return { jobs, failures, hidden };
 }
 
 // Public network operations share this transport. No application endpoint,
@@ -233,7 +254,10 @@ async function download(url, format = 'json') {
     redirect: 'error',
     credentials: 'omit',
     signal: AbortSignal.timeout(18000),
-    headers: { Accept: format === 'text' ? 'text/plain, application/xml, text/html' : 'application/json', 'User-Agent': 'Sprintflare/0.1 (public job board reader)' },
+    headers: {
+      Accept: format === 'text' ? 'text/plain, application/xml, text/html' : 'application/json',
+      'User-Agent': 'Sprintflare/0.1 (public job board reader)',
+    },
   });
   assert(response.ok, 'Board returned HTTP ' + response.status + '. Not retried.');
   const bytes = [];
@@ -257,10 +281,37 @@ export async function readPublicForm(job, boards) {
   return greenhouseQuestions(job, await download(source.url), boards);
 }
 
+// Identifiers from already validated provider URLs, not title-based guesses.
+// Restrict the feed before taking a limit, fetching a schema or ingesting a job.
+function selectedPosting(job, spec) {
+  if (!spec.only) return true;
+  const u = new URL(job.url);
+  if (spec.provider === 'greenhouse') return !!questionBoard(job, [spec]);
+  if (spec.provider === 'smartrecruiters') {
+    const match = u.pathname.match(/^\/([^/]+)\/([0-9]{3,25})(?:-[^/]*)?\/?$/);
+    return (
+      u.hostname === 'jobs.smartrecruiters.com' && match?.[1] === spec.board && spec.only.includes(match[2])
+    );
+  }
+  if (spec.provider === 'workable') {
+    const match = u.pathname.match(/^\/(?:([^/]+)\/)?j\/([A-Za-z0-9_-]+)\/?$/);
+    return (
+      u.hostname === 'apply.workable.com' &&
+      !!match &&
+      (!match[1] || match[1] === spec.board) &&
+      spec.only.includes(match[2])
+    );
+  }
+  const [board, id, ...extra] = u.pathname.replace(/\/$/, '').slice(1).split('/');
+  const host = spec.provider === 'lever' ? 'jobs.lever.co' : 'jobs.ashbyhq.com';
+  return u.origin === 'https://' + host && board === spec.board && !extra.length && spec.only.includes(id);
+}
+
 export async function scanBoards(
   specs,
   { query = '', keywords = '', limit = 100, pages = 2, details = 0, questionSets = 0 } = {},
-  read = download
+  read = download,
+  paused = new Set()
 ) {
   assert(Array.isArray(specs) && specs.length > 0 && specs.length <= 25, 'Provide 1–25 boards.');
   assert(
@@ -272,10 +323,7 @@ export async function scanBoards(
       pages <= 10,
     'Invalid board budget.'
   );
-  assert(
-    Number.isInteger(details) && details >= 0 && details <= 10,
-    'Allow at most 10 public detail reads.'
-  );
+  assert(Number.isInteger(details) && details >= 0 && details <= 10, 'Allow at most 10 public detail reads.');
   assert(
     Number.isInteger(questionSets) && questionSets >= 0 && questionSets <= 10,
     'Allow at most 10 public question schema reads.'
@@ -292,13 +340,34 @@ export async function scanBoards(
       requests: 0,
       found: 0,
       rejected: 0,
+      hidden: 0,
       partial: false,
+    };
+    if (paused.has(spec.provider)) {
+      boardResults.push({
+        ...report,
+        partial: true,
+        throttled: true,
+        error: 'Provider paused after HTTP 429. Not retried.',
+      });
+      continue;
+    }
+    const scopedRead = async (...args) => {
+      try {
+        return await read(...args);
+      } catch (err) {
+        if (err?.status === 429 || /HTTP 429\b/.test(err?.message)) {
+          paused.add(spec.provider);
+          report.throttled = true;
+        }
+        throw err;
+      }
     };
     const observed = now();
     try {
       if (spec.provider === 'workday') {
         boardURL(spec);
-        const found = await readWorkday(spec, query, remaining, read, report, observed);
+        const found = await readWorkday(spec, query, remaining, scopedRead, report, observed);
         collected.push(...found);
         remaining -= Math.max(0, report.requests - 2);
         boardResults.push(report);
@@ -308,11 +377,13 @@ export async function scanBoards(
         const url = boardURL(spec, page);
         if (boardResults.length || page) await new Promise((r) => setTimeout(r, 300));
         report.requests++;
-        const body = await read(url);
+        const body = await scopedRead(url);
         const parsed = await replayBoard(spec, body, { seenAt: observed, listed: true });
-        collected.push(...parsed.jobs);
-        report.found += parsed.jobs.length;
+        const included = parsed.jobs.filter((job) => selectedPosting(job, spec));
+        collected.push(...included);
+        report.found += included.length;
         report.rejected += parsed.failures.length;
+        report.hidden += parsed.hidden;
         const more =
           spec.provider === 'lever'
             ? body.length === 100
@@ -334,7 +405,7 @@ export async function scanBoards(
   const pool = terms.length ? candidates : candidates.slice(0, limit);
   const enrichment = { requests: 0, verified: 0, failed: 0 };
   for (const [i, job] of pool.entries()) {
-    if (enrichment.requests >= remaining) break;
+    if (enrichment.requests >= remaining || paused.has('smartrecruiters')) break;
     if (job.provider !== 'smartrecruiters' || job.description || job.warnings.length) continue;
     const url = new URL(job.url);
     const path = url.pathname.match(/^\/([A-Za-z0-9_-]{1,90})\/([0-9]{3,25})(?:-|$)/);
@@ -350,7 +421,10 @@ export async function scanBoards(
     try {
       const data = await read('https://api.smartrecruiters.com/v1/companies/' + board + '/postings/' + id);
       assert(
-        String(data?.id) === id && data.active !== false && data.visibility !== 'PRIVATE',
+        String(data?.id) === id &&
+          disclosed(data) &&
+          (!data.name || fold(data.name) === job.title) &&
+          (!data.refNumber || !job.requisition || String(data.refNumber) === job.requisition),
         'Detail no longer public.'
       );
       const body = extractDescription(data);
@@ -358,24 +432,36 @@ export async function scanBoards(
       const { id: old, version, warnings, provider, seenAt, synthetic, ...raw } = job;
       pool[i] = normalize({ ...raw, description: body }, { provider, seenAt, synthetic });
       enrichment.verified++;
-    } catch {
+    } catch (err) {
+      if (err?.status === 429 || /HTTP 429\b/.test(err?.message)) paused.add('smartrecruiters');
+      else if (err?.message === 'Detail no longer public.' || /HTTP (?:404|410)\b/.test(err?.message)) {
+        pool[i] = { ...job, warnings: [...job.warnings, 'Public detail unavailable or identity changed'] };
+      }
       enrichment.failed++;
       break;
     }
   }
-  const matches = terms.length ? pool.filter(j => terms.some(term => titleMatches(j.title + ' ' + j.description, term))) : candidates;
+  const matches = terms.length ? pool.filter(keywordFilter(terms)) : candidates;
   const selected = terms.length ? matches.slice(0, limit) : pool;
   const schemas = { requests: 0, verified: 0, failed: 0 };
   for (const [i, job] of selected.entries()) {
-    if (schemas.requests >= questionSets) break;
+    if (schemas.requests >= questionSets || paused.has('greenhouse')) break;
     const target = questionBoard(job, specs);
     if (!target) continue;
     await new Promise((r) => setTimeout(r, 400));
     schemas.requests++;
     try {
-      selected[i] = greenhouseQuestions(job, await read(target.url), specs);
+      const detail = greenhouseQuestions(job, await read(target.url), specs);
+      assert(!job.description || detail.description === job.description, 'Posting changed during discovery.');
+      selected[i] = detail;
       schemas.verified++;
-    } catch {
+    } catch (err) {
+      if (err?.status === 429 || /HTTP 429\b/.test(err?.message)) paused.add('greenhouse');
+      else if (!/HTTP (?:5\d\d|403)\b/.test(err?.message))
+        selected[i] = {
+          ...job,
+          warnings: [...job.warnings, 'Public question schema or identity not verified'],
+        };
       schemas.failed++;
       break;
     }
@@ -388,9 +474,10 @@ export async function scanBoards(
     unique: jobs.length,
     matched: matches.length,
     truncated: matches.length > limit,
-    incompleteDescriptions: pool.filter(j => !j.description).length,
+    incompleteDescriptions: pool.filter((j) => !j.description).length,
     duplicates: repeated.length,
     selected: selected.length,
+    paused: [...paused],
   };
 }
 
@@ -449,6 +536,7 @@ export function readLeadList(rows, { query = '', limit = 100, seenAt = now() } =
     rejected,
     duplicates: repeated.length,
     matched: matches.length,
+    truncated: matches.length > limit,
     note: 'Public SimplifyJobs list. Verify each lead with the employer. No private Simplify service was accessed.',
   };
 }

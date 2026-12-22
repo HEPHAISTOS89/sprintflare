@@ -1069,3 +1069,104 @@ test('campaign checkpoints in Studio use the same stage and owner as the engine 
     assert.deepEqual(refused,[]);
   } finally {await context.close();}
 });
+
+test('Studio shows a project action with its source, permits a reviewed edit and never saves it on preview', async (t) => {
+  const job = exampleJob(0, {
+    changes: { description: 'Required: Python and scikit-learn.' },
+    questions: false,
+  });
+  const { w, dir } = setup(t, { jobs: [job] });
+  const project = join(dir, 'code');
+  write(
+    join(project, 'split.py'),
+    'from sklearn.model_selection import train_test_split\ntrain, test = train_test_split(data)'
+  );
+  w.project('switchyard', project, { confirm: true });
+  const phrase = w.card('switchyard', job.id).phrases[0];
+  const proposal = w.propose({
+    kind: 'project_phrase',
+    posting: job.id,
+    project: 'switchyard',
+    phrase: phrase.phrase,
+  });
+  const s = await serveStudio(w);
+  t.after(() => s.close());
+  const browser = await launchLocalBrowser();
+  t.after(() => browser.close());
+  const { page, context, refused, errors } = await isolated(browser, { origin: new URL(s.url).origin });
+  try {
+    await page.setViewportSize({ width: 390, height: 852 });
+    await page.goto(s.url);
+    await page.getByRole('button', { name: /^Decisions/ }).click();
+    const box = page.locator('.suggestion').filter({ hasText: 'scikit-learn' });
+    await box.getByText('split.py · line 2').waitFor();
+    await box.getByText('Edit wording').click();
+    const edit = 'Split data into training and test sets with scikit-learn.';
+    await box.getByLabel('Edit project wording').fill(edit);
+    await box.getByRole('button', { name: 'Save revised draft' }).click();
+    await page.getByText('Wording updated. Review it before accepting.').waitFor();
+    assert.notEqual(w.proposals()[0].id, proposal.id);
+    assert.equal(w.proposals()[0].request.fact.text, edit);
+    assert.equal(w.card('switchyard', job.id).confirmed.length, 0);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await box.getByRole('button', { name: 'Accept', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Accept', exact: true }).click();
+    await page.getByText('Proposal reviewed.').waitFor();
+    assert.equal(w.card('switchyard', job.id).confirmed.length, 1);
+    assert.equal(w.proposals().length, 0);
+    assert.deepEqual(refused, []);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('Studio separates ranking from evidence and explains covered alternatives without hiding eligibility', async (t) => {
+  const job = exampleJob(0, {
+    questions: false,
+    changes: {
+      description: 'Minimum qualifications: Python or Rust. Minimum GPA 3.5. Preferred: SQL.',
+    },
+  });
+  const { w } = setup(t, { jobs: [job], policy: { prefer: { locations: ['London'] } } });
+  const fit = w.run({ persist: false }).results[0].evaluation;
+  assert.equal(fit.band, 'review');
+  assert.equal(fit.coverage, 100);
+  assert.equal(fit.score, 97);
+  const s = await serveStudio(w),
+    browser = await launchLocalBrowser();
+  try {
+    for (const width of [1376, 360]) {
+      const { page, refused, errors, context } = await isolated(browser, {
+        origin: new URL(s.url).origin,
+        viewport: { width, height: 900 },
+      });
+      await page.goto(s.url);
+      const jobRow = page.locator('.job-row').first();
+      await jobRow.waitFor();
+      assert.equal(await jobRow.locator('.score').textContent(), '97 pts');
+      await jobRow.click();
+      const evidence = page.locator('.evidence');
+      await evidence.waitFor();
+      assert.equal(await evidence.locator('.percent').textContent(), '100%');
+      assert.equal(await evidence.getByLabel('Weighted evidence coverage').getAttribute('value'), '100');
+      assert.match(await evidence.innerText(), /Supported groups: 2 of 2/);
+      assert.match(await evidence.innerText(), /Review the open checks/);
+      assert.equal(
+        await evidence.locator('.skill-line', { hasText: 'Rust' }).locator('.note').textContent(),
+        'Covered by Python'
+      );
+      await evidence.getByText('How this score works').click();
+      const shown = await evidence.innerText();
+      assert.match(shown, /Unmatched preference: location/);
+      assert.match(shown, /97 \/ 100/);
+      assert(await evidence.evaluate((box) => box.scrollWidth <= box.clientWidth + 1));
+      assert.deepEqual(refused, []);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+  } finally {
+    s.close();
+    await browser.close();
+  }
+});

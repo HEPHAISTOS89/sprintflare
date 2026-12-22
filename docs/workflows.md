@@ -109,6 +109,8 @@ sf progress
 
 The scanner observes allowlisted source files, selected manifests, static imports, architectural layers, test references and optional Git author metadata. It does not execute a project. Confirm the person's contribution and disclosure rights. A matching signal suggests where to look; it cannot raise a fit score until approved. A snapshot-bound claim stops being usable after a refresh changes or loses its source.
 
+For a selected online repository, or a single local Codex or Claude source, use the [evidence guide](evidence.md). Check the pending project queue before asking the same question on several roles. A host hint remains a proposal; a reviewed project fact is a separate decision.
+
 The profession packs cover software, backend, mobile, platform, machine learning, data, research, product, finance, marketing and civil engineering. There is also a general fallback and a custom pack. US, Canada, UK and France are the four exercised starter markets, not an assertion of complete legal or linguistic coverage.
 
 ### A designed page, not a template with a different color

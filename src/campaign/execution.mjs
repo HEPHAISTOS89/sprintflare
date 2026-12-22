@@ -181,7 +181,7 @@ function withFields(job, fields) {
   return next;
 }
 
-export function formScanner(w, { boards, questionSets, portal }) {
+export function formScanner(w, { boards, questionSets, portal, paused = new Set() }) {
   let availableAt = 0;
   return async ({ ids, source = 'stored' }, { signal } = {}) => {
     const context = current(w);
@@ -190,6 +190,7 @@ export function formScanner(w, { boards, questionSets, portal }) {
     assert(!context.state.demo && !rows.some((r) => r.job.synthetic), 'Real listings only.');
     const isPublic = source === 'public';
     if (isPublic) {
+      assert(!paused.has('greenhouse'), 'Public provider paused after HTTP 429. Not retried.');
       assert(questionSets && ids.length <= questionSets, 'Check the configured public question budget.');
       assert(Date.now() >= availableAt, 'Wait before another public form wave.');
       availableAt = Date.now() + 60000;
@@ -218,7 +219,7 @@ export function formScanner(w, { boards, questionSets, portal }) {
       items.push(result);
       const hold = barrier(row);
       if (hold) { result.status = hold; continue; }
-      if (limited || signal?.aborted) continue;
+      if (limited || signal?.aborted || (isPublic && paused.has('greenhouse'))) continue;
       try {
         if (!isPublic && (context.state.policy.level < 2 || row.item.status === 'deferred')) {
           result.status = 'check-policy';
@@ -266,7 +267,19 @@ export function formScanner(w, { boards, questionSets, portal }) {
             fieldGate(next, context.state.policy) ? 'policy-field' : 'captured';
         }
       } catch (error) {
-        if (isPublic && /HTTP 429/.test(error.message)) limited = true;
+        if (isPublic && /HTTP 429/.test(error.message)) {
+          limited = true;
+          paused.add('greenhouse');
+        }
+        if (
+          isPublic &&
+          /HTTP (?:404|410)\b|no longer publicly available|identity mismatch|location mismatch|Different requisition/.test(
+            error.message
+          )
+        ) {
+          holdChanged(job, result, 'changed');
+          continue;
+        }
         result.status = limited ? 'rate-limited' : 'unverified';
       }
     }
@@ -391,6 +404,10 @@ async function register(w, portal, state, job, t, signal) {
   return held;
 }
 
+// The host may embed more than one bridge. Never let two of them manipulate
+// the same in-process browser context at once. Final dispatch also has a
+// durable, cross-process revision lock; filling intentionally has no retry.
+const activeContexts = new Set();
 export function executionBridge(w, portal) {
   let busy = false;
   return async function run(action, id, signal) {
@@ -406,9 +423,13 @@ export function executionBridge(w, portal) {
       const rows = selected(context, id);
       const keys = rows.map(row => {
         const { job } = row;
-        if (barrier(row) || job.login !== 'none' || !permitted(portal, context.state, job, 'fill_form'))
+        try {
+          if (barrier(row) || job.login !== 'none' || !permitted(portal, context.state, job, 'fill_form'))
+            return null;
+          return portal.isolationKey(target(job));
+        } catch {
           return null;
-        try { return portal.isolationKey(target(job)); } catch { return null; }
+        }
       });
       const items = await Promise.all(rows.map(({ job }, i) => {
         if (job.login !== 'none') return { id: job.id, status: 'check-account' };
@@ -421,6 +442,7 @@ export function executionBridge(w, portal) {
   };
 
   async function single(action, id, signal, context, isolated) {
+    let reserved;
     try {
       const [row] = selected(context, [id]);
       const { state } = context;
@@ -449,7 +471,7 @@ export function executionBridge(w, portal) {
         const last = events?.at(-1);
         return await verifyApplication({
           portal, state, target: t, last, attempt: events?.at(-2), signal,
-          current: () => !signal?.aborted && w.db.revision() === state.revision &&
+          current: (locked=false) => !signal?.aborted && w.db.revision() === state.revision + Number(locked) &&
             permitted(portal, state, job, action),
           lock: () => observe(w, state, job, last.document, 'verification-dispatched'),
         });
@@ -494,6 +516,12 @@ export function executionBridge(w, portal) {
           return { id, status: 'manual' };
         return { id, status };
       }
+      const scope = portal.isolationKey ? portal.isolationKey(t) : portal;
+      if (!scope || typeof scope.then === 'function' || (isolated && scope !== isolated))
+        return { id, status: 'refresh' };
+      if (activeContexts.has(scope)) return { id, status: 'shared-context' };
+      reserved = scope;
+      activeContexts.add(scope);
       if (job.login !== 'none' && (await portal.sessionMatches?.(t, signal)) !== true)
         return { id, status: 'check-account' };
       const submit = action === 'submit_application';
@@ -504,11 +532,20 @@ export function executionBridge(w, portal) {
       const schema = await portal.scan(t, signal);
       if (schema.posting !== id || hash(withFields(job, schema.fields).fields) !== hash(job.fields))
         return { id, status: 'rescan' };
-      const unchanged = () => !signal?.aborted && w.db.revision() === state.revision &&
-        (!isolated || portal.isolationKey(t) === isolated) &&
+      const unchanged = (locked = false) =>
+        !signal?.aborted &&
+        w.db.revision() === state.revision + Number(locked) &&
+        (!portal.isolationKey || portal.isolationKey(t) === scope) &&
         permitted(portal, state, job, action);
+      const mayWrite = async (locked = false) =>
+        unchanged(locked) &&
+        (job.login === 'none' || (await portal.sessionMatches?.(t, signal)) === true) &&
+        unchanged(locked);
       if (!unchanged()) return { id, status: 'refresh' };
-      if (action === 'fill_form') await portal.fill_form(t, page, signal);
+      if (action === 'fill_form') {
+        await portal.fill_form(t, page, signal, () => mayWrite());
+        if (!unchanged()) return { id, status: 'refresh' };
+      }
       const settled = await portal.validate_application(t, signal);
       const wave = planFormWave({ transport: 'shared-focus',
         items: [{ id, tab: 1, access: 'public', phase: 'review', ...compare(settled) }] });
@@ -525,11 +562,13 @@ export function executionBridge(w, portal) {
       // One durable, revision-checked attempt before any irreversible dispatch.
       // A transport exception, timeout, crash or absence of proof is NOT a retry.
       observe(w, state, job, document, 'attempt');
-      await portal.submit_application(t, signal);
+      await portal.submit_application(t, signal, () => mayWrite(true));
       return { id, status: 'reconcile' };
     } catch {
       // No raw host errors, tokens, form data or provider URLs across MCP.
       return { id, status: ['pending', 'verification'].includes(w.db.get('host', id)?.phase) ? 'reconcile' : 'unverified' };
+    } finally {
+      if (reserved) activeContexts.delete(reserved);
     }
   }
 }

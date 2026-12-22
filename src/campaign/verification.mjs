@@ -71,9 +71,14 @@ export async function verifyApplication({ portal, state, target, last, attempt, 
   // Atomic compare-and-write before any navigation. After a crash only the
   // separate read-only receipt check can establish the application outcome.
   lock();
-  if (signal?.aborted) return wait;
-  const result = code ? await portal.confirmApplicationCode(target, rule.challengeId, signal) :
-    await portal.openApplicationLink(target, href, signal);
+  const stillAuthorized = () =>
+    current(true) &&
+    Date.parse(m.expires) > Date.now() &&
+    hash(portal.grant(id, 'verify_email')?.application ?? null) === pin;
+  if (!stillAuthorized()) return wait;
+  const result = code
+    ? await portal.confirmApplicationCode(target, rule.challengeId, signal, stillAuthorized)
+    : await portal.openApplicationLink(target, href, signal, stillAuthorized);
   if (signal?.aborted || !matchedProof(result, target, last.document) ||
       result.origin !== new URL(target.url).origin || result.purpose !== rule.purpose ||
       (code && result.challengeId !== rule.challengeId) ||

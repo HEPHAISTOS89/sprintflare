@@ -1,12 +1,12 @@
 // Public sitemaps and structured posting text only. No CXS, login, POST,
 // cookies, redirects, arbitrary URL overrides or executable page content.
-import { assert, cleanPublicUrl, guardText, hash } from '../common/safety.mjs';
+import { assert, cleanPublicUrl, guardText, hash, key } from '../common/safety.mjs';
 import { normalize, titleMatches } from './jobs.mjs';
 import { structuredRows } from './structured.mjs';
 
 export function workdayRoot({ board, shard, site, origin }) {
   assert(!origin && /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/.test(board) &&
-    /^wd[1-9][0-9]?$/.test(shard || '') && /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/.test(site || ''),
+    /^wd[1-9][0-9]{0,2}$/.test(shard || '') && /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/.test(site || ''),
     'Workday is snapshot-only without a specific public shard, board and site.');
   return 'https://' + board + '.' + shard + '.myworkdayjobs.com';
 }
@@ -40,14 +40,22 @@ function links(xml, base, allowed) {
 
 function posting(html, url, spec, seenAt) {
   const rows = [];
-  for (const [, raw] of html.matchAll(/<script\s+type=["']application\/ld\+json["']\s*>([\s\S]*?)<\/script\s*>/gi)) {
+  for (const [, attrs, raw] of html.matchAll(/<script\b([^>]{0,1000})>([\s\S]*?)<\/script\s*>/gi)) {
+    if (!/\stype\s*=\s*["']application\/ld\+json["']/i.test(attrs) || /\ssrc\s*=/i.test(attrs)) continue;
     assert(raw.length < 400000, 'Oversized posting.');
     rows.push(...structuredRows(JSON.parse(raw)));
   }
   const [item] = rows;
-  assert(rows.length === 1 && (!item.url || item.url === url) && cleanPublicUrl(url) === url &&
-    item.description && /^[A-Za-z0-9_-]{2,96}$/.test(item.requisition || '') &&
-    new RegExp('_' + item.requisition + '(?:-[0-9]+)?$', 'i').test(url), 'Unmatched Workday posting.');
+  assert(
+    rows.length === 1 &&
+      key(item.company) === key(spec.company) &&
+      (!item.url || item.url === url) &&
+      cleanPublicUrl(url) === url &&
+      item.description &&
+      /^[A-Za-z0-9_-]{2,96}$/.test(item.requisition || '') &&
+      new RegExp('_' + item.requisition + '(?:-[0-9]+)?$', 'i').test(url),
+    'Unmatched Workday posting.'
+  );
   const closed = item.closes && item.closes < seenAt.slice(0, 10);
   return normalize({ ...item, url, company: spec.company, tenant: 'site-' + hash([spec.board, spec.site]).slice(0, 16),
     login: 'unknown', status: closed ? 'closed' : 'unknown' }, { provider: 'workday', seenAt });
@@ -64,7 +72,14 @@ export async function readWorkday(spec, query, budget, read, report, seenAt) {
   };
   const allowed = published(await get(root + '/robots.txt'), map);
   assert(allowed(map), 'Review the sitemap access policy.');
-  const { urls, rejected } = links(await get(map), site + '/job/', allowed);
+  const { urls: publishedURLs, rejected } = links(await get(map), site + '/job/', allowed);
+  // A client may narrow its approved read to exact public posting suffixes.
+  // Never spend a remaining detail credit on some other listing.
+  const urls = spec.only
+    ? publishedURLs.filter((url) =>
+        spec.only.some((ref) => url.toLowerCase().endsWith('_' + ref.toLowerCase()))
+      )
+    : publishedURLs;
   report.listed = urls.length;
   report.rejected += rejected;
   const terms = query.split('|').map(s => s.trim()).filter(Boolean);

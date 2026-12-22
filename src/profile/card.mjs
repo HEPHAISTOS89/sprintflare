@@ -1,7 +1,8 @@
+import { projectPhrases } from './phrases.mjs';
 import { z } from 'zod';
 import { assert, hash, isoDate, guardText, now, parse } from '../common/safety.mjs';
 import { eligibleFacts, identifier, forProfession } from './schema.mjs';
-import { canonical } from '../campaign/domains.mjs';
+import { canonical, withheld } from '../campaign/domains.mjs';
 
 // Measurements can be recomputed without executing a candidate repository.
 // The source, environment and attribution are still supplied by a person.
@@ -62,12 +63,16 @@ const hints = {
   machine: 'What was the evaluation setup, baseline and limitation?',
   research: 'What was the question, method, limitation and your own contribution?',
 };
-export function projectCard(state, id, { evaluation, privateView = false, metrics = [] } = {}) {
+export function projectCard(state, id, { item, privateView = false, metrics = [] } = {}) {
+  const evaluation = item?.evaluation;
   const p = state.projects.find((p) => p.id === id);
   assert(p && !p.unavailable, 'Project is unavailable; check access before consulting evidence.');
   const role = evaluation?.domain.code,
     profile = forProfession(state.profile, role);
-  assert(!profile.preferences.hide.includes(id), 'Project hidden by candidate.');
+  assert(
+    !profile.preferences.hide.includes(id) && !withheld(id, profile.preferences.avoid),
+    'Project hidden by candidate.'
+  );
   const evidence = eligibleFacts(profile, state.snapshots).filter((f) => f.project === id);
   const required = new Set(evaluation?.requirements.map((r) => canonical(r.skill)) || []);
   const matched = (f) => f.skills.filter((s) => required.has(canonical(s)));
@@ -87,11 +92,7 @@ export function projectCard(state, id, { evaluation, privateView = false, metric
     .filter((f) => f.project === id && f.allowed === 'internal').length;
   const visibleMetrics = metrics.filter((m) => m.project === id && state.snapshots[id] === m.snapshot);
   const patterns = p.signals
-    .filter(
-      (s) =>
-        s.signal !== 'supporting' &&
-        !profile.preferences.avoid.some((x) => s.label.toLowerCase().includes(x.toLowerCase()))
-    )
+    .filter((s) => s.signal !== 'supporting' && !withheld(s.label, profile.preferences.avoid))
     .map((s) => ({
       topic: s.label,
       files: s.files,
@@ -125,6 +126,7 @@ export function projectCard(state, id, { evaluation, privateView = false, metric
       scope: 'Only the arithmetic of supplied records.',
     },
     confirmed: ranked,
+    phrases: projectPhrases(state, item, { project: id, privateView }),
     unknown: missing,
     confidential: { withheld: internal },
     interview: {

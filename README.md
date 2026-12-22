@@ -65,7 +65,8 @@ A working connection returns the workspace tag, setup state and available tools.
 | --- | --- |
 | “Which of these roles are worth my time?” | A ranked shortlist with missing requirements, constraints and possible duplicates. |
 | “Find more like these.” | A [bounded search](docs/workflows.md#discovery) of public boards you enable, or a local import. |
-| “Which projects actually support this claim?” | Evidence from authorized files. A dependency alone is not proof you used it. |
+| “Which projects show the skills this job asks for?” | [Local or GitHub evidence](docs/evidence.md), a proposed bullet and its source. Confirm your contribution once; matching drafts can reuse it. |
+| “Use my previous notes, but show me what you found.” | Optional [Codex or Claude hints](docs/evidence.md#bring-one-note-or-thread), not a transcript dump. You decide what becomes part of your profile. |
 | “Show me what you still need from me.” | Recurring questions grouped by meaning and scope. Other drafts can continue. |
 | “Make a research resume and a product resume.” | Different [layouts and evidence](docs/resumes.md), short clickable links and a checked PDF for each supported role. |
 | “Pick up where my last agent stopped.” | Saved drafts, decisions and holds in the same private workspace. An uncertain attempt stays on hold. |
@@ -82,6 +83,7 @@ A working connection returns the workspace tag, setup state and available tools.
 | Available locally | Requires a separate connection |
 | --- | --- |
 | Profile, memory, matching, document checks and disconnected practice | Public job feeds require an explicit source list and read budget. |
+| Matching projects to a role without executing their code | GitHub needs a named repository grant. A local note or thread needs an exact file grant. Neither is active at installation. |
 | Detection of common apps on the machine running Sprintflare | A browser profile, an open mailbox and an employer login are three different checks. |
 | Campaign priorities, recovery and duplicate protection | [Host adapters](docs/hosts.md#execution-and-recovery) are required for account actions, live drafts, verification and delivery. There is no universal live application connector. |
 

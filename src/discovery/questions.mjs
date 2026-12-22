@@ -1,6 +1,7 @@
 import { assert, fold, guardText, key } from '../common/safety.mjs';
 import { htmlToText } from '../../vendor/career-ops/providers/_html-to-text.mjs';
 import { normalize } from './jobs.mjs';
+import { disclosed } from './public-row.mjs';
 
 const types = {
   input_text: 'text',
@@ -39,7 +40,15 @@ export function questionBoard(job, specs) {
   const parts = url.pathname.match(/^\/([a-zA-Z0-9_-]{1,90})\/jobs\/([0-9]{1,20})\/?$/);
   if (!parts) return null;
   const [, board, id] = parts;
-  if (!specs.some((s) => s.provider === 'greenhouse' && s.board === board && s.company === job.company))
+  if (
+    !specs.some(
+      (s) =>
+        s.provider === 'greenhouse' &&
+        s.board === board &&
+        s.company === job.company &&
+        (!s.only || s.only.includes(id))
+    )
+  )
     return null;
   return {
     board,
@@ -52,6 +61,7 @@ export function questionBoard(job, specs) {
 // location coordinates, applicant fields, hidden values or option IDs are kept.
 export function greenhouseQuestions(job, doc, specs) {
   const expected = questionBoard(job, specs);
+  assert(disclosed(doc), 'Posting is no longer publicly available.');
   assert(
     expected && expected.id === String(doc?.id) && key(job.title) === key(doc?.title),
     'Question schema identity mismatch.'

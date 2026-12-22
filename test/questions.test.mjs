@@ -441,3 +441,136 @@ test('defined sponsorship terms, employer support and ordinary sponsorship have 
       'Do you need an employer verification letter for CPT?']) assert.equal(apply(variant, answered).value, undefined);
   }
 });
+
+test('country-relative permission and sponsorship paraphrases retain the exact country, scope and time horizon', () => {
+  const eligible = decisionFor(ask(auth), true);
+  const generic = decisionFor(ask(both), false);
+  for (const label of [
+    'Are you legally authorized to work in the country where this job is located?',
+    'Do you have the right to work in the country where the position is based?',
+    'Are you currently authorised to work in the country of employment?',
+  ]) {
+    assert.equal(reuse(label, eligible).value, 'Yes', label);
+    assert.equal(reuse(label, eligible, {}, { country: 'CA', location: 'Vancouver, BC' }).state, 'ask');
+    assert.equal(
+      reuse(label, eligible, {}, { country: 'US', location: 'New York or Toronto, Canada' }).state,
+      'manual'
+    );
+    assert.equal(
+      reuse(label, eligible, { country: 'US' }, { country: '', location: 'Remote' }).state,
+      'manual'
+    );
+  }
+  for (const label of [
+    'Will you now, or at any point in the future, require visa sponsorship?',
+    'Do you now, or will you in the future, require sponsorship for employment visa status?',
+    'Will you need sponsorship now or at any time in the future?',
+  ])
+    assert.equal(reuse(label, generic).value, 'No', label);
+  for (const label of [
+    'Do you have the unrestricted right to work in the country where this role is located?',
+    'Are you authorized to work in the country where the job is located without sponsorship?',
+    'Are you authorized to work in @?',
+    'Do you need sponsorship if we convert your internship to full-time employment?',
+  ]) {
+    assert.equal(reuse(label, eligible).value, undefined);
+    assert.equal(reuse(label, generic).value, undefined);
+  }
+  const canada = decisionFor(
+    ask('Are you legally authorized to work in Canada?', {}, { country: 'CA', location: 'Toronto' }),
+    true
+  );
+  assert.equal(
+    reuse('Are you authorized to work in the U.S?', canada, {}, { country: 'CA', location: 'Toronto' }).state,
+    'manual'
+  );
+  const role = { employment: 'internship', title: 'Backend Intern Summer 2027' };
+  const example =
+    'Will you now or in the future require sponsorship for employment visa status (e.g., H-1B visa)?';
+  const first = ask(example, {}, role);
+  assert.equal(first.kind, 'defined-sponsorship');
+  const answer = decisionFor(first, false);
+  assert.equal(reuse(example, answer, {}, role).value, 'No');
+  assert.equal(reuse(both, answer, {}, role).state, 'ask');
+  assert.equal(reuse(example, answer, {}, { ...role, company: 'Other employer' }).state, 'ask');
+  assert.equal(reuse(example.replace('H-1B visa', 'CPT/OPT'), answer, {}, role).state, 'ask');
+});
+test('qualified links, multilingual contacts and project sections use only the matching reviewed values', () => {
+  const person = structuredClone(p);
+  person.links.linkedin = 'https://network.example.org/profile';
+  person.preferences.optionalFields = 'useful-links';
+  const project = person.entries.find((x) => x.kind === 'project');
+  project.url = 'https://project.example.org/overview';
+  const group = { kind: 'project', index: 0 };
+  const labels = [
+    ['What is your GitHub URL?', 'url'],
+    ['Relevant Websites', 'url'],
+    ['Lien vers votre profil LinkedIn', 'url'],
+    ['Prénom'],
+    ['Nom de famille'],
+    ['Adresse e-mail', 'email'],
+    ['Please enter your email address', 'email'],
+    ['Project URL', 'url', group],
+    ['Project description', 'long', group],
+    ['Project description', 'long', group, 4],
+    ['Your manager email', 'email'],
+    ['Phone number', 'number'],
+    ['Email', 'url'],
+    ['What is your GitHub password?'],
+  ];
+  const fields = labels.map(([label, type = 'text', group, limit], i) => ({
+    label,
+    type,
+    group,
+    limit,
+    required: i > 2,
+  }));
+  const job = exampleJob(0, { changes: { fields } });
+  const rows = resolveFields(job, person, policy);
+  assert.deepEqual(
+    rows.slice(0, 8).map((r) => r.value),
+    [
+      person.links.github,
+      person.links.portfolio,
+      person.links.linkedin,
+      person.givenName,
+      person.familyName,
+      person.email,
+      person.email,
+      project.url,
+    ]
+  );
+  assert.ok(project.facts.some((f) => f.text === rows[8].value));
+  assert.notEqual(rows[8].value, project.organization);
+  for (const r of rows.slice(9)) assert.equal(r.state, 'manual', r.label);
+  person.preferences.hide = project.facts.map((f) => f.id);
+  assert.equal(resolveFields(job, person, policy)[8].state, 'manual');
+});
+test('a conditional field activates against the actual boolean choice, never a merely pending answer', () => {
+  const fields = [
+    f(auth),
+    ...['Yes', true, false].map((equals) => ({
+      label: 'Availability explanation',
+      required: true,
+      when: { field: 0, equals },
+    })),
+  ];
+  const job = exampleJob(0, { changes: { fields } });
+  const run = (decisions) => resolveFields(job, p, policy, { decisions });
+  const pending = run([]);
+  assert.deepEqual(
+    pending.map((r) => r.state),
+    ['ask', 'inactive', 'inactive', 'inactive']
+  );
+  const yes = run([decisionFor(pending[0].question, true)]);
+  assert.deepEqual(
+    yes.map((r) => r.state),
+    ['filled', 'ask', 'ask', 'inactive']
+  );
+  const no = run([decisionFor(pending[0].question, false)]);
+  assert.deepEqual(
+    no.map((r) => r.state),
+    ['filled', 'inactive', 'inactive', 'ask']
+  );
+  assert.notEqual(yes[2].question.key, no[3].question.key);
+});

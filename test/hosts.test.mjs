@@ -86,7 +86,7 @@ test('a single setup checks nine client launch shapes in a clean directory witho
     tags.add(check.workspaceTag);
     assert.equal(check.protocol, 'stdio');
     assert.equal(check.tools, 27);
-    assert.equal(check.resources, 14);
+    assert.equal(check.resources, 16);
     assert.equal(check.prompts, 2);
     assert.equal(check.example, true);
     assert.deepEqual(check.publicReaders, []);
@@ -234,6 +234,12 @@ test('each approved optional capability is discovered by a kit probe without a p
     '--share-postings',
     '--share-evidence',
     '--inline-review',
+    '--github',
+    write(join(dir, 'Selected projects.json'), [{ id: 'sample', repository: 'team/project' }]),
+    '--host-memory',
+    write(join(dir, 'Selected notes.json'), [
+      { id: 'notes', kind: 'claude-memory', file: join(dir, 'Not read at setup.md') },
+    ]),
     '--boards',
     join(root, 'examples', 'boards.json'),
     '--allow-public',
@@ -243,7 +249,9 @@ test('each approved optional capability is discovered by a kit probe without a p
     'internships'
   );
   const { checked: c } = test;
-  assert.equal(c.tools, 36);
+  assert.equal(c.tools, 38);
+  assert.equal(c.githubProjects, 1);
+  assert.equal(c.memorySources, 1);
   assert.equal(c.shareEvidence, true);
   assert.equal(c.sharePostings, true);
   assert.deepEqual(c.publicReaders.sort(), ['career_discover', 'career_leads', 'career_scan_forms']);
@@ -287,8 +295,12 @@ test('two independent stdio processes share queue claims and approvals without l
   assert.doesNotMatch(JSON.stringify([changed, first]), /Maya|@example|\/Volumes|\/Users|\.sqlite/);
 });
 test('the installed Skill and all four playbooks reference tools that a real MCP server advertises', async (t) => {
-  const { home } = setup(t),
+  const { home, dir } = setup(t),
     session = await host(t, home, {
+      github: write(join(dir, 'selected.json'), [{ id: 'chosen', repository: 'org/selection' }]),
+      'host-memory': write(join(dir, 'grants.json'), [
+        { id: 'chosen', kind: 'codex-memory', file: join(dir, 'selected.md') },
+      ]),
       'share-evidence': true,
       'share-postings': true,
       'allow-import': true,
@@ -417,4 +429,55 @@ test('Codex personal registration needs an explicit decision and refuses unverif
   assert.match(failed(dir, ...args, join(dir, 'codex')), /explicit permission/);
   assert.match(failed(dir, ...args, 'codex', '--confirm'), /explicit permission/);
   assert.match(failed(dir, ...args, join(dir, 'other'), '--confirm'), /explicit permission/);
+});
+
+test('GitHub configuration works for each bound personal launcher and is refused for onboarding, demo and read-only connections', async (t) => {
+  const { dir, home } = setup(t);
+  const github = write(join(dir, 'reviewed sources.json'), [
+    { id: 'portfolio', repository: 'org/selection' },
+  ]);
+  const hostMemory = write(join(dir, 'approved local.json'), [
+    { id: 'preferred', kind: 'claude-memory', file: join(dir, 'my-topic.md') },
+  ]);
+  for (const client of Object.keys(clientTargets)) {
+    const source = clientConfig(client, home, { bind: true, github, 'host-memory': hostMemory });
+    assert.match(source, /--github/);
+    assert.match(source, /--host-memory/);
+    assert.ok(!source.includes('my-topic.md'));
+    assert.throws(() => clientConfig(client, home, { 'host-memory': hostMemory }), /Bind/);
+    assert.throws(
+      () => clientConfig(client, home, { bind: true, 'host-memory': hostMemory, onboard: true }),
+      /additional grants/
+    );
+    assert.throws(
+      () => clientConfig(client, home, { bind: true, 'host-memory': hostMemory, 'read-only': true }),
+      /Read-only/
+    );
+    assert(!source.includes('org/selection'));
+    assert.throws(() => clientConfig(client, home, { github }), /Bind/);
+    assert.throws(
+      () => clientConfig(client, home, { bind: true, github, onboard: true }),
+      /additional grants/
+    );
+    assert.throws(() => clientConfig(client, home, { bind: true, github, 'read-only': true }), /Read-only/);
+  }
+  assert.match(
+    failed(dir, 'setup', 'json', join(dir, 'demo launch'), '--github', github),
+    /private workspace|personal workspace|private|example/i
+  );
+  const draft = local(
+    dir,
+    'setup',
+    'json',
+    join(dir, 'approved launch'),
+    '--home',
+    home,
+    '--github',
+    github,
+    '--host-memory',
+    hostMemory
+  );
+  assert.equal(draft.checked.githubProjects, 1);
+  assert.equal(draft.checked.memorySources, 1);
+  assert(!draft.checked.publicReaders.includes('career_github'));
 });

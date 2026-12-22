@@ -380,3 +380,27 @@ test('answer preview is read-only, validates the exact scope and refuses stale a
     [before.results[1].id]
   );
 });
+
+test('a long-lived client refuses a missing or replaced workspace and does not create a second database', (t) => {
+  const { home, w } = setup(t);
+  const saved = home + '-original';
+  const revision = w.db.revision();
+  renameSync(home, saved);
+  assert.throws(() => w.db.get('profile'), /storage.*restart/i);
+  const replacement = new Workspace(home);
+  try {
+    assert.throws(() => w.db.values('projects'), /storage/);
+    assert.throws(() => w.db.write('session.change', () => w.db.set('sample', 'one', 1)), /storage/);
+    assert.equal(replacement.db.revision(), 0);
+    assert.equal(replacement.db.get('sample', 'one'), undefined);
+  } finally {
+    replacement.close();
+  }
+  const detached = new Workspace(saved, { expectedWorkspace: w.db.workspaceId, readOnly: true });
+  try {
+    assert.equal(detached.db.revision(), revision);
+    assert(detached.db.journal().verified);
+  } finally {
+    detached.close();
+  }
+});

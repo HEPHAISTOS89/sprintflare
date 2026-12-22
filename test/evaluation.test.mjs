@@ -493,3 +493,189 @@ test('alternate tracks and post-internship eligibility are reviews, not one comb
   assert.ok(!control.issueCodes.includes('track') && control.score !== null);
   assert.ok(!control.requirements.some((r) => r.skill === 'Training'));
 });
+test('soft requirements never veto a role; mandatory academic and experience gaps remain distinct', () => {
+  const apply = (clause, profile = p) => fit({ description: description(clause) }, {}, profile);
+  const short = { ...p, experienceYears: 1 };
+  for (const clause of [
+    'Preferred qualifications: At least 5 years of professional experience.',
+    '2+ years of experience preferred, not required.',
+    'Preferred graduation between May 2030 and August 2030.',
+    'Nice to have: a minimum GPA of 3.5.',
+    'No visa sponsorship is needed.',
+  ])
+    assert.equal(apply(clause, short).band, 'priority', clause);
+  const required = 'Minimum qualifications: 5+ years of professional experience.';
+  assert.equal(apply(required, short).band, 'excluded');
+  assert.ok(apply(required, { ...p, experienceYears: undefined }).issueCodes.includes('experience'));
+  assert.equal(apply('Minimum 5 years of relevant experience.', short).band, 'review');
+  for (const clause of [
+    'Applicants must have a cumulative GPA of 3.5 or higher.',
+    'Minimum GPA of 3.5.',
+    'Overall GPA >= 3.0.',
+    'A 3.0+ GPA is required.',
+    'At least 2 years of experience preferred, but a minimum GPA of 3.3 is mandatory.',
+  ]) {
+    const result = apply(clause, short);
+    assert.ok(result.issueCodes.includes('grade'), clause);
+    assert.equal(result.band, 'review');
+    assert.equal(result.scoring.eligibility, 'needs-review');
+    assert.equal(result.score, 100, 'skills are a separate dimension from eligibility');
+  }
+  assert.ok(apply('Students only.').issueCodes.includes('education'));
+  assert.ok(apply('You must be graduating May 2030.').issueCodes.includes('graduation'));
+});
+test('weighted evidence explains alternatives, caps long lists and records individual penalties', () => {
+  const d = 'Required: Python or Rust. Preferred: Scala, Java, Go, Kafka, Django and Ruby.';
+  const good = fit({ description: d });
+  const stats = good.scoring;
+  assert.equal(stats.breakdown.required.groups, 1);
+  assert.equal(stats.breakdown.required.examples, 1);
+  assert.equal(stats.breakdown.preferred.missing, 6);
+  assert.equal(stats.optionalScale, 1 / 6);
+  assert.equal(good.score, 67);
+  const soft = fit(
+    { description: d },
+    {
+      prefer: { locations: ['London'], titles: ['Mobile'] },
+      duration: { minWeeks: 1, maxWeeks: 3, hard: false },
+    }
+  );
+  assert.deepEqual(
+    soft.scoring.penalties.map((p) => p.points),
+    [5, 3, 3]
+  );
+  assert.equal(soft.score, good.score - 11);
+  assert.equal(
+    fit({ description: 'Required: Python or Java and SQL. This concerns two different tracks.' }).score,
+    null
+  );
+  assert.equal(
+    fit({ description: 'Required: Rust. Preferred: Python, SQL, REST APIs, PostgreSQL and Docker.' }).band,
+    'review'
+  );
+  assert.equal(
+    fit({ description: 'Must know Python. Benefits include paid training in Go and Rust.' }).score,
+    100
+  );
+  assert.ok(!skillTerms('A benefit includes recovery after illness.').includes('Failure recovery'));
+});
+test('a conflicting or qualified compensation figure cannot cause a false exclusion', () => {
+  const floor = { value: 35, currency: 'USD', period: 'hour', hard: true };
+  const check = (clause, pay) => fit({ description: description(clause), pay }, { floor });
+  const conflict = check('Base pay is $65/hour.', { min: 20, max: 25, period: 'hour', currency: 'USD' });
+  assert.equal(conflict.pay, null);
+  assert.equal(conflict.band, 'review');
+  assert.ok(conflict.review.some((r) => r.includes('Conflicting compensation')));
+  for (const clause of [
+    'Up to $45/hour.',
+    '$25/hour or more.',
+    'Starting at $20/hour.',
+    'Pay: $9/hour differential.',
+    'Bonus of $4/hour.',
+    'CA$35 to US$50/hour.',
+    'Pay $75 to $100k per year.',
+  ]) {
+    const r = check(clause);
+    assert.equal(r.pay, null, clause);
+    assert.equal(r.band, 'review', clause);
+  }
+  assert.deepEqual(check('Pay $85k to $120k per year.').pay, {
+    min: 85000,
+    max: 120000,
+    currency: 'USD',
+    period: 'year',
+  });
+  assert.equal(check('Pay $40/hour. We pay $40/hour.').band, 'priority');
+  assert.equal(check('Rémunération de 35,50 € par heure.').pay.min, 35.5);
+  assert.equal(check('Rémunération de 35,50 € par heure.').pay.period, 'hour');
+});
+test('publication timing, internships and neighboring management titles are not interchangeable', () => {
+  const check = (title, policy = { employment: 'internship' }) =>
+    fit({ title, employment: 'full_time' }, policy);
+  assert.equal(check('Early-Stage Software Engineer').band, 'excluded');
+  assert.equal(check('Intern Program Manager').band, 'excluded');
+  assert.notEqual(
+    check('Summer 2027 Product Management Intern', { titles: ['PM'], employment: 'internship' }).band,
+    'excluded'
+  );
+  assert.equal(check('Operations Manager', { titles: ['PM'] }).band, 'excluded');
+  assert.equal(
+    check('Software Engineer - Stage (Été 2027)', { period: 'Summer 2027', employment: 'internship' }).band,
+    'priority'
+  );
+  const future = { ...posting({}), synthetic: false, seenAt: '2027-02-01T00:00:00Z' };
+  assert.ok(evaluate(future, p, criteria(), { today: '2027-01-01' }).issueCodes.includes('stale'));
+});
+
+test('bullet section headings separate requirements, optional thresholds and benefits from actual skills', () => {
+  const body =
+    '<h2>Required</h2><ul><li>Python, Angular, demonstrated through coursework, projects or research.</li></ul>' +
+    '<strong>Preferred</strong><ul><li>At least 5 years of experience.</li><li>Minimum GPA 3.6.</li>' +
+    '<li>Familiarity with RAG and cloud platforms.</li></ul>' +
+    '<h3>What you’ll learn</h3><p>How to build with Rust.</p><h3>What we offer</h3><ul><li>Excel training.</li></ul>';
+  const result = fit({ description: body });
+  assert.equal(result.band, 'review');
+  assert.deepEqual(result.missing, ['Angular']);
+  assert.ok(!result.issueCodes.includes('experience') && !result.issueCodes.includes('grade'));
+  assert.deepEqual(
+    result.requirements.map((r) => [r.skill, r.status, r.choice]),
+    [
+      ['Python', 'required', undefined],
+      ['Angular', 'required', undefined],
+      ['RAG', 'preferred', undefined],
+    ]
+  );
+  const extra = fit({
+    description:
+      'We spark innovation. What you bring • Python or PowerShell • SQL. What we offer • Paid training in Rust.',
+  });
+  assert.equal(extra.score, 100);
+  assert.deepEqual(extra.requirements.map((r) => r.skill).sort(), ['PowerShell', 'Python', 'SQL']);
+  assert.deepEqual(
+    skillTerms('Excel at your work, react to change and take swift action to spark innovation.'),
+    []
+  );
+  assert.deepEqual(skillTerms('Spark innovation by using Apache Spark, React and Excel.').sort(), [
+    'Excel',
+    'React',
+    'Spark',
+  ]);
+});
+test('overlapping technology alternatives never turn a remaining option into an extra hard requirement', () => {
+  const shared = fit({ description: 'Required skills: Python or Rust. Python or Kotlin. Rust or Python.' });
+  assert.deepEqual(shared.missing, []);
+  assert.equal(shared.scoring.breakdown.required.groups, 2);
+  assert.deepEqual(shared.matched, ['Python']);
+  assert.equal(shared.score, 100);
+  const redundant = fit({ description: 'Minimum qualifications: Python or Ruby. Python. Python or Go.' });
+  assert.equal(redundant.scoring.breakdown.required.groups, 1);
+  assert.deepEqual(redundant.missing, []);
+  const one = fit({ description: 'Minimum qualifications: Python or Ruby. Kotlin or Ruby.' });
+  assert.equal(one.missing.length, 1);
+  assert.match(one.missing[0], /Ruby/);
+  assert.equal(one.band, 'review');
+});
+
+test('a degree field or an interest is not evidence of a hard technical skill requirement', () => {
+  const result = fit({
+    description:
+      'What you bring • Currently pursuing a graduate degree in Information Security, or a related field. • Passionate about robotics and security engineering. • Python.',
+  });
+  assert.ok(result.issueCodes.includes('discipline'));
+  assert.deepEqual(
+    result.requirements.filter((r) => r.status === 'required').map((r) => r.skill),
+    ['Python']
+  );
+  assert.ok(result.requirements.some((r) => r.skill === 'Robotics' && r.status === 'mentioned'));
+  const technical = fit({
+    description: 'Minimum qualifications: Degree in Civil Engineering with proficiency in Python.',
+  });
+  assert.deepEqual(
+    technical.requirements.map((r) => r.skill),
+    ['Python']
+  );
+  const strict = fit({
+    description: 'Minimum qualifications: Interest in machine learning with hands-on experience in PyTorch.',
+  });
+  assert.ok(strict.missing.includes('PyTorch'));
+});

@@ -1,5 +1,6 @@
 import { importObservations, hostSummary, protectedHost } from './observations.mjs';
 import { realpathSync, lstatSync } from 'node:fs';
+import { withheld } from './domains.mjs';
 import { assert, hash, key, now, within } from '../common/safety.mjs';
 import { openStore } from '../common/store.mjs';
 import { candidate, identifier, eligibleFacts } from '../profile/schema.mjs';
@@ -13,8 +14,10 @@ import {
 } from '../profile/access.mjs';
 import { backgroundCounts } from '../profile/background.mjs';
 import { intake } from '../profile/intake.mjs';
+import { phraseFact } from '../profile/phrases.mjs';
+import { checkRewrite } from '../resume/editor.mjs';
 import { projectCard, measurement } from '../profile/card.mjs';
-import { inspectProject } from '../profile/projects.mjs';
+import { analysisVersion, inspectProject } from '../profile/projects.mjs';
 import { prepareProposal, acceptProposal, acceptChanges, validateDecisions } from '../profile/memory.mjs';
 import { contextReport } from './context.mjs';
 import {
@@ -25,7 +28,7 @@ import {
 } from '../simulation/delivery.mjs';
 import { deliverPractice } from '../simulation/mail.mjs';
 import { recordEvents, reportedState, progress } from './outcomes.mjs';
-import { pilotPool, planPilot, scorePilot } from './pilot.mjs';
+import { pilotPool, planPilot, practiceRole, scorePilot } from './pilot.mjs';
 import { criteria } from './evaluate.mjs';
 import { planAnswers, answerImpact } from './impact.mjs';
 import { campaign } from './engine.mjs';
@@ -83,10 +86,7 @@ export class Workspace {
     const person = candidate(profile),
       config = criteria(policy);
     return this.db.write('profile.confirm', () => {
-      assert(
-        !this.db.get('onboarding'),
-        'Review the first-use draft in Studio or choose another directory.'
-      );
+      assert(!this.db.get('onboarding'), 'Review the first-use draft in Studio or choose another directory.');
       assert(!this.db.get('demo'), 'Use a new private workspace for real data. This one is an example.');
       const prior = this.db.get('profile');
       assert(
@@ -284,6 +284,7 @@ export class Workspace {
         scenarios: this.db.get('scenarios') || {},
         checkpoints: this.db.map('checkpoints'),
         projects: Object.values(projects),
+        dismissedActions: this.db.map('dismissed-actions'),
         documents,
         demo: !!this.db.get('demo'),
         decisions: this.db.values('decisions'),
@@ -391,6 +392,7 @@ export class Workspace {
       'Keep your workspace outside your source tree.'
     );
     const prior = this.db.get('roots', id);
+    assert(!this.db.get('projects', id)?.remote, 'Choose a separate ID from the GitHub source.');
     assert(!prior || prior.root === root, 'Project path has changed. Use another ID.');
     const identity = directoryIdentity(root);
     const revision = this.db.revision();
@@ -459,6 +461,7 @@ export class Workspace {
           this.access().mode !== 'strict' &&
           this.db.get('roots', id)?.root === settings.root &&
           (!old ||
+            old.analysisVersion !== analysisVersion ||
             index.snapshot !== old.snapshot ||
             !!old.unavailable !== !!index.unavailable ||
             hash(old.skipped) !== hash(index.skipped) ||
@@ -546,15 +549,53 @@ export class Workspace {
   card(id, posting, privateView = false) {
     const state = this.state();
     assert(state.profile, 'Import a profile first.');
-    const evaluation = posting ? campaign(state).results.find((r) => r.id === posting)?.evaluation : null;
-    if (posting)
-      assert(evaluation && evaluation.band !== 'quarantine', 'Select a known, non-quarantined posting.');
-    return projectCard(state, id, { evaluation, privateView, metrics: this.db.values('metrics') });
+    const item = posting ? campaign(state).results.find((r) => r.id === posting) : null;
+    if (posting) assert(item && item.band !== 'quarantine', 'Select a known, non-quarantined posting.');
+    return projectCard(state, id, { item, privateView, metrics: this.db.values('metrics') });
   }
   origins(id) {
     const job = this.db.get('jobs', id);
     assert(job && !job.warnings.length, 'Choose a known, non-quarantined listing.');
-    return this.db.values('origins').filter((o) => o.id === id).map((o) => ({ ...o, url: listingLink(o) }));
+    return this.db
+      .values('origins')
+      .filter((o) => o.id === id)
+      .map((o) => ({ ...o, url: listingLink(o) }));
+  }
+  pilotProgress() {
+    return this.db.read(() => {
+      const state = this.state(),
+        plan = this.db.get('pilot'),
+        pool = pilotPool(state);
+      const available = pool.filter((row) => !practiceRole(row) && row.status === 'open').length;
+      const expected = { independentListings: 30, calibration: 10, blindedPairs: 20 };
+      if (!plan)
+        return {
+          stage: available >= 30 ? 'label-before-ranking' : 'need-live-listings',
+          available,
+          expected,
+          measured: false,
+          next: 'The candidate must label 30 distinct roles before ranking. Do not fabricate preferences or reuse previous applications.',
+        };
+      const selected = [...plan.calibration, ...plan.holdout];
+      const current = selected.every((ref) =>
+        state.jobs.some((j) => j.id === ref.id && j.version === ref.version && !j.warnings.length)
+      );
+      if (current && selected.some((ref) => practiceRole(state.jobs.find((j) => j.id === ref.id))))
+        return {
+          stage: 'practice-only',
+          expected,
+          measured: false,
+          next: 'This exercise cannot measure real-world benefit.',
+        };
+      return {
+        stage: current ? 'collect-blind-comparison' : 'changed-holdout',
+        expected,
+        measured: false,
+        next: current
+          ? 'Compare both methods on the 20 held-out roles. Include all candidate time and obtain separate blind ratings.'
+          : 'Do not mix posting versions. Start a new protocol on stable roles.',
+      };
+    });
   }
   pilotPool() {
     return pilotPool(this.state());
@@ -599,17 +640,17 @@ export class Workspace {
         const held = this.db.get('tracks', id);
         if (held?.source === 'form-review') {
           if (state === 'skip') return { id, state, source: held.source };
-          assert(state !== 'active' || (job.version !== held.version && job.fields.length),
-            'Review an updated listing and its form before resuming.');
+          assert(
+            state !== 'active' || (job.version !== held.version && job.fields.length),
+            'Review an updated listing and its form before resuming.'
+          );
         }
         assert(!protectedHost(this.db, id), 'Reconcile the protected host observation first.');
         assert(
           !archiveMatches([job], this.db.values('archive'), {})[id],
           'This role is protected by a historical record. Review the archive first.'
         );
-        const { attempt, confirmation } = reportedState(
-          this.db.values('events').filter((e) => e.id === id)
-        );
+        const { attempt, confirmation } = reportedState(this.db.values('events').filter((e) => e.id === id));
         assert(
           !attempt && !confirmation,
           'Reconcile a reported outcome through the results ledger, not a status override.'
@@ -624,22 +665,96 @@ export class Workspace {
     return this.db.values('proposals');
   }
   propose(input, revision = null) {
+    return this.proposeMany([input], { revision })[0];
+  }
+  proposeMany(inputs, { revision = null, via = 'local', hintKeys = null } = {}) {
     const state = this.state(undefined, revision);
     assert(state.profile, 'Import a candidate first.');
-    const proposal = prepareProposal(input, state.profile, {
-      ...state,
-      questions: input.kind === 'answer' ? campaign(state).questions : [],
+    assert(
+      Array.isArray(inputs) && inputs.length >= 1 && inputs.length <= 20,
+      'Stage up to 20 reviewed suggestions together.'
+    );
+    const batch = inputs.some((p) => ['answer', 'project_phrase'].includes(p.kind)) ? campaign(state) : null;
+    const basis = hash(state.profile);
+    const active = this.proposals().filter((p) => p.basis === basis);
+    const pending = new Map(active.filter((p) => p.request.fact?.action).map((p) => [p.request.fact.id, p]));
+    const hints = new Map(active.filter((p) => p.hintKey).map((p) => [p.hintKey, p]));
+    const proposals = inputs.map((input, index) => {
+      const request =
+        input.kind === 'project_phrase'
+          ? phraseFact(
+              state,
+              batch.results.find((r) => r.id === input.posting),
+              input,
+              via
+            )
+          : input;
+      if (input.kind !== 'project_phrase')
+        assert(
+          !input.fact?.action && !input.newProject,
+          'Use an engine-issued phrase reference for project actions.'
+        );
+      const next = prepareProposal(request, state.profile, { ...state, questions: batch?.questions || [] });
+      if (hintKeys) {
+        // A repeated suggestion in another permitted thread is not new
+        // evidence. Keep the original attribution and ask only once.
+        next.hintKey = hintKeys[index];
+        if (hints.has(next.hintKey)) return hints.get(next.hintKey);
+      }
+      const prior = request.fact?.action && pending.get(request.fact.id);
+      if (!prior || prior.basis !== next.basis) return next;
+      assert(
+        prior.request.entry === request.entry &&
+          hash(prior.request.newProject || null) === hash(next.request.newProject || null),
+        'A different project label is already pending. Review it first.'
+      );
+      return prior;
     });
+    assert(new Set(proposals.map((p) => p.id)).size === proposals.length, 'Choose each proposal once.');
     this.db.write(
       'proposal.receive',
       () => {
-        if (this.db.get('proposals', proposal.id)) return;
-        assert(this.db.values('proposals').length < 200, 'Review pending suggestions first.');
-        this.db.set('proposals', proposal.id, proposal);
+        const fresh = proposals.filter((p) => !this.db.get('proposals', p.id));
+        assert(this.db.values('proposals').length + fresh.length <= 200, 'Review pending suggestions first.');
+        for (const p of fresh) this.db.set('proposals', p.id, p);
       },
       state.revision
     );
-    return { id: proposal.id, kind: proposal.request.kind, source: proposal.request.source, pending: true };
+    return proposals.map((p) => ({
+      id: p.id,
+      kind: p.request.kind,
+      source: p.request.source,
+      pending: true,
+    }));
+  }
+  revisePhrase(id, text, revision) {
+    const state = this.state(undefined, revision),
+      prior = this.db.get('proposals', id);
+    assert(
+      prior?.request.kind === 'fact' && prior.request.fact.action && prior.basis === hash(state.profile),
+      'Choose a current project phrase.'
+    );
+    const fact = prior.request.fact;
+    assert(
+      typeof text === 'string' && text.trim().length >= 16 && text.length <= 460,
+      'Review the project wording.'
+    );
+    checkRewrite(fact.text, text, fact.action);
+    const edited = prepareProposal(
+      { ...prior.request, source: 'local', fact: { ...fact, text } },
+      state.profile,
+      state
+    );
+    this.db.write(
+      'proposal.receive',
+      () => {
+        assert(!this.db.get('proposals', edited.id), 'Choose different wording.');
+        this.db.remove('proposals', id);
+        this.db.set('proposals', edited.id, edited);
+      },
+      state.revision
+    );
+    return { id: edited.id, pending: true };
   }
   review(id, action, confirm = false, revision = null, day = null) {
     approved(confirm);
@@ -660,9 +775,20 @@ export class Workspace {
       () => {
         if (result.decision) {
           this.db.set('decisions', result.decision.key, result.decision);
+          this.db.remove('inline-deferred', result.decision.key);
           validateDecisions(this.db.values('decisions'));
         }
         if (result.profile) this.db.set('profile', 'main', result.profile);
+        if (action === 'reject' && entry.hintKey) this.db.set('dismissed-hints', entry.hintKey, true);
+        const fact = entry.request.fact;
+        if (
+          action === 'reject' &&
+          fact?.action &&
+          entry.basis === hash(state.profile) &&
+          state.snapshots[fact.project] === fact.snapshot
+        ) {
+          this.db.set('dismissed-actions', fact.id, { project: fact.project });
+        }
         this.db.remove('proposals', id);
       },
       state.revision
@@ -698,15 +824,28 @@ export class Workspace {
   impact(inputs, revision = null) {
     return answerImpact(this.state(), inputs, revision);
   }
-  answer(inputs, confirm = false, revision = null, day = null) {
+  answer(inputs, confirm = false, revision = null, day = null, deferred = []) {
     approved(confirm);
     const state = this.state();
     if (day !== null) assert(day === state.at.slice(0, 10), 'Refresh the questions before answering.');
-    const { accepted } = planAnswers(state, inputs, revision);
+    if (deferred.length) {
+      assert(
+        revision === state.revision &&
+          deferred.length <= 8 &&
+          deferred.every((k) => /^[0-9a-f]{24}$/.test(k)),
+        'Refresh the decisions before deferring.'
+      );
+    }
+    const { accepted } =
+      deferred.length && !inputs.length ? { accepted: [] } : planAnswers(state, inputs, revision);
     this.db.write(
-      'answers.confirm',
+      accepted.length ? 'answers.confirm' : 'answers.defer',
       () => {
-        for (const decision of accepted) this.db.set('decisions', decision.key, decision);
+        for (const k of deferred) this.db.set('inline-deferred', k, true);
+        for (const decision of accepted) {
+          this.db.remove('inline-deferred', decision.key);
+          this.db.set('decisions', decision.key, decision);
+        }
         validateDecisions(this.db.values('decisions'));
       },
       state.revision
@@ -721,8 +860,13 @@ export class Workspace {
     );
     return this.db.write('memory.forget', () => {
       assert(this.db.get(kind, id), 'No such record.');
+      if (kind === 'projects' && this.db.get(kind, id).remote) this.db.set('github-revoked', id, true);
       this.db.remove(kind, id);
       if (kind === 'projects') {
+        for (const [key, dismissal] of Object.entries(this.db.map('dismissed-actions')))
+          if (dismissal.project === id) this.db.remove('dismissed-actions', key);
+        for (const proposal of this.proposals())
+          if (proposal.request.fact?.project === id) this.db.remove('proposals', proposal.id);
         forgetProject(this.db, id);
         for (const m of this.db.values('metrics')) if (m.project === id) this.db.remove('metrics', m.id);
       }
@@ -777,7 +921,7 @@ export class Workspace {
         p = state.profile;
       assert(p, 'Set up a candidate first.');
       const { hide, avoid, prioritize, ...preferences } = p.preferences;
-      const visible = (id) => !hide.includes(id) && !avoid.some((s) => key(id).includes(key(s)));
+      const visible = (id) => !hide.includes(id) && !withheld(id, avoid);
       const record = {
         demo: state.demo,
         access: this.access(),
@@ -795,9 +939,7 @@ export class Workspace {
           .filter((d) => visible(d.id))
           .map((d) => ({
             ...d,
-            possibleSkills: d.possibleSkills.filter(
-              (s) => !p.preferences.avoid.some((word) => key(s).includes(key(word)))
-            ),
+            possibleSkills: d.possibleSkills.filter((s) => !withheld(s, p.preferences.avoid)),
           })),
         answers: state.decisions.map(({ key, kind, country, horizon, expires, source }) => ({
           key,
@@ -815,11 +957,7 @@ export class Workspace {
       };
       if (!forHost) return record;
       assert(
-        Number.isInteger(limit) &&
-          limit >= 1 &&
-          limit <= 100 &&
-          Number.isSafeInteger(offset) &&
-          offset >= 0,
+        Number.isInteger(limit) && limit >= 1 && limit <= 100 && Number.isSafeInteger(offset) && offset >= 0,
         'Choose 1 to 100 memory rows and a non-negative offset.'
       );
       const totals = {};

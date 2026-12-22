@@ -48,6 +48,12 @@ requirements          page composition           disconnected receipts
 - [src/interfaces](../src/interfaces) exposes the same state through an allowlisted MCP surface and local Studio. Only the more privileged local CLI can register paths, open a first-use inbox or change grants. The person can accept one pending profile via Studio or the CLI. An unverified host lead can be checked locally; Studio cannot fetch a URL. A host with separate terminal permissions is **not** constrained by MCP alone.
 - [src/common/store.mjs](../src/common/store.mjs) uses a private workspace per identity. Concurrent writes use transactions and revision checks. Earlier packet folders are retained with digests. They are not tamper-proof storage and do not substitute for backups.
 
+## Evidence and decisions
+
+The [evidence path](evidence.md) has three distinct states. Local scans and named GitHub reads produce **observations** using the same static analyzer. A job match can generate a **proposal** tied to an operation, the project snapshot, the effective candidate profile and the role version. Personal review creates a **fact** which can support matching and document selection. A removed or unavailable source stops supporting its facts. Known exclusions also apply to aliases. Recheck the selected evidence on the rendered page instead of treating approval as a promise of inclusion.
+
+Selected host-memory files use a separate, closed vocabulary. Only the normalized hints selected for review become pending proposals. Matching hints from different clients share a pending decision. Acceptance of a skill creates a listed skill, not evidence of a personal contribution. A change to preferences, wording or eligibility is not an execution grant. A model saying “continue” can resume authorized work, not change the mandate or erase uncertainty.
+
 ## Orchestration under failure
 
 The shortlist remains sorted by fit. After evidence, duplicate and eligibility checks, the scheduling lane controls the review budget and the shared queue. The default `direct-first` policy favors no-account forms, then matching sessions, unknowns requiring inspection, sign-in, verification, new accounts and human gates. The `ranked` override retains match order. A portal or employer is not a session. Scope is checked by employer, tenant, identity, browser, expiry and conflicts. A reported session is advisory only. No execution preference unlocks a connector or changes the simulation boundary.

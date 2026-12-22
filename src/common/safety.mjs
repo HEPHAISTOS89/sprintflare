@@ -156,6 +156,8 @@ export function cleanPublicUrl(input) {
 }
 export function safeMessage(error) {
   const s = error?.message || 'Unable to complete operation.';
+  if (/database disk image is malformed|disk I\/O error|database corrupt/i.test(s))
+    return 'Storage read failed. Stop external actions, reconnect the original volume and verify the database from a fresh client. Do not delete or recreate it.';
   if (hasSecret(s) || /(?:invalid json|malformed json|enoent|eacces|eperm)/i.test(s))
     return 'Input unavailable or refused; check permissions, paths and format.';
   return fold(s)

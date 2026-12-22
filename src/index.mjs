@@ -5,7 +5,7 @@ export { Workspace } from './campaign/workspace.mjs';
 export { criteria, evaluate, countriesOf, requirementsFor, postedPay } from './campaign/evaluate.mjs';
 export { screening } from './campaign/screening.mjs';
 export { campaign, safeDetail, safeOverview } from './campaign/engine.mjs';
-export { domainSummary, skillTerms } from './campaign/domains.mjs';
+export { domainSummary, skillTerms, skillCatalog } from './campaign/domains.mjs';
 export { interpret, resolveFields, groupQuestions, decisionFor } from './campaign/questions.mjs';
 export { boardPlan } from './discovery/plan.mjs';
 export { normalize, listingLink, uniqueListings, importListings, findListings } from './discovery/jobs.mjs';

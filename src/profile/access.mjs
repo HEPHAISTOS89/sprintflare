@@ -136,7 +136,7 @@ export function syncGrants(db) {
         const root = join(grant.root, child);
         if (Object.values(prior).some((r) => r.root === root)) continue;
         const id = 'project-' + hash([grant.id, child]).slice(0, 16);
-        if (db.get('roots', id)) continue;
+        if (db.get('roots', id) || db.get('projects', id)?.remote) continue;
         db.set('roots', id, { root, grant: grant.id });
       }
     });

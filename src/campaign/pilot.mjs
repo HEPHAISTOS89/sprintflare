@@ -30,6 +30,12 @@ export const comparison = z.strictObject({
 const dimensions = ['relevance', 'precision', 'readability', 'answers'];
 
 // A neutral view for collecting votes before exposing any fit scores.
+export function practiceRole(job) {
+  const host = new URL(job.url).hostname.replace(/\.$/, '');
+  return (
+    !!job.synthetic || /(?:^|\.)(?:invalid|test|example|localhost|example\.(?:org|com|net))$/i.test(host)
+  );
+}
 export function pilotPool({ jobs, tracks }) {
   return jobs
     .filter((j) => !j.warnings.length && (!tracks[j.id] || tracks[j.id].state === 'active'))
@@ -80,14 +86,16 @@ export function planPilot(db, state, input) {
 export function scorePilot(plan, state, review) {
   assert(plan, 'Freeze a labelled pilot before scoring.');
   const jobsById = new Map(state.jobs.map((j) => [j.id, j]));
-  const jobs = plan.holdout.map(({ id, version }) => {
+  const check = ({ id, version }) => {
     const j = jobsById.get(id);
     assert(
       j && j.version === version && !j.warnings.length,
-      'One of the held-out listings changed or is unavailable. Do not mix versions.'
+      'One of the frozen listings changed or is unavailable. Do not mix versions.'
     );
     return j;
-  });
+  };
+  const jobs = plan.holdout.map(check);
+  const calibration = plan.calibration.map(check);
   // Selection is tested independently of the candidate's own manual tracking.
   const { results } = campaign({
     ...state,
@@ -98,11 +106,7 @@ export function scorePilot(plan, state, review) {
     packets: {},
     checkpoints: {},
   });
-  const fictional = jobs.some(
-    (j) =>
-      j.synthetic ||
-      /(?:\.invalid|\.test|\.example|\.example\.(?:org|com|net))$/i.test(new URL(j.url).hostname)
-  );
+  const fictional = [...calibration, ...jobs].some(practiceRole);
   const run = hash([
     plan,
     results.map((r) => [r.id, r.version, r.band, r.score, r.evaluation.matched, r.fields]),

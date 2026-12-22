@@ -79,7 +79,7 @@ export function nativeFormPortal({ lookup, grant, verifySubmission }) {
       binding.job.url === target.url, 'Review the current version and page.');
     const { page, job, seal } = binding;
     const data = await inspect(page, job, read);
-    assert(data.seal === seal, 'Review the changed page before continuing.');
+    assert(data.seal === seal && pinned(target)?.page === page, 'Review the changed page before continuing.');
     return { ...data, page };
   }
   function snapshot(id, data) {
@@ -102,7 +102,7 @@ export function nativeFormPortal({ lookup, grant, verifySubmission }) {
       const { shape } = await bound(target);
       return { posting: target.id, fields: shape.fields };
     },
-    async fill_form(target, approved, signal) {
+    async fill_form(target, approved, signal, current) {
       validated.delete(target.id);
       const initial = await bound(target, true);
       assert(initial.values.every((values, i) => !values.length ||
@@ -122,6 +122,10 @@ export function nativeFormPortal({ lookup, grant, verifySubmission }) {
           continue;
         }
         if (!values.length) continue;
+        assert(
+          (await current()) && page.url() === target.url && pinned(target)?.page === page && !signal?.aborted,
+          'Review the current host grant before writing.'
+        );
         const input = page.locator('form [name="' + shape.names[i] + '"]');
         const [value] = values;
         if (type === 'file')
@@ -129,6 +133,7 @@ export function nativeFormPortal({ lookup, grant, verifySubmission }) {
         else if (type === 'checkbox') await input.setChecked(value);
         else if (type === 'select') await input.selectOption({ label: value });
         else await input.fill(value);
+        assert(await current() && page.url() === target.url && !signal?.aborted, 'Stop after a context change.');
         await input.blur();
       }
     },
@@ -140,12 +145,21 @@ export function nativeFormPortal({ lookup, grant, verifySubmission }) {
       validated.set(target.id, { page: data.page, digest: hash(page) });
       return page;
     },
-    async submit_application(target, signal) {
+    async submit_application(target, signal, current) {
       const last = validated.get(target.id);
       validated.delete(target.id);
       const data = await bound(target, true);
-      assert(!signal?.aborted && data.valid && last?.page === data.page &&
-        last.digest === hash(snapshot(target.id, data)), 'Page changed after review.');
+      assert(
+        !signal?.aborted &&
+          data.valid &&
+          last?.page === data.page &&
+          last.digest === hash(snapshot(target.id, data)) &&
+          (await current()) &&
+          pinned(target)?.page === data.page &&
+          data.page.url() === target.url &&
+          !signal?.aborted,
+        'Page or grant changed after review.'
+      );
       await data.page.locator('form button[type="submit"]').click({ timeout: 4000 });
     },
     ...(verifySubmission ? { verify_submission: verifySubmission } : {}),
@@ -179,10 +193,16 @@ export function nativeApplicationMail({ read, confirm }) {
       pins.set(target.id, { page, digest: hash(href) });
       return [{ ...proof, href, actionCount: 1 }];
     },
-    async openApplicationLink(target, href, signal) {
+    async openApplicationLink(target, href, signal, current) {
       const saved = pins.get(target.id);
       pins.delete(target.id);
-      if (!saved || saved.digest !== hash(href) || await inspect(saved.page) !== href || signal?.aborted)
+      if (
+        !saved ||
+        saved.digest !== hash(href) ||
+        (await inspect(saved.page)) !== href ||
+        signal?.aborted ||
+        !current()
+      )
         return null;
       const { page } = saved;
       const [response] = await Promise.all([

@@ -109,7 +109,75 @@ export function roleOf(title, custom) {
   const [code, pack] = Object.entries(roles).find(([, x]) => x.title.test(title));
   return { code, ...pack };
 }
+// Additional vocabulary is shared across professions, rather than inferred
+// from a person's profile. A keyword here never adds a candidate skill.
+const additional = [
+  'PowerShell|Microsoft Power Platform|Copilot Studio|Okta|Google Workspace|Endpoint management|Chatbots|Low-code development|Information security',
+  'HTML|CSS|Vue.js|Angular|Svelte|Redux|Tailwind CSS|WebAssembly|WebSockets|Web accessibility|WCAG|GraphQL|gRPC|OpenAPI|Express.js|NestJS|Spring Boot|Django|Flask|ASP.NET Core|.NET|Ruby|Ruby on Rails|PHP|Scala|Elixir|Shell|Lua|Haskell|Objective-C|Jetpack Compose',
+  'MySQL|SQLite|MongoDB|DynamoDB|BigQuery|Snowflake|Redshift|Elasticsearch|OpenSearch|Databricks|Data modeling|Data warehousing|Data governance|Airflow|Apache Beam|Apache Flink|Apache Iceberg|NumPy|SciPy|Matplotlib|Polars|Jupyter|DAX|Power Query|Looker|SQL transactions|Query indexes|Query plans|Database migrations|SQL views|Connection pooling',
+  'scikit-learn|Keras|JAX|Hugging Face|Transformers|Deep learning|Generative AI|AI agents|Prompt engineering|Fine-tuning|LangChain|LangGraph|LlamaIndex|Vector databases|Vector search|FAISS|pgvector|Pinecone|MLflow|MLOps|Model deployment|Feature engineering|Model evaluation|Time series|XGBoost|OpenCV|Reinforcement learning|Recommendation systems|Data structures|Parallel computing',
+  'Microservices|Event-driven architecture|Message queues|RabbitMQ|SQS|AWS Lambda|Amazon S3|Amazon EC2|CloudFormation|Infrastructure as code|Helm|Prometheus|Grafana|OpenTelemetry|Datadog|Jenkins|Argo CD|Serverless|OAuth|OpenID Connect|Identity and access management|Security engineering|Idempotency|Failure recovery|Instrumentation|Test automation|Jest|Playwright|Cypress|Selenium|JUnit|pytest|Test-driven development|Socket programming|Operating systems|Embedded systems|Robotics|FPGA|Verilog',
+  'Figma|Jira|Confluence|Agile|Scrum|Kanban|Product analytics|Product discovery|Product requirements|Product launches|Go-to-market|Competitive analysis|Market sizing|User interviews|Usability testing|Product design|UX design|Design systems|Wireframing|Customer discovery|Requirements gathering|User stories|OKRs|KPIs|Cross-functional collaboration|Backlog management|Product lifecycle|Amplitude|Mixpanel|Google Tag Manager|Salesforce CRM|HubSpot|Customer segmentation|Conversion optimization|Attribution modeling|Brand strategy',
+  'Financial analysis|FP&A|Cash flow analysis|Variance analysis|Due diligence|Portfolio management|Tax accounting|IFRS|QuickBooks|SAP ERP|VBA|Supply chain management|Inventory management|Procurement|Lean Six Sigma|Process improvement|SPSS|Stata|SAS|Hypothesis testing|Regression analysis|Qualitative research|Quantitative research|Survey design|ArcGIS|BIM|CAD drafting|Construction management|Project scheduling|Cost estimation|Finite element analysis|SolidWorks|Civil engineering',
+].flatMap((group) => group.split('|'));
 const aliases = {
+  'Microsoft Power Platform': ['Power Platform', 'Power Apps', 'Power Automate'],
+  Chatbots: ['chatbot'],
+  'Low-code development': ['low-code tools', 'low-code platforms'],
+  'Failure recovery': ['error recovery', 'recovery from failures', 'retry policies'],
+  'scikit-learn': ['sklearn', 'scikit learn'],
+  'AI agents': ['agentic AI', 'AI agent', 'agentic workflows', 'LLM agents'],
+  'Generative AI': ['GenAI', 'generative artificial intelligence'],
+  'Deep learning': ['deep neural networks', 'apprentissage profond'],
+  'Fine-tuning': ['fine tuning', 'finetuning'],
+  RAG: ['retrieval-augmented generation', 'retrieval augmented generation'],
+  MCP: ['model context protocol'],
+  NLP: ['natural language processing'],
+  'Information retrieval': ['recherche d’information', 'recherche documentaire'],
+  'Vector search': ['similarity search', 'semantic search'],
+  'Vector databases': ['vector database', 'vector DBs'],
+  'Computer vision': ['vision par ordinateur'],
+  'Data pipelines': ['data pipeline'],
+  'Power BI': ['PowerBI'],
+  Spark: ['Apache Spark', 'PySpark'],
+  'Apache Flink': ['Flink'],
+  Airflow: ['Apache Airflow'],
+  Kafka: ['Apache Kafka'],
+  DynamoDB: ['Amazon DynamoDB'],
+  'Amazon S3': ['AWS S3'],
+  'AWS Lambda': ['Amazon Lambda'],
+  'OpenID Connect': ['OIDC'],
+  'Infrastructure as code': ['IaC'],
+  'Identity and access management': ['IAM'],
+  OAuth: ['OAuth2', 'OAuth 2.0'],
+  WebSockets: ['WebSocket'],
+  'Vue.js': ['VueJS'],
+  'Express.js': ['ExpressJS'],
+  Microservices: ['microservice architecture'],
+  'Test-driven development': ['TDD'],
+  'Query indexes': ['database indexing', 'SQL indexes'],
+  'SQL transactions': ['database transactions', 'transaction management'],
+  Prototyping: ['rapid prototyping', 'prototypage'],
+  'Product analytics': ['product metrics', 'analyse produit'],
+  'Market sizing': ['market estimation'],
+  'Product requirements': ['PRD', 'PRDs'],
+  'Product launches': ['product launch'],
+  'Product strategy': ['stratégie produit'],
+  'Go-to-market': ['go to market', 'GTM strategy'],
+  'User research': ['UX research', 'recherche utilisateur'],
+  'User interviews': ['customer interviews', 'entretiens utilisateurs'],
+  'UX design': ['user experience design'],
+  Wireframing: ['wireframes'],
+  Roadmap: ['roadmaps', 'roadmapping', 'feuille de route'],
+  Prioritization: ['prioritisation', 'priorisation'],
+  KPIs: ['KPI', 'key performance indicators'],
+  OKRs: ['OKR', 'objectives and key results'],
+  'Cross-functional collaboration': ['cross functional collaboration', 'cross-functional teams'],
+  'Project management': ['gestion de projet'],
+  'Financial analysis': ['analyse financière'],
+  'FP&A': ['financial planning and analysis'],
+  BIM: ['building information modeling', 'building information modelling'],
+  GIS: ['geographic information systems'],
   'REST APIs': ['RESTful', 'REST API', 'RESTful APIs', 'REST services', 'API development'],
   'Document processing': ['document intelligence', 'document analysis'],
   'Object-oriented programming': ['object oriented programming', 'OOP'],
@@ -122,7 +190,7 @@ const aliases = {
   Go: ['Golang'],
   'C#': ['C Sharp'],
   'CI/CD': ['continuous integration', 'CI / CD'],
-  'Machine learning': ['ML'],
+  'Machine learning': ['ML', 'apprentissage automatique'],
   LLM: ['LLMs', 'large language models', 'large language model'],
   AWS: ['Amazon Web Services'],
   GCP: ['Google Cloud'],
@@ -136,14 +204,15 @@ const aliases = {
   'Financial modeling': ['financial modelling'],
   Excel: ['Microsoft Excel'],
 };
-const names = Object.values(roles).flatMap((r) => r.skills);
+const names = [...Object.values(roles).flatMap((r) => r.skills), ...additional];
 const normalized = new Map();
 for (const name of names)
   for (const text of [name, ...(aliases[name] || [])]) normalized.set(key(text), name);
 export const canonical = (s) => normalized.get(key(s)) || key(s);
-const unique = new Set(names);
+export const skillCatalog = Object.freeze([...new Set(names)]);
+const unique = skillCatalog;
 const buildTerm = (term) => {
-  const words = [term, ...(aliases[term] || [])]
+  const words = [term, ...(Object.hasOwn(aliases, term) ? aliases[term] : [])]
     .map((l) => l.replace(/[.*+?^$()|[\]\\]/g, '\\$&'))
     .join('|');
   return new RegExp(
@@ -152,17 +221,44 @@ const buildTerm = (term) => {
   );
 };
 const base = new Map([...unique].map((n) => [n, buildTerm(n)]));
+const shortExclusions = new Map(
+  ['C', 'R', 'Go'].map((name) => [name, new RegExp(base.get(name).source, 'iu')])
+);
+// Preserve literal disclosure exclusions, including names, and extend them
+// to catalog aliases. A withheld technology cannot re-enter through a synonym.
+export function withheld(value, avoid) {
+  if (!avoid?.length || !value) return false;
+  const text = key(value);
+  return avoid.some((t) => {
+    const skill = canonical(t);
+    // "C", "R" and "Go" are also fragments of ordinary words. Keep the
+    // exclusion literal for private names but use word boundaries for these.
+    if (shortExclusions.has(skill)) return shortExclusions.get(skill).test(String(value));
+    return text.includes(key(t)) || base.get(skill)?.test(String(value));
+  });
+}
 export function skillTerms(text, extra = []) {
   const terms = new Map(base);
   for (const s of extra) if (!terms.has(canonical(s))) terms.set(canonical(s), buildTerm(s));
   const nested = {
-    Research: /\b(?:user|market) research\b/gi,
-    Testing: /\bA\/B testing\b/gi,
-    React: /\bReact Native\b/gi,
+    Research: /\b(?:user|market|qualitative|quantitative|UX) research\b/gi,
+    Analytics: /\b(?:product|google) analytics\b/gi,
+    Evaluation: /\bmodel evaluation\b/gi,
+    Accessibility: /\bweb accessibility\b/gi,
+    '.NET': /\bASP\.NET Core\b/gi,
+    SQL: /\bSQL (?:indexes|transactions|views)\b/gi,
+    'C++': /\bObjective-C\+\+/g,
+    Testing: /\b(?:A\/B|usability|hypothesis) testing\b/gi,
+    React: /\bReact (?:Native|to|quickly|promptly|appropriately)\b/gi,
+    Spark: /\bspark (?:innovation|creativity|curiosity|change|interest|conversation|joy|collaboration)\b/gi,
+    Excel: /\bexcel (?:at|in a|in an|in this|under|as a|as an)\b/gi,
+    Swift: /\bswift (?:action|response|resolution|delivery|decisions?|turnaround)\b/gi,
     Marketing: /\bEmail marketing\b/gi,
-    Analysis: /\b(?:risk|structural|statistical) analysis\b/gi,
+    Analysis:
+      /\b(?:risk|structural|statistical|financial|competitive|cash flow|variance|regression|finite element) analysis\b/gi,
     Writing: /\bTechnical writing\b/gi,
-    C: /\b(?:C-suite|C-level|Series C|Class C|vitamin C|°C)\b/g,
+    C: /\b(?:Objective-C|C-suite|C-level|Series C|Class C|vitamin C|°C)\b/g,
+    Rust: /\brust (?:prevention|resistance|removal)\b/gi,
     Go: /\b(?:Go to|Go ahead|Go beyond|Go further|Go back|Go for|Go through|Go above|Go-to-market)\b/g,
   };
   return [...terms]
