@@ -1,3 +1,4 @@
+import { askFeedback } from './inline.mjs';
 import { actions, browserStatus, cancelBrowser, requestBrowser } from '../browser/requests.mjs';
 import { verificationHost } from '../campaign/verification.mjs';
 import { executionBridge, formScanner, resolveQuestions, resumeCampaign } from '../campaign/execution.mjs';
@@ -10,7 +11,9 @@ import { requirementsFor } from '../campaign/evaluate.mjs';
 import { screening, screeningLanes } from '../campaign/screening.mjs';
 import { campaign, safeOverview, safeDetail } from '../campaign/engine.mjs';
 import { environment, hostContext, hostInventory, selectRoute } from '../simulation/environment.mjs';
-import { scanBoards, discoverLeads, boardURL } from '../discovery/boards.mjs';
+import { collectBoards } from '../discovery/collection.mjs';
+import { catalog, searchPlan, collectMap, mapPlan } from '../discovery/sources.mjs';
+import { discoverLeads, boardURL } from '../discovery/boards.mjs';
 import { jobInput, normalize, listingLink } from '../discovery/jobs.mjs';
 import { trialSchema } from '../resume/gallery.mjs';
 import { structurePreview } from '../resume/editor.mjs';
@@ -39,7 +42,7 @@ const page = { limit: range.optional(), offset: z.number().int().nonnegative().o
 export function createBridge(
   w,
   {
-    boards = [],
+    boards = [], mapInput=null,
     github = null,
     hostMemory = null,
     boardPages = 1,
@@ -145,7 +148,7 @@ export function createBridge(
           allowRefresh ||
           shareEvidence ||
           sharePostings ||
-          boards.length ||
+          boards.length || mapInput ||
           leadList
         ),
       'Onboarding requires a bound connection without other grants.'
@@ -153,10 +156,10 @@ export function createBridge(
     if (!waiting) checkInbox();
   }
   assert(
-    !readOnly || !(allowImport || inlineReview || allowRefresh || boards.length || leadList),
+    !readOnly || !(allowImport || inlineReview || allowRefresh || boards.length || mapInput || leadList),
     'Read-only connections cannot grant mutation tools.'
   );
-  assert(Array.isArray(boards) && boards.length <= 25, 'Configure at most 25 public boards.');
+  assert(Array.isArray(boards) && boards.length <= 500, 'Configure at most 500 public boards.');
   assert(Number.isInteger(boardPages) && boardPages >= 1 && boardPages <= 10 &&
     Number.isInteger(boardDetails) && boardDetails >= 0 && boardDetails <= 10 &&
     (boards.length || (boardPages === 1 && boardDetails === 0)), 'Invalid discovery budget.');
@@ -274,6 +277,20 @@ export function createBridge(
     }));
   }
   const get = () => w.run({ persist: false });
+  function metricPage(view, offset = 0, limit = 25) {
+    const data = w.progress(),
+      result = view === 'metrics' ? data.pillars : data;
+    const sets = data.pillars.sets;
+    data.pillars.sets = Object.fromEntries(
+      Object.entries(sets).map(([k, ids]) => [k, ids.slice(offset, offset + limit)])
+    );
+    data.pillars.page = {
+      offset,
+      limit,
+      more: Object.values(sets).some((ids) => ids.length > offset + limit),
+    };
+    return result;
+  }
   let inbox, review;
   function finishSetup() {
     inbox?.remove();
@@ -315,7 +332,8 @@ export function createBridge(
       example: current.demo,
       ...(git && { github: git.capabilities() }),
       ...(memories && { hostMemory: memories.capabilities() }),
-      configuredBoards: boards.map((b) => [b.provider, b.board, b.shard, b.site].filter(Boolean).join(':')),
+      discovery: {scope:boards.length,perWave:25,map:!!mapInput,views:["catalog","plan","sources","metrics"]},
+      configuredBoards: boards.slice(0,25).map((b) => [b.provider, b.board, b.shard, b.site].filter(Boolean).join(':')),
       ...(boards.length && { discoveryBudget: { pages: boardPages, details: boardDetails, questionSets } }),
       installed: environment(current.caps),
       inlineReview: inlineReview && supportsReview(server.server),
@@ -505,6 +523,12 @@ export function createBridge(
   }
   if (inlineReview) {
     let asking = false;
+    tool('feedback','Request personal interest and an optional reason in the host. No eligibility or approval by the model.',{id},async({id})=>{
+      assert(!asking,'Review already active.');
+      asking=true;
+      try {return await askFeedback(server.server,w,id);}
+      finally {asking=false;}
+    },{write:true,idempotent:false});
     tool(
       'ask',
       'Request one native host form for up to eight compatible availability, start or relocation decisions. Arguments contain keys only. Never retry a declined request.',
@@ -534,16 +558,20 @@ export function createBridge(
   );
   tool(
     'progress',
-    'Read candidate reports, view pilot readiness without labels, or packet versions. Use view host for separate, locally imported observations (optional listing ID). No files, mailbox, verification or sending.',
-    { id: id.optional(), view: z.enum(['candidate', 'host', 'pilot']).optional() },
-    ({ id, view }) =>
+    'Read catalog, plan, sources or metrics views, candidate reports, view pilot readiness without labels, or packet versions. Use view host for separate, locally imported observations (optional listing ID). No files, mailbox, verification or sending.',
+    { id: id.optional(), view: z.enum(['candidate', 'host', 'pilot','catalog','plan','sources','metrics']).optional(),...page,query:z.string().max(80).optional(),provider:z.string().max(30).optional(),adjacent:z.boolean().optional() },
+    ({ id, view,query,provider,limit,offset,adjacent }) =>
+      view==='catalog'?catalog({query,provider,limit,offset}):
+      view==='plan'?searchPlan(w.db.get('policy')||{},{adjacent}):
+      view==='sources'?w.sources():
+      view==='metrics'?metricPage(view,offset,limit):
       view === 'pilot'
         ? w.pilotProgress()
         : view === 'host'
           ? w.observed(id)
           : id
             ? { versions: w.versions(id), difference: w.difference(id) }
-            : w.progress()
+            : metricPage(view,offset,limit)
   );
   tool(
     'suggest',
@@ -769,6 +797,21 @@ export function createBridge(
       { network: true, write: true, idempotent: false }
     );
   }
+  if (mapInput) {
+    const approved = mapPlan(mapInput);
+    let used = false;
+    tool(
+      'map',
+      'Read only the pre-approved public Map plan once. No candidate data. Recheck all leads at the employer.',
+      {},
+      async () => {
+        assert(!used, 'Map plan already read; no automatic retries.');
+        used = true;
+        return collectMap(w, approved);
+      },
+      { network: true, write: true, idempotent: false }
+    );
+  }
   if (boards.length) {
     let previous = 0;
     tool(
@@ -784,7 +827,7 @@ export function createBridge(
         assert(!w.db.get('demo') && w.db.get('profile'), 'Use a private, initialized workspace.');
         assert(Date.now() - previous > 60000, 'Wait before re-reading public boards.');
         previous = Date.now();
-        const { jobs, ...summary } = await scanBoards(
+        const { jobs, ...summary } = await collectBoards(w,
           boards,
           { ...opts, pages: boardPages, details: boardDetails, questionSets },
           undefined,
@@ -807,7 +850,7 @@ export function createBridge(
           }));
           return { ...summary, reviewed, more: jobs.length > reviewed.length, imported: 0, auditOnly: true };
         }
-        return { ...summary, imported: w.ingest(jobs) };
+        return summary;
       },
       { network: true, write: true, idempotent: false }
     );

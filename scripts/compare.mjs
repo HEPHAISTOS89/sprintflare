@@ -1,6 +1,5 @@
 import { mkdtempSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { root, loadJson, atomicSave, privateDir } from '../src/common/safety.mjs';
 import { normalize } from '../src/discovery/jobs.mjs';
 import { candidate } from '../src/profile/schema.mjs';
@@ -58,5 +57,5 @@ export async function compare(output) {
     })),
   };
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+if (import.meta.main)
   console.log(JSON.stringify(await compare(process.argv[2] || '.sprintflare/examples'), null, 2));

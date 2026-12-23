@@ -136,6 +136,7 @@ async function probe(client, source, workspace, readOnly) {
       '--host-memory': 'host_memory',
       '--boards': 'discover',
       '--lead-list': 'leads',
+      '--map-plan': 'map',
       '--allow-import': 'import',
       '--inline-review': 'ask',
       '--share-evidence': 'writing_brief',
@@ -307,7 +308,9 @@ export async function setupClient(client = 'all', destination, home, options = {
   const targets = client === 'all' ? Object.keys(clientTargets) : [client];
   const verified = [];
   for (const name of targets) {
-    const source = clientConfig(name, path, { ...options, bind: true });
+    // macOS temporary folders can be reached as both /var and /private/var.
+    // Bind exactly the path used for subsequent trusted rechecks.
+    const source = clientConfig(name, realpathSync(path), { ...options, bind: true });
     verified.push({ name, source, check: await probe(name, source, workspace, !!options['read-only']) });
   }
   // Only create a new directory. A pre-existing folder, config or symlink

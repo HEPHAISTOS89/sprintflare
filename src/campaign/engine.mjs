@@ -40,7 +40,7 @@ export function campaign({
   // Bound cached fits to the posting, date, actual policy and approved evidence.
   // No account, form or question state is served from this optimization.
   const epoch = hash([
-    'fit-v17',
+    'fit-v18',
     today,
     effective,
     policy,
@@ -73,6 +73,7 @@ export function campaign({
         id: job.id,
         version: job.version,
         provider: job.provider,
+        requisitionKey:reference(job),
         synthetic: job.synthetic,
         title: unsafe ? 'Quarantined listing' : job.title,
         company: unsafe ? 'Withheld' : job.company,
@@ -180,7 +181,13 @@ export function campaign({
   // Resolve holds and requisition collisions in match order, then allocate
   // the bounded preparation budget. A review preview cannot displace a fit.
   const agenda = executionOrder(eligible, policy);
-  agenda.sort((a, b) => Number(a.band === 'review') - Number(b.band === 'review'));
+  // Stable access order breaks ties only after quality and deadlines.
+  agenda.sort(
+    (a, b) =>
+      precedence.indexOf(a.band) - precedence.indexOf(b.band) ||
+      (b.score || 0) - (a.score || 0) ||
+      (index.get(a.id).closes || '9999').localeCompare(index.get(b.id).closes || '9999')
+  );
   for (const item of agenda) {
     const job = index.get(item.id);
     const preview =
@@ -193,6 +200,10 @@ export function campaign({
     if (item.band === 'review' && !preview) continue;
     if (policy.level === 0) {
       item.status = 'researched';
+      continue;
+    }
+    if(item.band==='stretch' && !policy.includeStretch) {
+      item.status='deferred'; item.reason='Exploration only: inspect weak evidence before allocating a draft';
       continue;
     }
     const fields =
@@ -260,6 +271,7 @@ export function campaign({
   stats.repeatedQuestionsAvoided = stats.questionOccurrences - questions.length;
   const output = { results, questions, stats, checkpoints: next, reuse };
   // A storage detail, not agent-visible output or an alternate API to raw text.
+  Object.defineProperty(output,'epoch',{value:epoch,enumerable:false});
   Object.defineProperty(output, 'analysis', { value: cache, enumerable: false });
   return output;
 }
@@ -323,7 +335,8 @@ export function safeOverview(batch, { limit = 50, offset = 0, status, band, quer
 }
 export function safeDetail(item) {
   const { evaluation, journey, fields, ...base } = item;
-  const { requirements, checks, ...fit } = evaluation;
+  const { requirements, checks, clauses, ...fit } = evaluation;
+  if(clauses) fit.extraction={clauses:clauses.length,unresolved:clauses.filter(c=>c.unresolved).length,negated:clauses.filter(c=>c.status==='negated').length};
   const publicJourney = journey
     ? {
         status: journey.status,

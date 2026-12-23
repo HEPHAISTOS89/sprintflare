@@ -1,5 +1,7 @@
 # Verification and release gates
 
+See [V1 status and the 51-point evidence checker](release-v1.md). Warm a clean npm cache once with the locked `npm ci --ignore-scripts --no-audit --no-fund` before the offline package and installer tests. A cache miss is not permission to replace an existing workspace.
+
 Run `npm ci --ignore-scripts` with Node 24.14+ and npm. The complete **source** distribution includes scripts, fixtures and tests. A production package intentionally omits the test harness and development dependencies. Executing this matrix does not involve an employer, a real application account, a mailbox or a paid model.
 
 ```sh

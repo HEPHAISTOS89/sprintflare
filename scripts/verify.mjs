@@ -7,7 +7,7 @@ import { trace } from './readiness.mjs';
 import { root } from '../src/common/safety.mjs';
 
 const checks = {
-  sources: ['sources', 'history'],
+  sources: ['sources', 'history', 'release-v1'],
   knowledge: ['knowledge', 'evidence', 'questions', 'access', 'background'],
   campaign: ['evaluation', 'form-wave', 'observations', 'routing', 'journey', 'environment', 'delivery', 'pilot'],
   resume: ['resume', 'links', 'adaptation', 'composition'],

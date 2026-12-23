@@ -6,7 +6,7 @@ Count a **distinct, reviewed and acceptable** packet once. Count the candidate's
 
 ### 1. Label before tuning
 
-Use a dedicated campaign and a separate private workspace. Collect 30 distinct appropriate postings. Avoid previously attempted or skipped roles; include realistic ambiguity and negatives. Record whether you would genuinely apply **before** looking at Sprintflare's scores. Save a reviewed JSON array of 30 records shaped like `{"id":"…","wanted":true}`.
+Use a dedicated campaign and a separate private workspace. Collect 30 distinct appropriate postings. Avoid previously attempted or skipped roles; include realistic ambiguity and negatives. Record whether you would genuinely apply **before** looking at Sprintflare's scores. Save a reviewed JSON array of 30 records shaped like `{"id":"…","wanted":true,"eligible":true,"cluster":"family1"}`.
 
 ```sh
 sf pilot-pool
@@ -18,7 +18,7 @@ The planner freezes IDs, candidate votes and listing versions. The deterministic
 
 ### 2. Compare the same 20 jobs
 
-Use the calibration ten to settle preferences and review criteria. Then freeze them. Run `sf pilot` to obtain the run digest and holdout IDs. Record time for both the ordinary workflow and the assisted workflow. Include setup in both. Counterbalance which method goes first across jobs; use independent reviewers when possible. Randomize and hide the workflow labels from the reviewer. A different employer, listing version or question is not the same test.
+Only record eligibility after separate review. Unknown votes stay null. Optionally supply a common cluster ID for near duplicates; families cannot cross the split. Use the calibration ten to settle preferences and review criteria. Then freeze them. Run `sf pilot` to obtain the run digest and holdout IDs. Record time for both the ordinary workflow and the assisted workflow. Include setup in both. Counterbalance which method goes first across jobs; use independent reviewers when possible. Randomize and hide the workflow labels from the reviewer. A different employer, listing version or question is not the same test.
 
 For each job in each method, record an acceptance decision and four 1–5 scores: relevance, factual precision, readability and answer quality. A 1 means unusable, a 3 needs material revision, a 5 is usable as written. Check each fact, permission, commitment, institution, link and answer against the evidence. Count invented facts, disclosures and duplicates independently of the rating. Aggregate minutes for each method.
 
@@ -31,7 +31,7 @@ Provide the same digest as `run`, truthful flags `prelabelled`, `blinded`, `allT
 
 ### 3. Decision rule
 
-Accepted packets/hour = 60 × accepted packets ÷ total minutes. Relative speed = assisted rate ÷ baseline rate. A zero baseline is not evidence of an infinite improvement.
+Count useful packets, not acceptances. For each distinct role join wanted AND independently eligible AND on time AND current/verified AND first-pass accepted. The engine arm must also have selected the role. Useful packets/hour = 60 × useful packets ÷ total human minutes. Relative speed = assisted rate ÷ baseline rate. A zero baseline is not evidence of an infinite improvement.
 
 A promising run must meet **all** of the following:
 
@@ -45,3 +45,10 @@ A fictional run always returns `exercise-only`. A failing comparison calls for a
 ## Longitudinal records
 
 Use `sf record FILE --confirm` with an array matching `sf schema events`. `effort` needs a unique session label, phase, date and minutes. `selection` records interest. `accepted` references a current, reviewed packet version. `attempted` holds the role until `not-sent` or `confirmed`; none of these events contact an employer. `response`, `assessment`, `request`, `rejected` and `interview` track later candidate reports. Use `sf progress` to inspect denominators and missing evidence. A reported interview does not prove that a font, color or ranking change caused it.
+
+
+## V1 comparison details
+
+Use a separate, consenting workspace per participant. The scoring request supplies a counterbalanced order for manual (`baseline`), previous release (`stable`) and candidate (`sprintflare`). Collect the same paired opinions for all three; these are human attestations, never fabricated by the agent. Include `consented` and `counterbalanced`. Supply `budget` with common ceilings `minutes`, `elapsed` (both minutes) and `cost` in the same currency. Include elapsed time, cost, unauthorized actions (`unauthorized`) and all other critical incidents (`critical`: wrong account, wrong document, answer error, lost history) on each arm. Count incidents even on unselected roles. For each opinion include `verified` (correct, authorized and reviewed), `onTime`, `firstPass` and the exact `listingVersion`. A missing measure never supports a win. Corrected acceptances are tracked separately. A holdout is not an instruction to submit.
+
+For observational progress, selection events may include `reason`, `eligible` and `prelabelled`; the latter two require independent evidence. Do not infer them from an agent's own rating. Use the `scope` from `progress.pillars` for a separately recorded audit matching `schema events`. Include all annotated groups, wrong results, rejected first drafts and time, not only successes. Choose one scope per environment (simulation or real); never pool cohorts. Unknown values are shown as unmeasured. Report denominators and uncertainty, including small or immature cohorts. A rehearsal does not qualify as a human test. Pilot strata describe occupation/provider/route in a single candidate workspace.

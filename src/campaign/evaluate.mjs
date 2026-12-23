@@ -30,6 +30,10 @@ const customDomain = z
   .strict();
 export const criteriaSchema = z
   .object({
+    searchLevel: text.optional(),
+    searchLanguage: text.optional(),
+    includeStretch:z.boolean().optional(),
+    confirmedGaps:z.array(text).max(100).optional(),
     label: text.default('My search'),
     level: z.number().int().min(0).max(4).default(1),
     countries: z
@@ -324,7 +328,44 @@ function* sections(text) {
   yield [status, text.slice(offset)];
 }
 
-export function requirementsFor(job, extra = []) {
+// Parse explicit lists before consulting the taxonomy. A new technology
+// must not disappear from the denominator just because it is not an alias.
+function unfamiliar(scope, extra, heading) {
+  const clean = scope.trim().replace(/[.!?]+$/, '');
+  const prefix=/^(?:required|mandatory|essential)(?: skills)?\s*:\s*/i;
+  const suffix=/\s+(?:(?:is|are) )?(?:required|mandatory)$/i;
+  if (!prefix.test(clean) && !suffix.test(clean) && heading!=='required') return [];
+  const body=clean.replace(prefix,'').replace(suffix,'').replace(/^(?:either|one of|experience (?:in|with)|proficiency in|knowledge of)\s+/i,'');
+  return body.split(/\s*(?:,|\b(?:and|or|et|ou)\b)\s*/i).filter(t=>
+    /^[\p{L}][\p{L}\d+.#_-]{1,40}$/u.test(t) &&
+    !/^(?:optional|preferred|experience|knowledge|qualifications?|references?|internships?|skills?|required|training|english|french|spanish|german|work|projects?|education|equivalent|tools|benefits|communication|coursework)$/i.test(t) &&
+    (prefix.test(clean) || suffix.test(clean) || /[A-Z][a-z]+[A-Z]|^[A-Z]{2}/.test(t)) &&
+    !skillTerms(t,extra).length);
+}
+
+const occupations=[
+  ['management',/\b(?:engineering manager|director of engineering|head of engineering|vp engineering)\b/i],
+  ['product',/\bproduct (?:management|manager|owner)\b/i],
+  ['sales',/\b(?:account executive|sales manager|sales representative)\b/i],
+  ['engineering',/\b(?:backend|front.?end|software|full.?stack|platform|infrastructure|developer)\b/i],
+  ['accounting',/\b(?:accountant|accounting)\b/i],
+];
+function occupation(title) {return occupations.find(([,pattern])=>pattern.test(title))?.[0];}
+function roleCheck(job, policy) {
+  const desired=distinct([...(policy.titles.length?policy.titles:policy.prefer?.titles||[])].map(occupation).filter(Boolean));
+  const observed=occupation(job.title);
+  const senior=/\b(?:staff|senior|principal|director|head of|lead)\b/i;
+  const levelConflict=senior.test(job.title) && /intern|entry|graduate|junior/i.test(policy.searchLevel || policy.employment);
+  const duties=[
+    ['engineering',/\b(?:build|design|implement|develop|maintain)\b.{0,70}\b(?:services?|APIs?|software|infrastructure|systems?)\b/i],
+    ['sales',/\b(?:close deals|sales pipeline|quota|sales targets)\b/i],
+    ['product',/\b(?:product roadmaps?|product strategy|user interviews)\b/i],
+  ].filter(([,pattern])=>pattern.test(job.description)).map(([name])=>name);
+  return {desired,observed:observed||null,duties,levelConflict,
+    conflict:levelConflict || !!(observed && desired.length && !desired.includes(observed)) ||
+      !!(observed && duties.length && !duties.includes(observed) && ['sales','accounting'].includes(observed))};
+}
+export function requirementsFor(job, extra = [], clauses) {
   const result = new Map();
   const requiredChoices = new Map();
   let choiceId = 0;
@@ -356,7 +397,7 @@ export function requirementsFor(job, extra = []) {
           scope
         )
       )
-        continue;
+        { if(scope.trim()) clauses?.push({status:'negated',text:fold(scope)}); continue; }
       // A degree field belongs to the academic check, not the skill score.
       // Preserve a separate technical clause after it, if there is one.
       const skillsClause = scope.replace(
@@ -382,6 +423,14 @@ export function requirementsFor(job, extra = []) {
             !must.test(scope)
           ) && !(t === 'Research' && /\b(?:coursework|internships?)\b/i.test(scope) && /\bor\b/i.test(scope))
       );
+      const unknown=status==='required'?unfamiliar(skillsClause,extra,inherited):[];
+      for(const term of unknown) if(!terms.includes(term))terms.push(term);
+      const explicit=/^(?:required|mandatory|essential)(?: skills)?\s*:\s*/i;
+      const residual=skillsClause.trim().replace(explicit,'').replace(/[.!?]+$/,'').split(/\s*(?:,|\b(?:and|or|et|ou)\b)\s*/i);
+      const unresolved=status==='required' && explicit.test(scope.trim()) &&
+        (!terms.length || residual.some(t=>t && !unknown.includes(t) && !skillTerms(t,extra).length &&
+          !/^(?:either|one of|or equivalent|equivalent|coursework|projects?|experience)$/i.test(t)));
+      if(scope.trim()) clauses?.push({status,text:fold(scope),unresolved,unknown});
       // "A or B" is a choice, not two compulsory skills. Mixed and/or
       // predicates require a human reading instead of a silent assumption.
       const choiceText = skillsClause.replace(
@@ -395,7 +444,7 @@ export function requirementsFor(job, extra = []) {
         const parts = choiceText.split(delimiter, 16);
         return (
           parts.length > 1 &&
-          parts.filter((part) => skillTerms(part, extra).some((skill) => terms.includes(skill))).length > 1
+          parts.filter((part) => skillTerms(part, extra).some((skill) => terms.includes(skill)) || unknown.some(t=>part.includes(t))).length > 1
         );
       };
       // "C/C++" may mean either or both. Unlike "or", the slash
@@ -422,6 +471,7 @@ export function requirementsFor(job, extra = []) {
         const at = Math.max(0, key(scope).indexOf(key(term)) - 70);
         const row = {
           skill: term,
+          ...(unknown.includes(term) && {unmapped:true}),
           status,
           excerpt: fold(scope).slice(at, at + 210),
           ...(choice ? { choice, complex } : {}),
@@ -510,7 +560,7 @@ export function evaluate(
     review,
     issueCodes,
   };
-  if (job.warnings.length) return { ...blank, band: 'quarantine', review: job.warnings };
+  if (job.warnings.length) return { ...blank, decision:'quarantined', band: 'quarantine', review: job.warnings };
   if (requiresPerson(job))
     flag(
       'personalSubmission',
@@ -662,9 +712,15 @@ export function evaluate(
     else if (pay.min < floor.value) uncertain('Range straddles requested pay');
   }
   if (blocks.length)
-    return { ...blank, band: 'excluded', checks, pay, graduationWindow: window, depth: 'constraints' };
+    return { ...blank, decision:'ineligible', band: 'excluded', checks, pay, graduationWindow: window, depth: 'constraints' };
   // Second pass: a listed skill is not the same as a concrete example.
-  const reqs = requirementsFor(job, policy.customDomain?.skills);
+  const role = roleCheck(job, policy);
+  if (role.conflict) flag('role', 'Check occupation, duties and level before relying on shared skills');
+  const clauses = [];
+  const reqs = requirementsFor(job, policy.customDomain?.skills, clauses);
+  if (clauses.some((c) => c.unresolved))
+    flag('unparsed', 'Read the unmatched mandatory clause before ranking');
+
   const scoped = forProfession(profile, domain.code);
   const languages = languageChecks(job, scoped, snapshots, today);
   checks.push(...languages);
@@ -677,11 +733,29 @@ export function evaluate(
       byTerm.get(skill).push(f.id);
     }
   const requirements = reqs.map((r) => {
-    const ids = byTerm.get(canonical(r.skill)) || [];
+    const negative = policy.confirmedGaps?.some((t) => canonical(t) === canonical(r.skill));
+    const ids = negative ? [] : byTerm.get(canonical(r.skill)) || [];
+    if (negative && byTerm.has(canonical(r.skill)))
+      flag('evidence', 'Review a conflict between a confirmed gap and existing evidence');
     return {
       ...r,
       evidence: ids,
-      support: ids.length ? 'example' : declared.has(canonical(r.skill)) ? 'listed' : 'unverified',
+      proof: negative
+        ? 'contradicted'
+        : ids.length
+          ? 'confirmed'
+          : withheld(r.skill, scoped.preferences.avoid)
+            ? 'restricted'
+            : declared.has(canonical(r.skill))
+              ? 'declared-only'
+              : 'unknown',
+      support: negative
+        ? 'unverified'
+        : ids.length
+          ? 'example'
+          : declared.has(canonical(r.skill))
+            ? 'listed'
+            : 'unverified',
     };
   });
   const breakdown = Object.fromEntries(
@@ -704,8 +778,10 @@ export function evaluate(
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id).push(r);
   }
+  let contradicted=0;
   for (const list of groups.values()) {
     const first = list[0];
+    if(first.status==='required' && list.every(r=>r.proof==='contradicted'))contradicted++;
     const w = { required: 4, preferred: 2, mentioned: 1 }[first.status];
     const support = Math.max(
       ...list.map((r) => (r.support === 'example' ? 1 : r.support === 'listed' ? 0.55 : 0))
@@ -740,7 +816,7 @@ export function evaluate(
   const capacity = required.weight + scale * optionalWeight;
   const total = required.earned + scale * (preferred.earned + mentioned.earned);
   const coverage =
-    capacity && !issueCodes.some((k) => ['track', 'alternatives'].includes(k))
+    capacity && !issueCodes.some((k) => ['track', 'alternatives','unparsed'].includes(k))
       ? Math.min(100, Math.round((100 * total) / capacity))
       : null;
   const prefer = policy.prefer || {};
@@ -783,7 +859,11 @@ export function evaluate(
     missing,
     coverage,
     score,
+    decision:blocks.length?'ineligible':review.length?'needs-review':'no-known-blocker',
+    role, clauses,
     scoring: {
+      version:'fit-v18',
+      mandatory:mandatoryBounds(required.groups,required.examples,contradicted,coverage!==null),
       breakdown,
       optionalScale: scale,
       capacity,
@@ -797,4 +877,10 @@ export function evaluate(
     checks,
     depth: 'evidence',
   };
+}
+
+// Contradiction is an explicit reviewed finding, never absence of a fact.
+export function mandatoryBounds(n,s,contradicted=0,complete=true) {
+  if (!complete || !n || ![n,s,contradicted].every(v=>Number.isSafeInteger(v)&&v>=0) || s+contradicted>n) return null;
+  return {groups:n,confirmed:s,contradicted,unresolved:n-s-contradicted,lower:s/n,upper:(n-contradicted)/n};
 }

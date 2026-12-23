@@ -2,6 +2,8 @@
 
 **For the candidate:** ask the agent to install Sprintflare from the trusted private repository or verified archive and guide you here. You do not need to run commands, open a launcher or create a Sprintflare account. The agent should give an example of what to share, ask for missing facts and let you decide in this client. Trust, sign-in, storage availability and support for native forms belong to your host.
 
+First use is offline. Keep it separate from [optional public readers](discovery.md). After activation, check the workspace tag and ask for the planned roles and discovery scope. A missing drive, rejected form or incompatible host is not permission to create a replacement workspace. The agent should preserve the draft and explain what is missing in chat.
+
 ## Runbook for the installing agent
 
 **Do this work yourself.** Keep the conversation in the current client. Do not send these commands to the person. Do not open a separate application or ask the person to diagnose a database. A candidate can say “Use my attached resume. I'm looking for analyst internships in Canada. Remote is a preference.”

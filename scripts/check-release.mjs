@@ -9,6 +9,7 @@ import {
   writeFileSync,
   existsSync,
   statSync,
+  realpathSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -69,6 +70,9 @@ try {
   for (const required of [
     'bin/sprintflare.mjs',
     'src/index.mjs',
+    'vendor/registry/boards.json.gz',
+    'vendor/registry/LICENSE',
+    'vendor/registry/THIRD_PARTY_NOTICES.md',
     'vendor/manifest.json',
     'vendor/career-ops/LICENSE',
     'vendor/fonts/ibm-plex-sans.txt',
@@ -155,7 +159,7 @@ try {
   assert(kit.checked.readOnly && kit.checked.localWrites.length === 0 && kit.checked.example === true);
   assert(existsSync(join(kit.folder, kit.skill)));
   const snippet = cli('config', 'json', '--bind').mcpServers.sprintflare;
-  assert.equal(snippet.args[0], entry);
+  assert.equal(realpathSync(snippet.args[0]), realpathSync(entry));
   const client = new Client({ name: 'fresh-install', version: '1.0.0' });
   const transport = new StdioClientTransport({ ...snippet, cwd: stage, env, stderr: 'pipe' });
   try {

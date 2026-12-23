@@ -246,15 +246,17 @@ test('each approved optional capability is discovered by a kit probe without a p
     '--questions',
     '2',
     '--lead-list',
-    'internships'
+    'internships',
+    '--map-plan',write(join(dir, 'Public search.json'), {query:'analyst'})
   );
   const { checked: c } = test;
-  assert.equal(c.tools, 38);
+  assert.equal(c.tools, 40);
+  assert(c.localWrites.includes('career_feedback'));
   assert.equal(c.githubProjects, 1);
   assert.equal(c.memorySources, 1);
   assert.equal(c.shareEvidence, true);
   assert.equal(c.sharePostings, true);
-  assert.deepEqual(c.publicReaders.sort(), ['career_discover', 'career_leads', 'career_scan_forms']);
+  assert.deepEqual(c.publicReaders.sort(), ['career_discover', 'career_leads', 'career_map', 'career_scan_forms']);
   assert.equal(w.db.revision(), revision);
 });
 test('two independent stdio processes share queue claims and approvals without leaking private memory filters', async (t) => {
@@ -308,6 +310,7 @@ test('the installed Skill and all four playbooks reference tools that a real MCP
       'inline-review': true,
       boards: join(root, 'examples/boards.json'),
       'lead-list': 'graduates',
+      'map-plan': write(join(dir,'roles.json'),{query:'software engineer'}),
       'allow-public': true,
     });
   const names = new Set((await session.c.listTools()).tools.map((x) => x.name));

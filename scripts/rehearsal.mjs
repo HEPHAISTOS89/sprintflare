@@ -5,7 +5,6 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { pathToFileURL } from 'node:url';
 import { Workspace } from '../src/campaign/workspace.mjs';
 import { createFormReviewer } from '../src/campaign/form-wave.mjs';
 import { hash, loadJson } from '../src/common/safety.mjs';
@@ -279,5 +278,5 @@ export async function fullExercise(n = 12, workers = 1, { batchSize = 300 } = {}
     rmSync(home, { recursive: true, force: true });
   }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+if (import.meta.main)
   console.log(JSON.stringify(await fullExercise(Number(process.argv[2] || 12), Number(process.argv[3] || 1))));

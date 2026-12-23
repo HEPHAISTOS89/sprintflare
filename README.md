@@ -11,6 +11,10 @@
 
 In this [reproducible example](#verify-it), every form asks the **same two questions** in the same context. Different wording, countries or time periods can require separate answers.
 
+**Private V1 testing scope:** [Keyless discovery](docs/discovery.md) · [What passed and what is still open](docs/release-v1.md) · [Measurement protocol](docs/pilot.md)
+
+Try asking: “Show the planned search and sources first. Then explain the strongest three matches, the evidence still missing, and which drafts you deferred.” Sprintflare chooses by fit **before** form convenience. An unknown requirement is not a match. A review-ready draft is not a submission. No provider key, hosted Sprintflare account or extra model is required for this workflow.
+
 ## Install
 
 **Start in your agent.** If you have access to the private repository, send this message in Codex, Claude Code or your preferred local agent:

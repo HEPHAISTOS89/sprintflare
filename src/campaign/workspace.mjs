@@ -1,3 +1,4 @@
+import { sourceReport } from '../discovery/collection.mjs';
 import { importObservations, hostSummary, protectedHost } from './observations.mjs';
 import { realpathSync, lstatSync } from 'node:fs';
 import { withheld } from './domains.mjs';
@@ -35,7 +36,7 @@ import { campaign } from './engine.mjs';
 import { queueView, prepareNext, selected } from './queue.mjs';
 import { guardPacket, retryDraft } from './reservations.mjs';
 import { archiveRecords, archiveMatches } from '../discovery/history.mjs';
-import { uniqueListings, enrichmentDirection, listingLink } from '../discovery/jobs.mjs';
+import { uniqueListings, enrichmentDirection, listingLink, currentRouteId } from '../discovery/jobs.mjs';
 import { surfaces } from '../simulation/environment.mjs';
 import { demoData } from '../simulation/fixtures.mjs';
 import { recentDifference } from '../resume/diff.mjs';
@@ -133,7 +134,7 @@ export class Workspace {
       return { connected: caps.connectors, claims: caps.accounts.length };
     });
   }
-  ingest(rows, { replace = false, onlyNew = false, revision = null } = {}) {
+  ingest(rows, { replace = false, onlyNew = false, revision = null, checkpoint } = {}) {
     const { jobs, repeated } = uniqueListings(rows);
     return this.db.write(
       'listings.import',
@@ -158,7 +159,23 @@ export class Workspace {
           if (!prior || job.seenAt > prior.lastSeen)
             this.db.set('origins', sourceKey, { ...source, lastSeen: job.seenAt });
         }
-        for (const job of jobs) {
+        // Do not re-open attempts or discard their history after a routing fix.
+        const legacy = new Set();
+        for (const prior of this.db.values('jobs'))
+          if (!listingLink(prior)) {
+            legacy.add(prior.id);
+            if (prior.url) legacy.add(currentRouteId(prior.url));
+          }
+        for (let job of jobs) {
+          if (
+            legacy.has(job.id) ||
+            (job.previousRoute &&
+              (legacy.has(job.previousRoute) ||
+                this.db.get('tracks', job.previousRoute) ||
+                this.db.get('archive', job.previousRoute))) ||
+            this.db.get('jobs', job.id)?.warnings.includes('Reconcile legacy posting identity')
+          )
+            job = { ...job, warnings: [...new Set([...job.warnings, 'Reconcile legacy posting identity'])] };
           assert(
             /^[a-f0-9]{24}$/.test(job.id) && job.version && Array.isArray(job.warnings),
             'Use normalized listings.'
@@ -222,6 +239,7 @@ export class Workspace {
           if (job.warnings.length) summary.quarantined++;
           summary[old ? 'updated' : 'added']++;
         }
+        checkpoint?.();
         return summary;
       },
       revision
@@ -314,7 +332,9 @@ export class Workspace {
         },
         state.revision
       );
-    return { ...batch, revision: persist ? this.db.revision() : state.revision };
+    const result = { ...batch, revision: persist ? this.db.revision() : state.revision };
+    Object.defineProperty(result, 'epoch', { value: batch.epoch, enumerable: false });
+    return result;
   }
   async taste(path, role) {
     const before = this.db.revision();
@@ -626,8 +646,9 @@ export class Workspace {
     const state = this.state(undefined, revision);
     return recordEvents(this.db, state, campaign(state), events);
   }
+  sources() {return this.db.read(()=>sourceReport(this.db));}
   progress(batch = this.run({ persist: false })) {
-    return progress(batch, this.db.values('events'));
+    return progress(batch, this.db.values('events'), undefined, this.sources());
   }
   track(id, state, confirm = false, revision = null) {
     approved(confirm);

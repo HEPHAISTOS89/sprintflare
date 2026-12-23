@@ -38,6 +38,7 @@ export function referenceControl(field) {
 }
 
 function inDescription(description) {
+  let ambiguous = false;
   for (const line of normalize(description).split(/[.!?;•\n]/)) {
     if (
       !terms.test(line) ||
@@ -53,15 +54,16 @@ function inDescription(description) {
       request.test(line) &&
       !consent.test(line)
     )
-      return true;
+      return 'required';
     if (
       /\b(?:references?|referees?|reference letters?|letters? of recommendation|recommendation letters?|lettres? de recommandation) (?:are |is |sont )?(?:required|mandatory|obligatoires?) (?:to apply|with (?:your |the )?application|at (?:the )?application|pour postuler)\b/.test(
         line
       )
     )
-      return true;
+      return 'required';
+    if (!consent.test(line) && /\b(?:required|mandatory|obligatoires?|must|requires?)\b/.test(line)) ambiguous=true;
   }
-  return false;
+  return ambiguous?'review':null;
 }
 
 export function referenceRequirement(job) {
@@ -72,6 +74,5 @@ export function referenceRequirement(job) {
     if (kind === 'supply' && f.required === true) return 'required';
     if (kind === 'supply' || kind === 'review') review = true;
   }
-  if (inDescription(job.description)) return 'required';
-  return review ? 'review' : null;
+  return inDescription(job.description) || (review?'review':null);
 }

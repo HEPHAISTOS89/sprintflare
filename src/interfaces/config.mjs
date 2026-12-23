@@ -68,7 +68,7 @@ export function validateFlags(options) {
         'boards',
         'github',
         'host-memory',
-        'lead-list',
+        'lead-list', 'map-plan',
         'questions',
         'share-postings',
         'share-evidence',
@@ -85,13 +85,13 @@ export function validateFlags(options) {
         'boards',
         'github',
         'host-memory',
-        'lead-list',
+        'lead-list', 'map-plan',
         'questions',
       ].some((k) => options[k] !== undefined && options[k] !== false),
       'Read-only connections cannot be combined with mutation or discovery grants.'
     );
   assert(
-    !options['allow-public'] || options.boards || options['lead-list'],
+    !options['allow-public'] || options.boards || options['lead-list'] || options['map-plan'],
     'Select a fixed public source before enabling public reads.'
   );
   assert(
@@ -144,10 +144,11 @@ export function launchConfig(client, command, args, options) {
   }
   const list = options['lead-list'];
   assert(!list || ['internships', 'graduates'].includes(list), 'Choose a supported public list.');
-  if (options.boards || list) {
+  if (options.boards || list || options['map-plan']) {
     assert(options['allow-public'] === true, 'Use --allow-public to enable public sources.');
     args.push('--allow-public');
     if (options.boards) args.push('--boards', literal(resolve(options.boards)));
+    if(options['map-plan']) args.push('--map-plan',literal(resolve(options['map-plan'])));
     if (list) args.push('--lead-list', list);
   }
   for (const k of ['pages', 'details']) if (options[k] !== undefined) args.push('--' + k, String(options[k]));

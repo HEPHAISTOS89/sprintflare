@@ -64,7 +64,7 @@ export function draftStates(state, batch) {
 // an optimistic concurrency check, not a permission. Every item must still
 // pass the normal policy, eligibility, file and lease checks at execution.
 const generation = (state) =>
-  hash(['queue-v1', state.workspaceId, state.inputRevision, state.at.slice(0, 10)]);
+  hash(['queue-v2', state.workspaceId, state.inputRevision, state.at.slice(0, 10)]);
 
 export function queueView(state, { limit = 20, offset = 0, status } = {}, batch) {
   assert(

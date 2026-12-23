@@ -1,3 +1,4 @@
+import { metrics } from './metrics.mjs';
 import { protectedHost } from './observations.mjs';
 import { z } from 'zod';
 import { assert, parse, key, hash, isoDate, guardText, now } from '../common/safety.mjs';
@@ -21,6 +22,7 @@ const phase = z.enum([
   'recovery',
 ]);
 const company = z.string().trim().min(1).max(380);
+const count = z.number().int().min(0).max(1000000);
 export const eventSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('effort'),
@@ -29,8 +31,42 @@ export const eventSchema = z.discriminatedUnion('kind', [
     phase,
     minutes: z.number().positive().max(1440),
   }),
-  z.strictObject({ ...stamp, kind: z.literal('selection'), wanted: z.boolean() }),
-  z.strictObject({ ...stamp, kind: z.literal('accepted'), version: z.number().int().positive() }),
+  z.strictObject({
+    kind: z.literal('audit'),
+    date: day,
+    scope: z.string().regex(/^[a-f0-9]{64}$/),
+    relevant: count,
+    found: count,
+    annotated: count,
+    extracted: count,
+    correctGroups: count,
+    firstDrafts: count.optional(),
+    acceptedUnchanged: count.optional(),
+    providerFees: z.number().nonnegative().optional(),
+    auditedReuse: count,
+    correctReuse: count,
+    evaluated: count,
+    correctStates: count,
+    allTimeIncluded: z.boolean(),
+  }),
+  z.strictObject({
+    ...stamp,
+    kind: z.literal('selection'),
+    wanted: z.boolean(),
+    eligible: z.boolean().optional(),
+    prelabelled: z.boolean().optional(),
+    reason: z
+      .enum(['role', 'location', 'pay', 'level', 'timing', 'duties', 'evidence', 'eligibility', 'other'])
+      .optional(),
+  }),
+  z.strictObject({
+    ...stamp,
+    kind: z.literal('accepted'),
+    firstPass: z.boolean().optional(),
+    verified: z.boolean().optional(),
+    onTime: z.boolean().optional(),
+    version: z.number().int().positive(),
+  }),
   z.strictObject({ ...stamp, kind: z.literal('attempted'), company }),
   z.strictObject({ ...stamp, kind: z.literal('not-sent'), company }),
   z.strictObject({ ...stamp, kind: z.literal('confirmed'), company, source: z.enum(['portal', 'email']) }),
@@ -66,7 +102,17 @@ export function recordEvents(db, state, batch, rows) {
     () => {
       for (const event of events) {
         assert(event.date <= today, 'Do not report future outcomes.');
-        const token = hash(event.kind === 'effort' ? ['effort', event.session] : event);
+        const priorVote =
+          event.kind === 'selection' && history.findLast((e) => e.kind === 'selection' && e.id === event.id);
+        const listing = byId.get(event.id)?.version;
+        const token =
+          event.kind === 'selection'
+            ? hash(['selection', event.id, listing, history.length, event])
+            : hash(event.kind === 'effort' ? ['effort', event.session] : event);
+        if (priorVote && priorVote.input === hash(event) && priorVote.listing === listing) {
+          duplicates++;
+          continue;
+        }
         const existing = db.get('events', token);
         if (existing) {
           assert(existing.input === hash(event), 'Use a distinct session for a different effort record.');
@@ -74,7 +120,21 @@ export function recordEvents(db, state, batch, rows) {
           continue;
         }
         const entry = { ...event, input: hash(event), recordedAt: now() };
-        if (event.kind !== 'effort') {
+        if (event.kind === 'audit') {
+          assert(event.scope === metrics(batch, history, null, 0).scope, 'Review the current audit scope.');
+          assert(
+            (event.firstDrafts == null && event.acceptedUnchanged == null) ||
+              event.firstDrafts >= event.acceptedUnchanged,
+            'Count every reviewed first draft including corrections and rejections.'
+          );
+          assert(
+            event.found <= event.relevant &&
+              event.correctGroups <= Math.min(event.annotated, event.extracted) &&
+              event.correctReuse <= event.auditedReuse &&
+              event.correctStates <= event.evaluated,
+            'Inconsistent audit counts.'
+          );
+        } else if (event.kind !== 'effort') {
           const item = byId.get(event.id);
           assert(item && item.band !== 'quarantine', 'Choose a known, non-quarantined listing.');
           if (event.company)
@@ -141,11 +201,12 @@ export function recordEvents(db, state, batch, rows) {
     state.revision
   );
 }
-export function progress(batch, events, today = now().slice(0, 10)) {
+export function progress(batch, events, today = now().slice(0, 10), sources) {
   const byId = new Map(),
     minutesByPhase = {};
   let minutes = 0;
   for (const e of events) {
+    if (e.kind === 'audit') continue;
     if (e.kind === 'effort') {
       minutesByPhase[e.phase] = (minutesByPhase[e.phase] || 0) + e.minutes;
       minutes += e.minutes;
@@ -211,7 +272,8 @@ export function progress(batch, events, today = now().slice(0, 10)) {
     recordedMinutes: minutes,
     acceptedDistinct: accepted,
     currentlyAccepted: activeAccepted,
-    acceptedPerRecordedHour: rate(60 * accepted, minutes),
+    acceptedPerRecordedHour: rate(60 * activeAccepted, minutes),
+    pillars: metrics(batch, events, sources, minutes),
     selection: {
       top: top.length,
       judged,

@@ -113,3 +113,70 @@ export async function askCandidate(server, w, keys) {
     submitted: false,
   };
 }
+
+// The model supplies an ID only. Feedback is not an eligibility attestation,
+// a standing preference, a trigger to re-open a hold or a vote for other users.
+export async function askFeedback(server, w, id) {
+  assert(supportsReview(server), 'No native review support.');
+  const revision = w.db.revision();
+  const item = w.db.get('jobs', id);
+  assert(
+    item && !item.warnings.length && !w.db.get('feedbackAsked', id + item.version),
+    'Unavailable or already reviewed.'
+  );
+  const response = await server.elicitInput(
+    {
+      mode: 'form',
+      message:
+        'Local feedback only for ' +
+        item.title +
+        ' at ' +
+        item.company +
+        ' (' +
+        id +
+        '). No submission or policy change.',
+      requestedSchema: {
+        type: 'object',
+        required: ['interest'],
+        properties: {
+          interest: { type: 'string', title: 'Interested in this role?', enum: ['Skip', 'Yes', 'No'] },
+          reason: {
+            type: 'string',
+            title: 'Reason (optional)',
+            enum: [
+              'role',
+              'location',
+              'pay',
+              'level',
+              'timing',
+              'duties',
+              'evidence',
+              'eligibility',
+              'other',
+            ],
+          },
+        },
+      },
+    },
+    { timeout: 120000 }
+  );
+  const input = response.content;
+  if (response.action !== 'accept' || input?.interest === 'Skip') {
+    w.db.write('feedback.defer', () => w.db.set('feedbackAsked', id + item.version, true), revision);
+    return { saved: 0 };
+  }
+  assert(['Yes', 'No'].includes(input?.interest), 'Invalid feedback.');
+  return w.record(
+    [
+      {
+        kind: 'selection',
+        id,
+        date: now().slice(0, 10),
+        wanted: input.interest === 'Yes',
+        reason: input.reason,
+      },
+    ],
+    true,
+    revision
+  );
+}
