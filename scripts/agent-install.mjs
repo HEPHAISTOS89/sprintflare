@@ -2,14 +2,15 @@
 // Private, dependency-free npx bootstrap. The distribution is built by bundle.mjs.
 // Never bind an MCP client to this process or to a disposable npm cache.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, realpathSync, writeFileSync, readFileSync } from 'node:fs';
-import { resolve, basename, dirname, join, isAbsolute } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, realpathSync, writeFileSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { resolve, basename, dirname, join, isAbsolute, relative, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
 const checksum = (bytes) => createHash('sha256').update(bytes).digest('hex');
-export function destinationFor(destination) {
+export function destinationFor(destination, resume = false) {
   assert(destination && isAbsolute(destination) && !/[\x00-\x1f\x7f]|\$\{|\{(?:env|file):/i.test(destination),
     'Choose an absolute new directory under a private, existing parent.');
   const path = resolve(destination);
@@ -20,7 +21,10 @@ export function destinationFor(destination) {
       'Keep your installation outside Git projects and transient package trees.');
     if (p === dirname(p)) break;
   }
-  assert(!existsSync(target), 'Destination already exists. Do not overwrite a workspace.');
+  const existing = lstatSync(target, { throwIfNoEntry: false });
+  assert(!existing || (resume && existing.isDirectory() && realpathSync(target) === target &&
+    (process.platform === 'win32' || ((existing.mode & 0o077) === 0 && existing.uid === process.getuid()))),
+    'Destination already exists. Do not overwrite a workspace.');
   return target;
 }
 
@@ -37,22 +41,73 @@ export function validatePayload(entries) {
     assert(names.has(name), 'Incomplete release.');
 }
 
+// The agent can repeat start after a disconnect. No command, path or
+// dependency is taken from an editable report or from the user's draft.
+function privateFile(file) {
+  const info = lstatSync(file);
+  assert(info.isFile() && info.nlink === 1 && realpathSync(file) === file &&
+    (process.platform === 'win32' || info.uid === process.getuid()),
+    'Installation changed. Preserve the original and pause.');
+  return readFileSync(file);
+}
+
+// Detect accidental changes to the installed runtime, including packages,
+// before invoking it on resume. This local receipt is not a signature or
+// protection against someone controlling the user's entire account.
+function engineStamp(engine) {
+  const rows = [];
+  for (const entry of readdirSync(engine, { recursive: true, withFileTypes: true })) {
+    if (entry.isDirectory()) continue;
+    const file = join(entry.parentPath, entry.name);
+    const name = relative(engine, file);
+    if (entry.isSymbolicLink()) {
+      const target = relative(engine, realpathSync(file));
+      assert(name.includes(sep + '.bin' + sep) && !isAbsolute(target) &&
+        target.startsWith('node_modules' + sep), 'Unexpected link in the installed engine.');
+      rows.push(JSON.stringify([name, 'link', target]));
+    } else {
+      assert(entry.isFile(), 'Unexpected file in the installed engine.');
+      rows.push(JSON.stringify([name, checksum(privateFile(file))]));
+    }
+  }
+  return checksum(rows.sort().join('\\n'));
+}
+
+function handoff(state, client) {
+  const resume = state === 'awaiting-review';
+  return {
+    interface: 'current-agent', client, state,
+    instruction: 'Stay in this agent. Check the actual Skill, career_capabilities, workspaceTag and career_environment. Do not send the person to a terminal or a separate window.',
+    next: state === 'active' ? 'Read career_context. Never set up the same profile again.' :
+      resume ? 'Offer career_review_setup for the existing draft. Do not request a second copy of the resume.' :
+      'Use the attached material only if permitted. Ask once for missing essentials, checkOnly first, stage once and request personal review here.',
+    exampleReply: state === 'active' ? 'Show me what is ready.' : resume ? 'Show me my saved draft here.' :
+      'Use my attached resume. I am looking for entry-level marketing roles in London.',
+    stop: 'The person controls trust and all native review choices. If unavailable, preserve the original workspace and pending draft. Never infer consent.',
+  };
+}
+
 function install(argv) {
   const [command, ...params] = argv;
   const chrome = params.at(-1) === '--chrome-kit';
   if (chrome) params.pop();
-  const [client, destination, ...extra] = params.length === 1 ? ['all', params[0]] : params;
+  const guided = command === 'start';
+  const [client, destination, ...extra] = guided && params.length === 1
+    ? [params[0], join(homedir(), '.sprintflare-private')]
+    : params.length === 1 ? ['all', params[0]] : params;
+  const flags = guided ? ['--in-chat'] : [];
+  assert(!guided || (client !== 'all' && !chrome), 'Choose one trusted client. Browser access is separate.');
   const supported = ['darwin', 'linux'].includes(process.platform);
   const [major, minor] = process.versions.node.split('.').map(Number);
   assert(major > 24 || (major === 24 && minor >= 14), 'Use Node 24.14 or newer.');
-  assert(['install','plan'].includes(command) && !extra.length && destination,
-    'Use sprintflare plan|install [CLIENT|all] /absolute/new/private/directory [--chrome-kit]');
+  assert(['install','plan','start'].includes(command) && !extra.length && destination,
+    'Use sprintflare start CLIENT [PRIVATE_DIRECTORY] or plan|install [CLIENT|all] PRIVATE_DIRECTORY [--chrome-kit].');
   assert(!chrome || supported, 'Chrome staging requires macOS or Linux. Omit --chrome-kit for the local engine.');
   const source = dirname(fileURLToPath(import.meta.url));
   const bundle = JSON.parse(readFileSync(join(source, 'release.json'), 'utf8'));
   assert(client === 'all' || bundle.clients.includes(client), 'Unknown client. Choose ' + bundle.clients.join(', ') + ' or all.');
   validatePayload(bundle.files);
-  const out = destinationFor(destination);
+  const out = destinationFor(destination, guided);
   const engine = join(out, 'engine');
   const workspace = join(out, 'workspace');
   const kits = join(out, 'clients');
@@ -71,43 +126,84 @@ function install(argv) {
       hostSettingsChanged: false, hostRuntimeVerified: false, installationCreated: false }, null, 2));
     return;
   }
-  // Exclusive mkdir, never merge. On failure leave the private tree for inspection,
-  // not a recursive removal that could delete a concurrent user's files.
-  mkdirSync(out, { mode: 0o700 });
-  writeFileSync(join(out, '.gitignore'), '*\n', { flag: 'wx', mode: 0o600 });
-  mkdirSync(engine, { mode: 0o700 });
-  for (const { path, bytes } of bundle.files) {
-    const file = join(engine, path);
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    writeFileSync(file, Buffer.from(bytes, 'base64'),
-      { flag: 'wx', mode: path.startsWith('bin/') ? 0o700 : 0o600 });
+  const marker = join(out, '.sprintflare-start.json');
+  const enrolled = join(out, '.workspace-started');
+  const receipt = join(out, 'installation.json');
+  const signature = JSON.stringify({ client, out, version: bundle.version, node: process.execPath,
+    release: checksum(JSON.stringify(bundle.files.map(f => [f.path, f.digest]))) });
+  const returning = guided && existsSync(out);
+  const write = (file, contents) => writeFileSync(file, contents, { flag: 'wx', mode: 0o600 });
+  if (returning) {
+    assert(existsSync(marker) && privateFile(marker).toString() === signature,
+      'Another installation or version is present. Preserve it. Do not create a second workspace.');
+  } else {
+    mkdirSync(out, { mode: 0o700 });
+    write(join(out, '.gitignore'), '*\n');
+    if (guided) write(marker, signature);
   }
-  const opts = { cwd: engine, timeout: 240_000, encoding: 'utf8', stdio: ['ignore','pipe','pipe'] };
-  try {
-    execFileSync(process.execPath, [npm, 'ci', '--ignore-scripts', '--omit=dev', '--no-fund',
-      '--no-audit', '--include=optional', '--workspaces=false'], opts);
-  } catch {
-    throw Error('Dependency installation failed. Check npm connectivity or cache. No client was configured.');
+  const completed = returning && existsSync(receipt);
+  const started = returning && existsSync(enrolled);
+  assert(!returning || !existsSync(engine) || started,
+    'Installation stopped before runtime verification. Preserve this folder for inspection.');
+  const run = (cwd, args) => execFileSync(process.execPath, args,
+    { cwd, timeout: 240_000, encoding: 'utf8', stdio: ['ignore','pipe','pipe'], windowsHide: true });
+  if (returning && existsSync(engine)) {
+    for (const f of bundle.files) assert(checksum(privateFile(join(engine, f.path))) === f.digest,
+      'Installed program changed. Keep the original data and pause.');
+    assert(realpathSync(join(engine, 'node_modules')) === join(engine, 'node_modules'),
+      'Missing or linked dependency directory.');
+  } else {
+    assert(!completed && !started && !existsSync(workspace) && !existsSync(kits), 'Missing engine. Preserve all existing data.');
+    // Only install dependencies in a new, product-owned tree. An interrupted
+    // install never runs npm ci against an existing user's dependency tree.
+    const build = mkdtempSync(join(out, '.install-'));
+    for (const { path, bytes } of bundle.files) {
+      const file = join(build, path);
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+      writeFileSync(file, Buffer.from(bytes, 'base64'),
+        { flag: 'wx', mode: path.startsWith('bin/') ? 0o700 : 0o600 });
+    }
+    try {
+      run(build, [npm, 'ci', '--ignore-scripts', '--omit=dev', '--no-fund',
+        '--no-audit', '--include=optional', '--workspaces=false']);
+    } catch {
+      throw Error('Dependencies unavailable. No workspace was created. Check package access before resuming.');
+    }
+    assert(!lstatSync(engine, { throwIfNoEntry: false }), 'Conflicting engine. Do not overwrite it.');
+    renameSync(build, engine);
   }
   const cli = join(engine, 'bin', 'sprintflare.mjs');
-  let result;
-  try {
-    result = JSON.parse(execFileSync(process.execPath,
-      [cli, 'setup', client, kits, '--onboard', '--home', workspace], opts));
-    assert(result.folder === kits && !result.hostSettingsChanged && !result.hostRuntimeVerified);
-    assert(client === 'all' ? result.protocolChecked === bundle.clients.length && result.onboarding :
-      result.client === client && result.checked.onboarding && result.checked.mode === 'simulation-only');
-  } catch {
-    throw Error('Local protocol check failed. Do not connect this incomplete installation.');
+  if (completed || started) {
+    assert(started && privateFile(enrolled).toString() === engineStamp(engine),
+      'Runtime files changed. Do not run the altered installation or replace its workspace.');
+    assert(
+      existsSync(workspace) && realpathSync(workspace) === workspace && existsSync(join(workspace, 'campaign.sqlite')),
+      'The original workspace is unavailable. Do not recreate or replace it.');
+  } else {
+    assert(!existsSync(workspace) && !existsSync(kits), 'Existing workspace. Do not merge or replace it.');
+    if (guided) write(enrolled, engineStamp(engine));
   }
-  const checkCommand = [process.execPath, cli, 'check-install', client, kits, '--home', workspace];
+  if (!completed && !existsSync(kits)) {
+    try {
+      const result = JSON.parse(run(engine, [cli, 'setup', client, kits, '--onboard', '--home', workspace, ...flags]));
+      assert(result.folder === kits && !result.hostSettingsChanged && !result.hostRuntimeVerified);
+      assert(client === 'all' ? result.protocolChecked === bundle.clients.length && result.onboarding :
+        result.client === client && result.checked.onboarding && result.checked.mode === 'simulation-only');
+    } catch {
+      throw Error('Connection check interrupted. Preserve the installation and check the original workspace.');
+    }
+  }
+  const checkCommand = [process.execPath, cli, 'check-install', client, kits, '--home', workspace, ...flags];
   let verification;
   try {
-    verification = JSON.parse(execFileSync(process.execPath, checkCommand.slice(1), opts));
-    assert(verification.verifiedConnections === targets.length && verification.state === 'needs-profile');
+    verification = JSON.parse(run(engine, checkCommand.slice(1)));
+    assert(verification.verifiedConnections === targets.length && verification.inChat === guided &&
+      (returning || verification.state === 'needs-profile'));
+    if (completed) assert(JSON.parse(privateFile(receipt)).verification.workspaceTag === verification.workspaceTag);
   } catch {
-    throw Error('Installed files or restart check failed. Do not connect this incomplete installation.');
+    throw Error('Installed files or connection changed. Leave the original profile and settings untouched.');
   }
+  const opts = { cwd: engine, timeout: 240_000, encoding: 'utf8', stdio: ['ignore','pipe','pipe'] };
   const chromeCommand = [process.execPath, cli, 'chrome-kit', join(out, 'Chrome'), '--home', workspace];
   let staged;
   if (chrome) {
@@ -120,21 +216,21 @@ function install(argv) {
   }
   const report = { version: bundle.version, engine: cli, workspace, open: kits,
     prompts, checkCommand, verification,
+    ...(guided && { resumed: returning, agent: handoff(verification.state, client) }),
     ...(targets.includes('codex') && { optionalCodexRegistration: {
       requiresSeparateApproval: true, registered: false,
       argumentsBeforeHost: [process.execPath, cli, 'connect-codex', client === 'all' ? join(kits, 'codex') : kits,
-        '--home', workspace, '--host'],
+        '--home', workspace, ...flags, '--host'],
       next: 'Only with personal registration approval, append the trusted absolute Codex CLI path and --confirm. Never approve trust automatically.',
     } }),
     ...(supported ? {
       optionalChromeKit: staged ? { staged: true, folder: staged.folder, registered: false } :
         { staged: false, registered: false, command: chromeCommand },
     } : {}),
-    instructions: join(kits, 'CONNECT.md'), client, verifiedConnections: result.protocolChecked ?? 1,
+    instructions: join(kits, 'CONNECT.md'), client, verifiedConnections: verification.verifiedConnections,
     hostSettingsChanged: false, hostRuntimeVerified: false, mode: 'simulation-only',
-    next: result.action ?? 'Open one client folder and review CONNECT.md. Do not open the workspace folder.' };
-  writeFileSync(join(out, 'installation.json'), JSON.stringify(report, null, 2) + '\n',
-    { flag: 'wx', mode: 0o600 });
+    next: guided ? 'Follow agent.instruction in this client, then agent.next.' : 'Follow the selected private client guide. Keep setup in the agent.' };
+  if (!completed) write(receipt, JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report, null, 2));
 }
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

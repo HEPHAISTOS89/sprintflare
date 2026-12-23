@@ -53,6 +53,13 @@ async function probe(client, source, workspace, readOnly) {
     const { tools } = await connection.listTools();
     const { resources } = await connection.listResources();
     const { prompts } = await connection.listPrompts();
+    const inChat = args.includes('--in-chat');
+    assert(prompts.some(p => p.name === 'sprintflare_setup') === args.includes('--onboard'),
+      'Wrong first-use prompt.');
+    if (args.includes('--onboard')) {
+      const setup = await connection.getPrompt({ name: 'sprintflare_setup', arguments: {} });
+      assert(setup.messages[0].content.text.includes('career_capabilities'), 'Bad setup prompt.');
+    }
     const [start, review] = await Promise.all([
       connection.getPrompt({ name: 'sprintflare_start', arguments: {} }),
       connection.getPrompt({ name: 'sprintflare_review', arguments: {id:'0'.repeat(24)} }),
@@ -115,6 +122,15 @@ async function probe(client, source, workspace, readOnly) {
         names.includes('career_onboard') === !workspace.initialized,
       'Incomplete protocol discovery.'
     );
+    assert(names.includes('career_review_setup') === (inChat && !workspace.initialized),
+      'Unexpected in-chat review permission.');
+    if (args.includes('--onboard')) {
+      // This probe has no user interface. Even on a trusted kit it must
+      // never elicit a decision or infer consent from a protocol handshake.
+      assert(caps.setup?.interface === 'current-agent' &&
+        caps.setup.review === (workspace.initialized ? 'closed' : inChat ? 'unsupported' : 'not-enabled'), 'Incorrect review boundary.');
+    }
+    assert(names.includes('career_review_history') === args.includes('--handoff'), 'Unexpected history review permission.');
     const optional = {
       '--github': 'github',
       '--host-memory': 'host_memory',
@@ -138,6 +154,8 @@ async function probe(client, source, workspace, readOnly) {
       protocol: 'stdio',
       sampleRead: true,
       onboarding: caps.onboarding.enabled,
+      inChat,
+      historyReview: args.includes('--handoff'),
       tools: tools.length,
       resources: resources.length,
       prompts: prompts.length,
@@ -172,6 +190,28 @@ function studioCommand({ command, args }) {
 }
 function guide(target, check, launch) {
   const skill = target.skill + '/sprintflare';
+  if (check.onboarding) return [
+    '# Set up Sprintflare in ' + target.name,
+    '',
+    '> Set up my profile here. Use only the material I choose, tell me what to share, and ask only for missing facts. Show me the draft before using it. Do not send applications.',
+    '',
+    '## Instructions for the agent',
+    '',
+    'Handle setup in this conversation. Never ask the person to open a separate app or run a command. Give one concrete example of a natural reply in their language.',
+    'Use ' + target.config + ' and ' + skill + '/SKILL.md for this specific client. Before adding any setting, explain it, get permission and preserve existing settings. Never approve a trust prompt. Keep this folder private.',
+    'Check career_capabilities and career_environment in the actual client. Expect workspace tag ' + check.workspaceTag + '. A probe alone does not mean the host is connected.',
+    'Follow setup.next. Use career_onboard with checkOnly to find missing details before staging. Never replace a pending profile.',
+    check.inChat
+      ? 'Use career_review_setup for a requested review in a trusted client with native forms. The client sees the draft only after a separate personal choice. The agent cannot supply that choice. If the form is unavailable or cancelled, preserve the draft.'
+      : 'This connection is draft-only. If the person wants to review in chat, offer to configure an in-chat kit for one trusted client with the same workspace. Do not upgrade access silently.',
+    ...(check.historyReview ? ['A separate history review is available after activation. Import only on personal request and direct review.'] : []),
+    'Check initialization on this same workspace before continuing. If storage becomes unavailable, recheck the original connection when it returns. Never recreate or replace it.',
+    '',
+    '## Connection check',
+    '',
+    'A local protocol client checked ' + check.tools + ' tools, ' + check.resources + ' schemas and ' + check.prompts + ' prompts. No host settings, accounts, employer forms or application permissions were changed.',
+    '',
+  ].join('\n');
   return [
     '# Sprintflare for ' + target.name,
     '',
@@ -188,35 +228,21 @@ function guide(target, check, launch) {
       ? '2. Merge the sprintflare server entry into your local client configuration. Preserve all other settings. Restart the client. The skill is a reference unless this client has a compatible skill loader.'
       : '2. Open this folder as a dedicated local project. Review its configuration and approve the server only if you recognize it. If the host does not read project settings, merge only the sprintflare entry in its private settings. Do not replace your settings file.',
     '3. Check for career_capabilities and career_queue. Ask which workspace is connected. Expect ' +
-      (check.onboarding
-        ? 'a first-use workspace'
-        : check.example
-          ? 'fictional data'
-          : 'a personal workspace') +
+      (check.example ? 'fictional data' : 'a personal workspace') +
       ', tag ' +
       check.workspaceTag +
       ' and ' +
       (check.readOnly ? 'read-only access.' : 'local preparation access.'),
-    ...(check.onboarding
-      ? [
-          '4. Ask: “Help me set up my first private Sprintflare profile. Ask for the minimum missing context and stage one draft for me to review. Do not approve it or send anything.”',
-          '5. Review all personal details, disclosure choices and campaign limits in Studio or a trusted terminal. Only a person can accept or discard the draft. Resolve pending date suggestions first. For other changes discard the draft and ask for a corrected version.',
-          '6. After approval, ask the agent to check career_capabilities again. The original connection can work locally, but cannot replace your profile. Make a new kit for any extra permissions.',
-        ]
-      : [
-          '4. Try: “Use Sprintflare to compare two suitable roles, explain unresolved requirements and group questions. Do not send anything.”',
-        ]),
+    '4. Try: “Use Sprintflare to compare two suitable roles, explain unresolved requirements and group questions. Do not send anything.”',
     '',
     ...(!check.readOnly
       ? [
-          check.onboarding ? '## Review the draft yourself' : '## Open Studio (optional)',
+          '## Open Studio (optional)',
           '',
           'Run this in your own ' +
             (process.platform === 'win32' ? 'PowerShell' : 'shell') +
             ' window, not an agent session. Open the private link it prints. ' +
-            (check.onboarding
-              ? 'Check all three sections and accept or discard. '
-              : 'Use Activity for work in progress and Decisions for questions. ') +
+            'Use Activity for work in progress and Decisions for questions. ' +
             'Do not share the link. Press Ctrl+C to close Studio.',
           '',
           '~~~',
@@ -258,6 +284,7 @@ function guide(target, check, launch) {
 export async function setupClient(client = 'all', destination, home, options = {}) {
   if (client !== 'all') targetFor(client);
   validateFlags(options);
+  assert(!options['in-chat'] || client !== 'all', 'Choose one trusted client for personal review.');
   if (options.onboard) beginOnboarding(home);
   const path = resolve(home || '.sprintflare/example');
   if (!home) {
@@ -310,7 +337,9 @@ export async function setupClient(client = 'all', destination, home, options = {
       [
         '# Choose one host',
         '',
-        'Open only the folder for your chosen host. Start with its CONNECT.md. For Claude Desktop and generic JSON clients, merge the server entry manually. Do not publish these machine-specific files.',
+        workspace.initialized
+          ? 'Start with the chosen private host kit. Never publish machine-specific files.'
+          : 'Ask your agent: “Set up Sprintflare here. Tell me what you need and guide my review in this conversation.” These base kits are draft-only. The agent should prepare personal review for one trusted client if requested.',
         '',
         ...kits.map((k) => '- [' + targetFor(k.client).name + '](' + k.client + '/CONNECT.md)'),
         '',
@@ -357,7 +386,9 @@ function writeKit(folder, { name: client, source, check }) {
     configuration: target.config,
     skill: target.skill + '/sprintflare/SKILL.md',
     instructions: 'CONNECT.md',
-    action: target.manual
+    action: check.onboarding
+      ? 'Stay in the current agent. Follow the setup guide and verify the live workspace tag before collecting details.'
+      : target.manual
       ? 'Merge just the server entry after review.'
       : 'Open the new folder as a local project and review the trust prompt.',
     checked: check,
@@ -374,7 +405,9 @@ export const skillFiles = [
 // A recheck must never execute a command, read an arbitrary path or enable
 // discovery from an editable kit. Regenerate each expected first-use entry
 // from this trusted runtime and the selected local workspace instead.
-export async function checkInstall(client, folder, home) {
+export async function checkInstall(client, folder, home, inChat = false, handoff) {
+  validateFlags({ onboard: true, 'in-chat': inChat, handoff });
+  assert(!inChat || client !== 'all', 'Choose one trusted client for personal review.');
   const targets = client === 'all' ? Object.keys(clientTargets) : [client];
   const kits = realpathSync(folder), data = realpathSync(home);
   const { openStore } = await import('../common/store.mjs');
@@ -396,7 +429,7 @@ export async function checkInstall(client, folder, home) {
     };
     const expected = launchConfig(name, process.execPath, [
       join(root, 'bin', 'sprintflare.mjs'), 'mcp', '--home', data, '--workspace-id', workspace.id,
-    ], { bind: true, onboard: true });
+    ], { bind: true, onboard: true, 'in-chat': inChat, handoff });
     assert(bytes(target.config).toString() === expected + '\n',
       name + ': configuration changed. Check runtime, path, permissions and workspace. No command from the file was run.');
     const checked = JSON.parse(bytes('check.json'));
@@ -405,6 +438,18 @@ export async function checkInstall(client, folder, home) {
     const verify = relative => assert(hash(bytes(relative)) === checked.manifest[relative],
       name + ': kit component changed. Rebuild in a new folder.');
     for (const file of ['CONNECT.md', '.gitignore', target.config]) verify(file);
+    // The manifest and guide may both have been changed. Reconstruct every
+    // instruction from this engine. Only the original numeric counts can
+    // differ after the profile is activated and the inbox closes.
+    const { tools, resources, prompts } = checked.check;
+    assert([tools, resources, prompts].every(n => Number.isSafeInteger(n) && n > 0 && n < 1000),
+      'Invalid connection probe counts.');
+    const trusted = guide(target, {
+      onboarding: true, workspaceTag: workspace.id.slice(0, 12), inChat, historyReview: !!handoff,
+      tools, resources, prompts,
+    });
+    assert(bytes('CONNECT.md').toString() === trusted && bytes('.gitignore').toString() === '*\n',
+      'The first-use guide differs from the trusted engine. Do not follow it.');
     for (const relative of skillFiles) {
       const file = target.skill + '/sprintflare/' + relative;
       verify(file);
@@ -418,7 +463,7 @@ export async function checkInstall(client, folder, home) {
       tools: check.tools, prompts: check.prompts, resources: check.resources, sampleRead: check.sampleRead });
   }
   return { workspaceTag: workspace.id.slice(0, 12), state: workspace.initialized ? 'active' :
-    pending ? 'awaiting-review' : 'needs-profile', verifiedConnections: results.length, clients: results,
+    pending ? 'awaiting-review' : 'needs-profile', inChat, verifiedConnections: results.length, clients: results,
     hostSettingsChanged: false, hostRuntimeVerified: false, externalActions: 0,
-    next: 'Open the chosen project or merge its reviewed entry. In that client call career_capabilities, compare workspaceTag and check the Sprintflare Skill.' };
+    next: 'In the chosen client check the Sprintflare Skill and career_capabilities. Compare workspaceTag and follow setup.next in this conversation. Do not ask the person to run commands.' };
 }

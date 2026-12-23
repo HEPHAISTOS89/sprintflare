@@ -12,7 +12,7 @@ const checks = {
   campaign: ['evaluation', 'form-wave', 'observations', 'routing', 'journey', 'environment', 'delivery', 'pilot'],
   resume: ['resume', 'links', 'adaptation', 'composition'],
   interfaces: ['cli', 'mcp', 'studio', 'execution'],
-  harness: ['harness', 'hosts', 'onboarding'],
+  harness: ['harness', 'hosts', 'onboarding', 'first-use'],
   simulation: ['adversarial', 'browser-forms', 'scale'],
   verification: ['integration'],
 };

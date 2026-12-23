@@ -8,8 +8,79 @@ import { assert, hash, now, privateDir } from './safety.mjs';
 // replaced workspace; it is neither a password nor an access control token.
 export function openStore(
   directory = process.env.SPRINTFLARE_HOME || resolve('.sprintflare'),
-  { readOnly = false, expectedWorkspace } = {}
+  { readOnly = false, expectedWorkspace, releaseWhenIdle = false, waitForStorage = false } = {}
 ) {
+  assert(!releaseWhenIdle || expectedWorkspace !== undefined, 'Only a bound host can reconnect.');
+  if (waitForStorage) {
+    assert(releaseWhenIdle && /^[a-f0-9]{32}$/.test(expectedWorkspace), 'Waiting requires a pinned workspace.');
+    if (!existsSync(join(directory, 'campaign.sqlite'))) {
+      // Only connection metadata exists until the first successful access.
+      // Never create a file or adopt a different binding on a cold start.
+      const path = resolve(directory);
+      let store, closed = false;
+      const pending = {
+        readOnly, workspaceId: expectedWorkspace, waiting: true,
+        close() { closed = true; store?.close(); },
+      };
+      return new Proxy(pending, {
+        get(target, key) {
+          if (Object.hasOwn(target, key)) return target[key];
+          assert(!closed, 'Connection is closed.');
+          store ??= openStore(path, { readOnly, expectedWorkspace, releaseWhenIdle });
+          return store[key];
+        },
+      });
+    }
+  }
+  const open = (pinned, verify) => openConnection(directory, readOnly, expectedWorkspace, pinned, verify);
+  const initial = open(null, releaseWhenIdle);
+  if (!releaseWhenIdle) return initial.store;
+  let pin = initial.pin;
+  return idleStore(initial.store, (verify) => {
+    const reopened = open(pin, verify);
+    pin = reopened.pin;
+    return reopened.store;
+  });
+}
+
+// Do not keep a removable volume open between tool calls or while waiting
+// for a person. All store methods and transactions are synchronous. Share a
+// connection for a synchronous burst, never replay a failed operation.
+function idleStore(first, reopen) {
+  let active = first, closed = false, check = false;
+  function retire() {
+    const old = active;
+    active = null;
+    if (old) {
+      try { old.close(); } catch { check = true; }
+    }
+  }
+  queueMicrotask(retire);
+  const wrapped = {};
+  for (const [name, value] of Object.entries(first)) {
+    if (typeof value !== 'function') wrapped[name] = value;
+    else if (name === 'close') wrapped.close = () => { closed = true; retire(); };
+    else wrapped[name] = (...args) => {
+      assert(!closed, 'Connection is closed.');
+      try {
+        if (!active) {
+          active = reopen(check);
+          check = false;
+          queueMicrotask(retire);
+        }
+        return active[name](...args);
+      } catch (err) {
+        // Check the original file on the next request, never repair a
+        // replacement or silently retry a write with an uncertain outcome.
+        if (!active || err.code === 'ERR_SQLITE_ERROR' || /storage is offline/.test(err.message)) check = true;
+        throw err;
+      }
+    };
+  }
+  return wrapped;
+}
+
+function openConnection(directory, readOnly, expectedWorkspace, pinned, verify) {
   const path = resolve(directory),
     existing = readOnly || expectedWorkspace !== undefined;
   if (existing)
@@ -46,6 +117,16 @@ export function openStore(
   };
   const initial = identity();
   assert(initial, 'Check the original private storage.');
+  // A volume can be assigned a new device number when reattached. Require
+  // the same canonical directory, private files, inode and creation times
+  // as well as the original workspace binding. Never open a different copy.
+  const [device, folderId, created, fileDevice, fileId, born] = initial.split(':');
+  const pin = { home, device, ids: [folderId, created, fileId, born].join(':') };
+  if (pinned) {
+    assert(device === fileDevice && pin.home === pinned.home && pin.ids === pinned.ids,
+      'Workspace storage is offline, changed or no longer private.');
+    verify ||= pinned.device !== device;
+  }
   // Long-lived clients can survive a removable volume disappearing. Never
   // adopt a replacement or initialize a new DB on a stale handle.
   let invalid = false;
@@ -74,6 +155,10 @@ export function openStore(
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA temp_store=MEMORY;');
     if (readOnly) db.exec('PRAGMA query_only=ON;');
     else db.exec('PRAGMA secure_delete=ON; PRAGMA synchronous=FULL;');
+    if (verify) {
+      assert(db.prepare('PRAGMA quick_check(1)').get()?.quick_check === 'ok',
+        'Database integrity check failed. Leave the original storage untouched.');
+    }
     const v = db.prepare('PRAGMA user_version').get().user_version;
     assert(v <= 1, 'This workspace was created by a newer version.');
     if (!v) {
@@ -103,7 +188,7 @@ export function openStore(
     db.close();
     throw e;
   }
-  return connection(db, home, readOnly, workspaceId, checkStorage);
+  return { store: connection(db, home, readOnly, workspaceId, checkStorage), pin };
 }
 
 function connection(db, home, readOnly, workspaceId, checkStorage) {

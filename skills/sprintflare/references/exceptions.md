@@ -5,7 +5,7 @@ Only the affected items wait. Group issues by cause, then by the decision requir
 | Condition | Response |
 | --- | --- |
 | Similar question | Reuse only an exact active decision key. Show country, horizon, work type, currency, period, destination and any extra conditions that matter. No automatic inversion of a negative question. |
-| Missing low-risk decision | Offer a supported native form only if enabled; the person supplies the answer. Respect a skip, cancellation or refusal. Otherwise leave it pending for Studio or the candidate's own terminal. |
+| Missing low-risk decision | Offer a supported native form only if enabled; the person supplies the answer. Respect a skip, cancellation or refusal. Otherwise leave it pending. Never switch windows or ask for a command during setup. |
 | Legal eligibility, demographic disclosure, terms or certification | Do not infer from identity, country, resume, neighboring fields or model memory. Leave the necessary personal decision for the candidate. |
 | Unavailable credential, verification, domain mismatch or CAPTCHA | Report the simulated checkpoint. A detected extension, inbox or browser is not authority. Do not fetch a password, token, verification message or real link. |
 | Interrupted worker | Read the queue. A leased row belongs to one worker until expiry. Continue other ready jobs. A repeatedly abandoned row requires local review. |

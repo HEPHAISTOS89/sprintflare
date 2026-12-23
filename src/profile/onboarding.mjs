@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { assert, hash, now, parse, root, within } from '../common/safety.mjs';
 import { openStore } from '../common/store.mjs';
 import { criteria } from '../campaign/evaluate.mjs';
-import { candidate, identifier } from './schema.mjs';
+import { candidate, identifier, profileSchema } from './schema.mjs';
 
 const size = 256_000;
 
@@ -99,6 +99,7 @@ function draftInputs(profile, policy) {
 export function proposeProfile(db, input, source) {
   assert(agentFamilies.includes(source), 'Unknown source family.');
   assert(isOnboarding(db), 'This workspace does not accept new profile drafts.');
+  assert(!input.profile?.noCurrentConnections, 'Keep application-specific declarations separate from setup.');
   const next = draftInputs(input.profile, input.policy);
   // A response lost on the wire must not create another draft. A different
   // draft, even from another host, cannot displace the one under review.
@@ -180,7 +181,7 @@ export function reviewDates(db, id, action, confirmed, revision = null) {
   }, revision);
 }
 
-export function decideProfile(db, id, action, confirmed, revision = null) {
+export function decideProfile(db, id, action, confirmed, revision = null, reviewed = null) {
   assert(
     confirmed === true && ['accept', 'reject'].includes(action),
     'Review locally and explicitly confirm accept or reject.'
@@ -196,6 +197,7 @@ export function decideProfile(db, id, action, confirmed, revision = null) {
       if (action === 'accept') {
         assert(!db.get('intake-date'), 'Review the pending date correction before activating this draft.');
         const { profile, policy } = draftInputs(draft.profile, draft.policy);
+        assert(reviewed === null || hash({ profile, policy }) === reviewed, 'Profile changed. Start a new review.');
         db.set('profile', 'main', profile);
         db.set('policy', 'main', policy);
         db.remove('onboarding', 'main');
@@ -206,4 +208,85 @@ export function decideProfile(db, id, action, confirmed, revision = null) {
     },
     revision
   );
+}
+
+// A check may be incomplete. It never saves a partial profile, returns private
+// values or treats an optional preference as a reason to stop setup.
+export function checkFirstProfile(db, input) {
+  assert(isOnboarding(db), 'First use is closed.');
+  if (db.get('intake')) return { saved: false, status: 'review-existing', missing: [] };
+  const p = input.profile;
+  assert(!p.noCurrentConnections, 'Keep application-specific declarations separate from setup.');
+  const missing = [];
+  const examples = [];
+  const present = (v) => typeof v === 'string' && !!v.trim();
+  if (!present(p.name)) {
+    missing.push('name for the resume');
+    examples.push('Use [my name] on the resume.');
+  }
+  if (!profileSchema.shape.email.safeParse(p.email).success) {
+    missing.push('application email');
+    examples.push('Use [my email address] for applications.');
+  }
+  if (!Array.isArray(p.entries) || !p.entries.length) {
+    missing.push('one education, work or project entry (title and organization)');
+    examples.push('My [degree, job or project] was [title] at [organization].');
+  } else {
+    assert(p.entries.length <= 120, 'Reduce the initial draft before review.');
+    for (const [i, entry] of p.entries.entries()) {
+      const parts = [];
+      for (const [key, label] of [
+        ['kind', 'type of experience'],
+        ['title', 'title'],
+        ['organization', 'organization'],
+      ]) {
+        if (present(entry?.[key])) continue;
+        missing.push('entry ' + (i + 1) + ' ' + label);
+        parts.push('[' + label + ']');
+      }
+      if (parts.length) examples.push('For entry ' + (i + 1) + ': ' + parts.join(', ') + '.');
+    }
+  }
+  if (missing.length) return {
+    saved: false, status: 'needs-details', missing,
+    question: missing.length > 6
+      ? 'Could you share the missing details together, or point me to a document I may use?'
+      : 'Could you fill in just the missing details: ' + missing.join('; ') + '?',
+    exampleReply: examples.slice(0, 3).join(' '),
+    next: 'Check permitted material first. Group only unresolved details. Use the example in the person’s language, never as data.',
+  };
+  const { profile, policy } = draftInputs(p, input.policy);
+  return {
+    saved: false, status: 'ready-to-stage', missing: [],
+    entries: profile.entries.length, level: policy.level,
+    next: 'Summarize the draft and its limits in plain language. Stage it once if requested.',
+  };
+}
+
+// This is for the trusted personal review UI, not an agent patch endpoint.
+// The UI builds a path from the reviewed snapshot. A change creates a new
+// pending draft: it does not approve any part of the previous version.
+export function editFirstDetail(db, snapshot, path, replacement) {
+  assert(Array.isArray(path) && ['profile', 'policy'].includes(path[0]), 'Invalid review section.');
+  return db.write('onboarding.edit', () => {
+    const draft = db.get('intake');
+    assert(isOnboarding(db) && draft && draft.id === snapshot.pending.id && !db.get('intake-date'),
+      'Refresh the pending profile before editing.');
+    const next = draftInputs(draft.profile, draft.policy);
+    let target = next;
+    for (const part of path.slice(0, -1)) {
+      assert(target && typeof target === 'object' && Object.hasOwn(target, part), 'Unknown review field.');
+      target = target[part];
+    }
+    const field = path.at(-1);
+    assert(target && typeof target === 'object' && Object.hasOwn(target, field) &&
+      !['id', 'source', 'reviewedOn', 'confirmed', 'allowed', 'noCurrentConnections'].some(k => path.includes(k)) &&
+      typeof target[field] === 'string' && typeof replacement === 'string' && !!replacement.trim(),
+      'Choose an editable text field.');
+    target[field] = replacement;
+    const updated = draftInputs(next.profile, next.policy);
+    assert(hash(updated) !== hash(draftInputs(draft.profile, draft.policy)), 'Use a different value.');
+    db.set('intake', 'main', { ...draft, ...updated, created: now(), id: randomBytes(12).toString('hex') });
+    return { initialized: false, submitted: false, status: 'corrected' };
+  }, snapshot.revision);
 }

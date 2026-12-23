@@ -334,7 +334,7 @@ test('the installed Skill and all four playbooks reference tools that a real MCP
   const cwd = temp(t),
     newHome = join(cwd, 'New Candidate');
   local(cwd, 'setup', 'json', '--home', newHome, '--onboard');
-  const enrollment = await host(t, newHome, { onboard: true });
+  const enrollment = await host(t, newHome, { onboard: true, 'in-chat': true, handoff: join(cwd, 'never read.json') });
   for (const item of (await enrollment.c.listTools()).tools) names.add(item.name);
   for (const text of [main, ...refs.map((p) => readFileSync(join(skill, p), 'utf8'))]) {
     for (const [tool] of text.matchAll(/\bcareer_[a-z_]+/g)) assert.ok(names.has(tool), tool);

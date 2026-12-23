@@ -13,14 +13,21 @@ In this [reproducible example](#verify-it), every form asks the **same two quest
 
 ## Install
 
-**Using Codex, Claude Code or Cursor?** Paste this into your agent. You need access to the private repository, Node.js **24.14+** and npm.
+**Start in your agent.** If you have access to the private repository, send this message in Codex, Claude Code or your preferred local agent:
 
-~~~text
-Install Sprintflare from https://github.com/HEPHAISTOS89/sprintflare for this agent.
-Follow docs/install.md. Use a new private folder and verify the MCP connection.
-Show me which project to open and what still needs my approval.
-Do not change global settings, activate my profile or send applications.
-~~~
+> Install Sprintflare from https://github.com/HEPHAISTOS89/sprintflare using docs/install.md. Set me up here. Tell me what to share, ask only for missing details and let me review the draft. Do not apply.
+
+**Your agent handles the setup.** It checks for an existing workspace, prepares the local connection and verifies which tools are available. You choose what to share. No separate Sprintflare window or terminal steps for the candidate.
+
+**Agent:** “Which resume should I use, and what roles are you looking for?”
+
+**You:** “Use the attached resume. I want product internships in Canada. Remote is a preference.”
+
+**Agent:** “I found your education and projects. Which email should go on applications?”
+
+If the email is already clear, the agent should skip that question. In a trusted client with native forms, review, correct or activate the draft here. You control client permissions. If a form isn't available, the draft stays pending. Say **“Continue my Sprintflare setup”** to pick up where you stopped.
+
+The local runtime needs Node.js **24.14+** and npm. [Installation and recovery for agents](docs/install.md) · [Client support and permissions](docs/hosts.md)
 
 <details>
 <summary><strong>Install it yourself from a trusted checkout</strong></summary>
@@ -29,33 +36,33 @@ In the repository, choose a new workspace under an existing private directory ou
 
 ~~~sh
 npm ci --ignore-scripts
-npm run setup -- codex --onboard --home "$HOME/Sprintflare-workspace"
+npm run setup -- codex --onboard --in-chat --home "$HOME/Sprintflare-workspace"
 ~~~
 
-Replace `codex` with `claude`, `cursor`, `claude-desktop`, `gemini`, `vscode`, `copilot`, `opencode`, `json` or `all`. These are configuration targets, not a promise that every host has loaded the integration.
+Replace `codex` with `claude`, `cursor`, `claude-desktop`, `gemini`, `vscode`, `copilot`, `opencode` or `json`. Omit `--in-chat` for draft-only kits, including `all`. These are configuration targets, not a promise that every host has loaded the integration.
 
 </details>
 
 <details>
 <summary><strong>Already have the verified installer? Use npx</strong></summary>
 
-Check the archive digest against the trusted release. From a clean folder, replace both absolute paths. Choose a destination that does not exist yet.
+Check the archive digest against the trusted release. Use a clean folder and the verified archive path. This selects one trusted client and a private location under your home directory.
 
 ~~~sh
-npx --yes --ignore-scripts --package="/path/to/sprintflare-installer-0.1.0.tgz" sprintflare install codex "/path/to/new/Sprintflare"
+npx --yes --ignore-scripts --package="/path/to/sprintflare-installer-0.1.0.tgz" sprintflare start codex
 ~~~
 
 This installs a persistent engine and a separate workspace. **No public npm package is required or published by this project.** [Build or check the installer](docs/install.md).
 
 </details>
 
-**Open the returned project**, not the private data folder. Follow `CONNECT.md`, review any trust prompt yourself, then restart the client if needed. [Some clients need a manual configuration step](docs/hosts.md).
+The installer checks a local process. The agent still needs to connect it to your chosen client and verify the workspace tag there. Some clients only load new tools between sessions.
 
 ## Try it
 
 > Use Sprintflare to check this machine. Which tools are connected, what files can you use, and what still needs my permission? Help me draft my profile for review.
 
-A working connection returns the workspace tag, setup state and available tools. Check that the tag matches your kit. **You approve your profile.** The default setup cannot access your inbox, sign in or submit an application.
+A working connection returns the workspace tag, setup state and available tools. The agent checks that the tag matches your kit. **You approve your profile.** The default setup cannot access your inbox, sign in or submit an application.
 
 **Just exploring?** From a fresh checkout, run `npm ci --ignore-scripts` and `npm run preview`. Open the private local link and choose **Opportunities → Backend Engineer → Compare layouts**. The demo uses fictional data. Stop with Ctrl+C.
 

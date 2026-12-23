@@ -76,6 +76,8 @@ try {
     'skills/sprintflare/references/campaign.md',
     'skills/sprintflare/references/onboarding.md',
     'src/profile/onboarding.mjs',
+    'src/interfaces/first-use.mjs',
+    'src/interfaces/review-pages.mjs',
     'src/interfaces/host.mjs',
     'skills/sprintflare/references/writing.md',
     'skills/sprintflare/references/exceptions.md',
