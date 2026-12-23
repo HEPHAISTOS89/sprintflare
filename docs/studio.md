@@ -1,9 +1,9 @@
 # Studio: review what needs you
 
-Studio is optional. You can run the entire local preparation workflow from an agent and a trusted terminal. Studio is a browser view of **one workspace**; it neither runs a model nor monitors the rest of your computer.
+Studio is optional. [Guided setup](install.md) stays in the agent when it can present native review forms. Studio is a browser view of **one workspace**; it neither runs a model nor monitors the rest of your computer.
 
 - Try the fictional example: `npm run preview`.
-- Use personal data: follow the Studio command in the selected writable [connection kit](hosts.md), or run `node bin/sprintflare.mjs studio --home "/absolute/path/to/workspace"` in your own terminal.
+- Use personal data: if you independently want the dashboard, run `node bin/sprintflare.mjs studio --home "/absolute/path/to/workspace"` in your own terminal.
 - Open only the private loopback link printed there. Do not forward it, publish it, add a tunnel or give it to a model. Reopen that link if the page loses its session. Press Ctrl+C to stop the server. Closing the tab does not remove the workspace.
 - A narrow layout is for a small window on the same machine; the loopback link is not a phone pairing service.
 

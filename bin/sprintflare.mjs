@@ -40,7 +40,7 @@ const help = [
   '  schema profile|policy|jobs|boards|github|host-memory|capabilities|proposal|events|observations|measurement|history|mandate|receipt|votes|comparison',
   '  config CLIENT [--bind] [--read-only]             Print a local host configuration only',
   '  setup [CLIENT|all] [NEW_DIRECTORY] [--read-only]       Check the bridge and build a private connection kit',
-  '  setup CLIENT --onboard --home NEW_DIRECTORY      Allow one agent-proposed first profile for local review',
+  '  setup CLIENT --onboard [--in-chat] --home DIR     Stage one profile; opt into private review by this trusted client',
   '  onboarding [--private]                          Inspect a first-use proposal in a trusted terminal',
   '  suggest-dates FILE                             Stage an entry date correction; no replacement',
   '  review-dates ID apply|dismiss --confirm         Personally resolve a pending correction only',
@@ -166,6 +166,7 @@ const options = Object.fromEntries([
   ...[
     'bind',
     'onboard',
+    'in-chat',
     'read-only',
     'monochrome',
     'allow-public',
@@ -197,8 +198,9 @@ async function main() {
   if (!command || v.help || command === 'help') return print(help);
   assert(!extra.length, 'Unexpected positional arguments.');
   if (v.handoff !== undefined)
-    assert(command === 'studio' && v.home && v.handoff && !a,
-      'Use studio --home DIR --handoff FILE with a private history file.');
+    assert(v.home && v.handoff && ((command === 'studio' && !a) ||
+      (v['in-chat'] && ['setup', 'check-install', 'connect-codex', 'mcp'].includes(command))),
+      'Use studio or an in-chat first-use kit with an individually selected history file.');
   if (v['workspace-id'] !== undefined)
     assert(
       command === 'mcp' && /^[a-f0-9]{32}$/.test(v['workspace-id']),
@@ -213,6 +215,10 @@ async function main() {
     );
   if (v.selection !== undefined)
     assert(command === 'prepare-next' && !!v.selection, 'Use --selection FILE with prepare-next.');
+  if (v['in-chat'])
+    assert(['check-install', 'connect-codex'].includes(command) ||
+      (v.onboard && ['setup', 'mcp'].includes(command)),
+      'In-chat review is only for a trusted first-use client.');
   if (v.onboard)
     assert(
       (command === 'setup' && v.home) || (command === 'mcp' && v.home && v['workspace-id']),
@@ -250,12 +256,12 @@ async function main() {
   if (command === 'connect-codex') {
     assert(!b, 'Use one Codex kit directory.');
     const { connectCodex } = await import('../src/interfaces/codex.mjs');
-    return print(await connectCodex(a, v.home, v.host, v.confirm));
+    return print(await connectCodex(a, v.home, v.host, v.confirm, !!v['in-chat'], v.handoff));
   }
   if (command === 'check-install') {
     assert(a && b && v.home, 'Use check-install CLIENT|all KIT_DIR --home DIR.');
     const { checkInstall } = await import('../src/interfaces/setup.mjs');
-    return print(await checkInstall(a, b, v.home));
+    return print(await checkInstall(a, b, v.home, !!v['in-chat'], v.handoff));
   }
   if (command === 'setup') {
     const { setupClient } = await import('../src/interfaces/setup.mjs');
@@ -295,7 +301,9 @@ async function main() {
     command === 'preview'
       ? resolve(v.home || process.env.SPRINTFLARE_HOME || '.sprintflare', 'example')
       : v.home,
-    { readOnly: !!v['read-only'], expectedWorkspace: v['workspace-id'] }
+    { readOnly: !!v['read-only'], expectedWorkspace: v['workspace-id'],
+      releaseWhenIdle: command === 'mcp' && !!v['workspace-id'],
+      waitForStorage: command === 'mcp' && !!v.onboard }
   );
   let keep = false;
   const browse = {
@@ -542,6 +550,8 @@ async function main() {
         await serveMcp(w, {
           bound: !!v['workspace-id'],
           onboard: !!v.onboard,
+          inChat: !!v['in-chat'],
+          historySource: v.handoff ? () => loadJson(resolve(v.handoff)) : null,
           allowImport: !!v['allow-import'],
           inlineReview: !!v['inline-review'],
           questionSets: integer(v.questions, 0),

@@ -2,9 +2,12 @@
 // This is a distribution gate, not permission to modify real agent settings.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync, renameSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { clientTargets } from '../src/interfaces/config.mjs';
 import { hash } from '../src/common/safety.mjs';
 
@@ -68,7 +71,69 @@ try {
   assert.equal(drift.status, 1);
   assert.match(drift.stderr, /configuration changed/);
   writeFileSync(config, before);
-  console.log(JSON.stringify({ dryRun: true, driftRejected: true, stagedChrome: stage, connections: report.verifiedConnections, restart: true, offline: true,
+  // Exercise the candidate's actual guided path. Use only an isolated
+  // first-use profile. The base all-client installer is deliberately separate.
+  const guided = [...runner.slice(0, -1), 'start', 'claude'];
+  const root = join(tmp, '.sprintflare-private');
+  const first = run(guided);
+  assert(first.agent.interface === 'current-agent' && !first.resumed && first.verification.inChat);
+  assert.equal(first.workspace, join(root, 'workspace'));
+  assert.equal(first.agent.state, 'needs-profile');
+  const configFile = join(first.open, clientTargets.claude.config);
+  const launch = JSON.parse(readFileSync(configFile)).mcpServers.sprintflare;
+  assert(launch.args.includes('--in-chat'));
+  const connect = async (accept) => {
+    const client = new Client({ name: 'installer-exercise', version: 'test' },
+      { capabilities: { elicitation: { form: {} } } });
+    client.setRequestHandler(ElicitRequestSchema, ({ params }) => {
+      assert.equal(params.mode, 'form');
+      if (!accept) return { action: 'cancel' };
+      const options = params.requestedSchema.properties.choice.enum;
+      const choice = options.find(s => ['Review here', 'Continue', 'Activate this local profile'].includes(s));
+      assert(choice);
+      return { action: 'accept', content: { choice } };
+    });
+    try {
+      await client.connect(new StdioClientTransport({ ...launch, env, cwd: tmp, stderr: 'pipe' }));
+      const call = async (tool, args = {}) => {
+        const result = await client.callTool({ name: 'career_' + tool, arguments: args });
+        assert(!result.isError);
+        return JSON.parse(result.content[0].text);
+      };
+      const caps = await call('capabilities');
+      assert.equal(caps.workspaceTag, first.verification.workspaceTag);
+      if (!accept) await call('onboard', { profile: {
+        name: 'Test Applicant', email: 'fixture@example.org',
+        entries: [{ id: 'degree', kind: 'education', organization: 'Example College', title: 'Business' }],
+      } });
+      const result = await call('review_setup');
+      assert.equal(result.initialized, accept);
+      assert.equal(result.submitted, false);
+      assert.equal((await call('capabilities')).initialized, accept);
+    } finally { await client.close(); }
+  };
+  await connect(false);
+  const db = join(first.workspace, 'campaign.sqlite');
+  const original = hash(readFileSync(db));
+  const next = run(guided);
+  assert(next.resumed && next.agent.state === 'awaiting-review');
+  assert.equal(hash(readFileSync(db)), original);
+  const offline = join(root, 'offline');
+  renameSync(first.workspace, offline);
+  const disconnected = spawnSync(process.execPath, guided, options);
+  assert(disconnected.status === 1 && !existsSync(first.workspace));
+  renameSync(offline, first.workspace);
+  assert.equal(hash(readFileSync(db)), original);
+  await connect(true);
+  const active = run(guided);
+  assert(active.resumed && active.agent.state === 'active');
+  assert.equal(active.verification.workspaceTag, first.verification.workspaceTag);
+  const packageFile = join(root, 'engine/node_modules/zod/package.json');
+  writeFileSync(packageFile, readFileSync(packageFile, 'utf8') + ' ');
+  const tamper = spawnSync(process.execPath, guided, options);
+  assert(tamper.status === 1 && tamper.stderr.includes('Runtime files changed'));
+  console.log(JSON.stringify({ guided: true, cancellationResumed: true, syntheticActivation: true,
+    unavailableStoragePreserved: true, runtimeDriftRejected: true, dryRun: true, driftRejected: true, stagedChrome: stage, connections: report.verifiedConnections, restart: true, offline: true,
     overwriteRejected: true, typoRejected: true, tools: reload.checked.tools,
     hostSettingsChanged: false, hostRuntimeVerified: false }));
 } finally {

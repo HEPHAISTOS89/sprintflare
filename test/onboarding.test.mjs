@@ -59,7 +59,9 @@ async function start(t) {
 test('a first-use MCP inbox activates exactly one reviewed candidate across hosts and then closes', async (t) => {
   const { w, home, kit, launch } = await start(t);
   assert.equal(kit.checked.onboarding, true);
-  assert.match(readFileSync(join(kit.folder, 'CONNECT.md'), 'utf8'), /['"]studio['"] ['"]--home['"]/);
+  const guide = readFileSync(join(kit.folder, 'CONNECT.md'), 'utf8');
+  assert.match(guide, /Set up my profile here/);
+  assert.doesNotMatch(guide, /Studio|--home|\.command/);
   assert.equal(kit.checked.tools, 28);
   assert.equal(kit.checked.publicReaders.length, 0);
   const first = await connect(t, launch);

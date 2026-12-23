@@ -22,15 +22,17 @@ function checkSkill(folder) {
   return true;
 }
 
-export async function connectCodex(kit, home, host, confirm) {
+export async function connectCodex(kit, home, host, confirm, inChat = false, handoff) {
   assert(confirm === true && kit && home && host && isAbsolute(host) && /^codex(?:\.exe)?$/i.test(basename(host)),
     'Requires explicit permission, a Codex first-use kit, --home DIR, --host ABSOLUTE_TRUSTED_CODEX and --confirm.');
-  const verified = await checkInstall('codex', kit, home);
+  const verified = await checkInstall('codex', kit, home, inChat, handoff);
   const data = realpathSync(home);
   const { openStore } = await import('../common/store.mjs');
   const db = openStore(data, { readOnly: true });
   const args = [join(root, 'bin', 'sprintflare.mjs'), 'mcp', '--home', data, '--workspace-id', db.workspaceId, '--onboard'];
   db.close();
+  if (inChat) args.push('--in-chat');
+  if (handoff) args.push('--handoff', resolve(handoff));
   assert(verified.workspaceTag === args[5].slice(0, 12), 'Workspace changed during registration.');
   const user = realpathSync(homedir());
   const config = resolve(process.env.CODEX_HOME || join(user, '.codex'));
@@ -75,5 +77,5 @@ export async function connectCodex(kit, home, host, confirm) {
   assert(checkSkill(skill), 'Check the installed Skill before use.');
   return { registered: true, registrationAdded: !registered, skillAdded: !installed,
     hostRuntimeVerified: false, workspaceTag: verified.workspaceTag,
-    next: 'Restart Codex. In a new conversation, check the Skill and call career_capabilities. Compare workspaceTag.' };
+    next: 'Refresh the server list in this host if supported. Check the Skill, call career_capabilities and compare workspaceTag. Keep setup in the conversation. If connection is pending, do not register it twice.' };
 }

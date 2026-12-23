@@ -48,6 +48,9 @@ export function bindWorkspace(home, onboard = false) {
   }
 }
 export function validateFlags(options) {
+  if (options.handoff !== undefined) assert(options['in-chat'] === true && typeof options.handoff === 'string' && !!options.handoff,
+    'First-use history requires a separate file and a trusted in-chat client.');
+  assert(!options['in-chat'] || options.onboard === true, 'In-chat setup requires a bound first-use connection.');
   for (const [flag, min] of [['pages', 1], ['details', 0]]) {
     const value = options[flag];
     if (value !== undefined)
@@ -111,6 +114,8 @@ export function launchConfig(client, command, args, options) {
   if (options.onboard === true) {
     assert(options.bind === true, 'First-use connections must bind the workspace.');
     args.push('--onboard');
+    if (options['in-chat'] === true) args.push('--in-chat');
+    if (options.handoff) args.push('--handoff', literal(resolve(options.handoff)));
   }
   if (options['read-only'] === true) args.push('--read-only');
   for (const flag of [
