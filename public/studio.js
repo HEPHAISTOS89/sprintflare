@@ -2051,6 +2051,66 @@ function results() {
   for (const [label, value] of facts)
     numbers.append(div('metric', span('sub', label), el('strong', '', value)));
   page.append(numbers);
+  const { metrics, counts, reasons, sources, next, estimatedReviewMinutes } = p.pillars;
+  page.append(
+    el('h2', 'subhead', 'Quality and coverage'),
+    el(
+      'p',
+      'sub',
+      counts.chosen +
+        ' selected · ' +
+        counts.deferred +
+        ' deferred · ' +
+        counts.delivered +
+        ' current · ' +
+        estimatedReviewMinutes +
+        ' min estimated review. ' +
+        next
+    )
+  );
+  const quality = div('ledger');
+  for (const [name, m] of Object.entries(metrics)) {
+    const label =
+      {
+        eligibility: 'Wrong exclusions',
+        matching: 'Relevant in top ten',
+        resume: 'First-pass approvals',
+        productivity: 'Useful per human hour',
+      }[name] || title(name);
+    const ratio = m.value == null ? 'Not measured' : m.numerator + ' / ' + Number(m.denominator.toFixed(2));
+    quality.append(
+      div(
+        'metric',
+        span('sub', label),
+        el('strong', '', ratio),
+        span('sub', m.unknown == null ? 'Independent audit' : m.unknown + ' unknown')
+      )
+    );
+  }
+  page.append(quality);
+  if (sources.length)
+    page.append(
+      el(
+        'p',
+        'sub',
+        sources
+          .map(
+            (s) => s.provider + ': ' + s.available + '/' + s.reads + ' available, ' + s.partial + ' partial'
+          )
+          .join(' · ')
+      )
+    );
+  if (Object.keys(reasons).length)
+    page.append(
+      el(
+        'p',
+        'sub',
+        'Feedback: ' +
+          Object.entries(reasons)
+            .map(([k, n]) => k + ' ' + n)
+            .join(' · ')
+      )
+    );
   const phase = choose(
     [
       'setup',

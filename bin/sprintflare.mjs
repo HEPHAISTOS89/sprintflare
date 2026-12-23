@@ -8,13 +8,14 @@ import { onboardingReview, decideProfile, isOnboarding, reviewDates, suggestDate
 import { screening } from '../src/campaign/screening.mjs';
 import { safeOverview, safeDetail } from '../src/campaign/engine.mjs';
 import {
-  scanBoards,
   replayBoard,
   readLeadList,
   discoverLeads,
   PROVIDERS,
   LIVE,
 } from '../src/discovery/boards.mjs';
+import { collectBoards } from '../src/discovery/collection.mjs';
+import { catalog, searchPlan, collectMap } from '../src/discovery/sources.mjs';
 import { boardPlan } from '../src/discovery/plan.mjs';
 import { readHistory } from '../src/discovery/history.mjs';
 import { importListings, listingLink } from '../src/discovery/jobs.mjs';
@@ -79,6 +80,7 @@ const help = [
   '  projects [--private]                           Summaries, optional local file references',
   '',
   'Find jobs',
+  '  catalog [--query NAME] | search-plan | map --map-plan FILE --allow-public',
   '  scan --boards FILE --allow-public [--query TEXT] [--keywords TEXT] [--pages 2] [--limit 100] [--details 0] [--questions 0]',
   '  leads internships|graduates --allow-public       Read a public SimplifyJobs list',
   '  board-plan [--limit 10]                        Suggest public boards for local lead review. No network.',
@@ -145,7 +147,7 @@ const options = Object.fromEntries([
     'boards',
     'github',
     'host-memory',
-    'lead-list',
+    'lead-list', 'map-plan', 'origin',
     'query',
     'keywords',
     'limit',
@@ -238,6 +240,7 @@ async function main() {
   if (v['read-only'])
     assert(['config', 'setup', 'mcp'].includes(command), 'Use --read-only with config, setup or mcp.');
   if (command === 'mcp') validateFlags(v);
+  if(command==='catalog')return print(catalog({query:v.query,limit:integer(v.limit,10),offset:integer(v.offset,0)}));
   if (command === 'chrome-kit') {
     assert(a && !b && v.home, 'Use chrome-kit NEW_DIRECTORY --home DIR.');
     const { createChromeKit } = await import('../src/browser/kit.mjs');
@@ -293,7 +296,7 @@ async function main() {
     return print({
       version: process.version,
       environment: environment(),
-      readOnly: LIVE,
+      readOnly: LIVE, experimental:['personio'],
       snapshotOnly: PROVIDERS.filter((s) => !LIVE.includes(s)),
       modelRequired: false,
     });
@@ -323,7 +326,7 @@ async function main() {
         return print({
           version: process.version,
           environment: environment(w.state().caps),
-          readOnly: LIVE,
+          readOnly: LIVE, experimental:['personio'],
           snapshotOnly: PROVIDERS.filter((s) => !LIVE.includes(s)),
           modelRequired: false,
         });
@@ -387,10 +390,15 @@ async function main() {
         return print(w.measure(read(a), v.confirm));
       case 'projects':
         return print(w.projects(!!v.private));
+      case 'sources': return print(w.sources());
+      case 'search-plan': return print(searchPlan(w.db.get('policy')||{}));
+      case 'map':
+        assert(v['allow-public'] && v['map-plan'],'Approve a public Map plan.');
+        return print(await collectMap(w,read(v['map-plan'])));
       case 'scan': {
         assert(v['allow-public'], 'Pass --allow-public to request approved public boards.');
         assert(w.db.get('profile') && !w.db.get('demo'), 'Initialize a private, non-demo workspace.');
-        const { jobs, ...metrics } = await scanBoards(read(v.boards), {
+        const metrics = await collectBoards(w,read(v.boards), {
           query: v.query,
           keywords: v.keywords,
           limit: integer(v.limit, 100),
@@ -398,7 +406,7 @@ async function main() {
           details: integer(v.details, 0),
           questionSets: integer(v.questions, 0),
         });
-        print({ ...metrics, imported: w.ingest(jobs) });
+        print(metrics);
         if (metrics.boards.some((b) => b.error)) process.exitCode = 2;
         return;
       }
@@ -422,7 +430,7 @@ async function main() {
       case 'import': {
         assert(a, 'Specify a local CSV, TXT or JSON file.');
         assert(!v.replace || v.confirm, 'Review the changed listings and use --replace --confirm.');
-        return print(w.ingest(importListings(a), { replace: v.replace }));
+        return print(w.ingest(importListings(a,v.origin), { replace: v.replace }));
       }
       case 'replay': {
         const [spec, doc] = read(a);
@@ -543,7 +551,7 @@ async function main() {
         return print(w.db.journal());
       case 'mcp': {
         assert(
-          (!v.boards && !v['lead-list']) || v['allow-public'],
+          (!v.boards && !v['lead-list'] && !v['map-plan']) || v['allow-public'],
           'Authorize a board list with --allow-public.'
         );
         const { serveMcp } = await import('../src/interfaces/mcp.mjs');
@@ -558,6 +566,7 @@ async function main() {
           boardPages: integer(v.pages, 1),
           boardDetails: integer(v.details, 0),
           leadList: v['lead-list'],
+          mapInput:v['map-plan']?read(v['map-plan']):null,
           github: v.github ? read(v.github) : null,
           hostMemory: v['host-memory'] ? read(v['host-memory']) : null,
           boards: v.boards ? read(v.boards) : [],

@@ -126,6 +126,7 @@ export function dependencies(state, item, job) {
     fields.map((f) => [f.index, f.state, f.source, f.value, f.question?.key, f.reason]),
   ]);
   const eligibility = hash([
+    evaluation.scoring?.version,
     evaluation.band,
     evaluation.blocks,
     evaluation.review,

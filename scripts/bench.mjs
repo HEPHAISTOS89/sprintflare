@@ -1,5 +1,4 @@
 import { performance } from 'node:perf_hooks';
-import { pathToFileURL } from 'node:url';
 import { strict as assert } from 'node:assert';
 import { expectedRoles, profileFor } from './profiles.mjs';
 import { sample, exampleJob, occupations } from '../src/simulation/fixtures.mjs';
@@ -364,7 +363,7 @@ export async function shapeStudy() {
       'Measured arrangements under explicit preferences, not perceived uniqueness or applicant outcomes.',
   };
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main) {
   if (process.argv[2] === '--shapes') console.log(JSON.stringify(await shapeStudy()));
   else if (process.argv[2] === '--pdfs')
     console.log(JSON.stringify(await pdfBatch(Number(process.argv[3] || 10))));

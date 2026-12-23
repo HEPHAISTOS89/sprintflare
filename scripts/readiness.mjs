@@ -35,7 +35,7 @@ export function trace(cases) {
       return relative(root, file).replaceAll('\\', '/');
     });
     assert(files.length, id + ' must point at the implementation.');
-    const witnesses = [...proof.matchAll(/\x60([a-z-]+):([^\x60]+)\x60/g)].flatMap(([, suite, prefix]) => {
+    const witnesses = [...proof.matchAll(/\x60([a-z0-9-]+):([^\x60]+)\x60/g)].flatMap(([, suite, prefix]) => {
       const matching = cases.filter((r) => r.file === suite + '.test.mjs' && r.name.startsWith(prefix));
       assert(
         matching.length && matching.every((c) => c.state === 'passed'),

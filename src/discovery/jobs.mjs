@@ -107,10 +107,23 @@ const workplaceAliases = new Map(
 const normalizedLabel = (field, choices) =>
   choices.get(key(field).replace(/[\s_\u2010-\u2013-]+/g, '')) || fold(field);
 
-const routeId = (url) => {
+const legacyId = (url) => {
   const identity = canonicalJobKey(url) || normalizeUrl(url);
   return identity ? hash(identity).slice(0, 24) : null;
 };
+
+// Greenhouse query IDs can be functional on a custom employer site, but
+// cannot override a native posting on an unrelated ATS.
+function nativeRoute(url) {
+  const u = new URL(url);
+  if (/^(?:jobs\.(?:eu\.)?lever\.co|jobs\.ashbyhq\.com|jobs\.smartrecruiters\.com|apply\.workable\.com|[\w-]+\.wd\d+\.myworkdayjobs\.com|[\w-]+\.jobs\.personio\.(?:de|com))$/i.test(u.hostname) && u.searchParams.has('gh_jid')) {
+    u.searchParams.delete('gh_jid');
+    return u.href;
+  }
+  return url;
+}
+const routeId=url=>legacyId(nativeRoute(url));
+export { routeId as currentRouteId };
 
 // A redacted URL can point at a board or at an entirely different job.
 // Reveal it only when it still identifies the imported listing. This check
@@ -138,7 +151,7 @@ export function normalize(input, { provider = 'import', seenAt = now(), syntheti
   assert(!raw.starts || !raw.ends || raw.starts <= raw.ends, 'Inconsistent posting dates.');
   for (const [i, f] of raw.fields.entries())
     if (f.when) assert(f.when.field < i, 'A conditional field must follow its controlling field.');
-  const url = cleanPublicUrl(raw.url);
+  const url = cleanPublicUrl(nativeRoute(raw.url));
   const separated = decodeEntities(raw.description)
     .replace(/<li(?=[\s>])/gi, ' • <li')
     .replace(/<br\s*\/?>/gi, '\n');
@@ -183,6 +196,7 @@ export function normalize(input, { provider = 'import', seenAt = now(), syntheti
   };
   return {
     ...item,
+    ...(legacyId(raw.url)!==id && {previousRoute:legacyId(raw.url)}),
     id,
     // Route selectors are covered by id. Preserve the content version for
     // previously reviewed records, including existing holds and receipts.
@@ -195,10 +209,12 @@ export function normalize(input, { provider = 'import', seenAt = now(), syntheti
   };
 }
 
-export function importListings(path) {
+import { employerRows } from './feeds.mjs';
+export function importListings(path, approvedOrigin) {
   const text = readSmall(path, 40_000_000)
     .toString('utf8')
     .replace(/^\uFEFF/, '');
+  if (/\.(xml|atom|rss|html?)$/i.test(path)) return employerRows(text, approvedOrigin).map(row=>normalize(row,{provider:'employer-feed'}));
   let rows;
   try {
     rows = path.toLowerCase().endsWith('.txt')

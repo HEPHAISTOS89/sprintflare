@@ -28,7 +28,7 @@ const formats = {
   profile: profileSchema,
   policy: criteriaSchema,
   jobs: z.array(jobInput).min(1).max(10000),
-  boards: z.array(boardSchema).min(1).max(25),
+  boards: z.array(boardSchema).min(1).max(500),
   github: githubSchema,
   'host-memory': hostMemorySchema,
   capabilities: surfacesSchema,

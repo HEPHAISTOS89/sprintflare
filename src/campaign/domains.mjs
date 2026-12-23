@@ -112,6 +112,7 @@ export function roleOf(title, custom) {
 // Additional vocabulary is shared across professions, rather than inferred
 // from a person's profile. A keyword here never adds a candidate skill.
 const additional = [
+  'QlikView|Teradata|Qlik Sense|Business intelligence|Data visualization|Tableau Prep|dbt|Power Automate Desktop|Financial reporting|Accounts payable|Accounts receivable|Payroll|Budget forecasting',
   'PowerShell|Microsoft Power Platform|Copilot Studio|Okta|Google Workspace|Endpoint management|Chatbots|Low-code development|Information security',
   'HTML|CSS|Vue.js|Angular|Svelte|Redux|Tailwind CSS|WebAssembly|WebSockets|Web accessibility|WCAG|GraphQL|gRPC|OpenAPI|Express.js|NestJS|Spring Boot|Django|Flask|ASP.NET Core|.NET|Ruby|Ruby on Rails|PHP|Scala|Elixir|Shell|Lua|Haskell|Objective-C|Jetpack Compose',
   'MySQL|SQLite|MongoDB|DynamoDB|BigQuery|Snowflake|Redshift|Elasticsearch|OpenSearch|Databricks|Data modeling|Data warehousing|Data governance|Airflow|Apache Beam|Apache Flink|Apache Iceberg|NumPy|SciPy|Matplotlib|Polars|Jupyter|DAX|Power Query|Looker|SQL transactions|Query indexes|Query plans|Database migrations|SQL views|Connection pooling',

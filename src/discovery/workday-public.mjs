@@ -61,7 +61,7 @@ function posting(html, url, spec, seenAt) {
     login: 'unknown', status: closed ? 'closed' : 'unknown' }, { provider: 'workday', seenAt });
 }
 
-export async function readWorkday(spec, query, budget, read, report, seenAt) {
+export async function readWorkday(spec, query, budget, read, report, seenAt, offset=0) {
   const root = workdayRoot(spec);
   assert(budget > 0, 'Allow a positive detail budget to read Workday posting pages.');
   const site = root + '/' + spec.site, map = site + '/siteMap.xml';
@@ -87,8 +87,10 @@ export async function readWorkday(spec, query, budget, read, report, seenAt) {
   // Slugs influence order only; the actual title decides the match.
   const ranked = terms.length ? urls.filter(hint).concat(urls.filter(url => !hint(url))) : urls;
   report.partial = ranked.length > budget || !!rejected;
+  if(offset>=ranked.length) offset=0;
+  if(offset+budget<ranked.length) report.next=offset+budget;
   const jobs = [];
-  for (const url of ranked.slice(0, budget)) {
+  for (const url of ranked.slice(offset, offset+budget)) {
     let html;
     try { html = await get(url); }
     catch {

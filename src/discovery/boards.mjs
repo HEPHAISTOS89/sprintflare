@@ -20,12 +20,15 @@ import { parseIcimsSearchPage } from '../../vendor/career-ops/providers/icims.mj
 import { parseCsbJobs } from '../../vendor/career-ops/providers/successfactors.mjs';
 import { parseListPage } from '../../vendor/career-ops/providers/ultipro.mjs';
 
+import { personioRows } from './feeds.mjs';
 const feeds = ['greenhouse', 'lever', 'ashby', 'smartrecruiters'];
 export const LIVE = [...feeds, 'workable', 'workday'];
 export const PROVIDERS = [...LIVE, 'icims', 'bamboohr', 'successfactors', 'ukg'];
 export const boardSchema = z
   .object({
-    provider: z.enum(PROVIDERS),
+    provider: z.enum([...PROVIDERS, 'personio']),
+    region: z.enum(['de','com']).optional(),
+    language: z.enum(['en','de','fr','es','it','nl']).optional(),
     board: z.string().max(91).regex(ashbySlug),
     company: z.string().trim().min(1).max(120),
     site: z
@@ -59,9 +62,12 @@ function config(spec) {
         (provider !== 'greenhouse' || spec.only.every((id) => /^[0-9]{1,20}$/.test(id)))),
     'Use unique public posting references for a supported board.'
   );
+  assert(provider === 'personio' || (!spec.region && !spec.language), 'Unsupported board region or language.');
+  if (provider === 'personio') assert(!origin && !site && /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/.test(board), 'Invalid Personio tenant.');
   assert(!spec.shard || provider === 'workday', 'Only Workday has a shard.');
   assert(!guardText(company).length, 'Unsafe company name.');
   const base = {
+    personio:'https://'+board+'.jobs.personio.'+(spec.region || 'de'),
     greenhouse: 'https://job-boards.greenhouse.io/' + board,
     lever: 'https://jobs.lever.co/' + board,
     ashby: 'https://jobs.ashbyhq.com/' + board,
@@ -104,7 +110,8 @@ export async function replayBoard(
     hidden = filtered.hidden;
   }
   let rows;
-  if (feeds.includes(p)) {
+  if (p === 'personio') rows = personioRows(document, entry.host, failures);
+  else if (feeds.includes(p)) {
     const implementation = { greenhouse, lever, ashby, smartrecruiters }[p];
     // A provider may parse the supplied page but cannot request another URL.
     let used = false;
@@ -221,10 +228,15 @@ export async function replayBoard(
 // Public network operations share this transport. No application endpoint,
 // profile data, auth header, dynamic redirect, browser cookie or tool-provided URL.
 export function boardURL(spec, page = 0) {
+  assert(Number.isInteger(page) && page>=0 && page<10,'Page out of range.');
+  return pageURL(spec,page);
+}
+function pageURL(spec,page){
   config(spec);
-  assert(Number.isInteger(page) && page >= 0 && page < 10, 'Page out of range.');
+  assert(Number.isInteger(page) && page >= 0 && page < 1000, 'Page out of range.');
   const slug = spec.board;
   switch (spec.provider) {
+    case 'personio': return config(spec).host + '/xml' + (spec.language ? '?language='+spec.language : '');
     case 'workday':
       return workdayRoot(spec) + '/robots.txt';
     case 'workable':
@@ -248,7 +260,7 @@ export function boardURL(spec, page = 0) {
       throw new Error('This provider is snapshot-only; no network request was made.');
   }
 }
-async function download(url, format = 'json') {
+export async function download(url, format = 'json') {
   const response = await fetch(url, {
     method: 'GET',
     redirect: 'error',
@@ -309,7 +321,7 @@ function selectedPosting(job, spec) {
 
 export async function scanBoards(
   specs,
-  { query = '', keywords = '', limit = 100, pages = 2, details = 0, questionSets = 0 } = {},
+  { query = '', keywords = '', limit = 100, pages = 2, offset = 0, details = 0, questionSets = 0 } = {},
   read = download,
   paused = new Set()
 ) {
@@ -367,17 +379,17 @@ export async function scanBoards(
     try {
       if (spec.provider === 'workday') {
         boardURL(spec);
-        const found = await readWorkday(spec, query, remaining, scopedRead, report, observed);
+        const found = await readWorkday(spec, query, remaining, scopedRead, report, observed, offset);
         collected.push(...found);
         remaining -= Math.max(0, report.requests - 2);
         boardResults.push(report);
         continue;
       }
-      for (let page = 0; page < pages; page++) {
-        const url = boardURL(spec, page);
+      for (let page = offset; page < offset + pages; page++) {
+        const url = pageURL(spec, page);
         if (boardResults.length || page) await new Promise((r) => setTimeout(r, 300));
         report.requests++;
-        const body = await scopedRead(url);
+        const body = await scopedRead(url, spec.provider === 'personio' ? 'text' : 'json');
         const parsed = await replayBoard(spec, body, { seenAt: observed, listed: true });
         const included = parsed.jobs.filter((job) => selectedPosting(job, spec));
         collected.push(...included);
@@ -391,7 +403,7 @@ export async function scanBoards(
               body.content.length === 100 &&
               (!Number.isFinite(body.totalFound) || (page + 1) * 100 < body.totalFound);
         if (!more) break;
-        if (page + 1 === pages) report.partial = true;
+        if (page + 1 === offset + pages) {report.partial = true; if(page<999)report.next=page+1;}
       }
     } catch (err) {
       report.error = safeMessage(err);

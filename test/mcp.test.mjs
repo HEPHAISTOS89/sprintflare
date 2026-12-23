@@ -853,3 +853,51 @@ test('one project action covers distinct roles only once, with visible reuse, re
   }
   assert.deepEqual((await second.call('resume', { id: jobs[2].id })).projectEvidence, []);
 });
+test('G01 G02 G04 same CLI, protocol and Studio decisions; local search views cannot grant a network source', async (t) => {
+  const { w, home } = setup(t, { jobs: [exampleJob(0), exampleJob(1), exampleJob(2)] });
+  const { serveStudio } = await import('../src/interfaces/studio.mjs');
+  const { execFileSync } = await import('node:child_process');
+  const s = await serveStudio(w);
+  t.after(() => s.close());
+  const uri = new URL(s.url);
+  const studio = (
+    await (
+      await fetch(uri.origin + '/api/data', { headers: { Authorization: 'Bearer ' + uri.hash.slice(1) } })
+    ).json()
+  ).progress.pillars;
+  const cli = JSON.parse(
+    execFileSync(process.execPath, [join(root, 'bin/sprintflare.mjs'), 'progress', '--home', home], {
+      encoding: 'utf8',
+    })
+  ).pillars;
+  const { client, call } = await connect(t, home, ['--read-only']);
+  const mcp = await call('progress', { view: 'metrics' });
+  assert.deepEqual(cli, studio);
+  const { page, ...measurements } = mcp;
+  assert.equal(page.more, false);
+  assert.deepEqual(measurements, cli);
+  assert(mcp.sets.chosen.length);
+  const tools = (await client.listTools()).tools.map((t) => t.name);
+  for (const name of ['map', 'feedback', 'discover']) assert(!tools.includes('career_' + name));
+  assert.equal((await call('progress', { view: 'sources' })).measuredAt, null);
+  assert((await call('progress', { view: 'catalog', provider: 'lever', limit: 1 })).total > 100);
+  assert.deepEqual((await call('progress', { view: 'plan' })).strict, w.state().policy.titles);
+  await call('progress', { view: 'plan', endpoint: 'https://untrusted.example' }, true);
+});
+test('F05 G02 only a native human response can save local feedback; declines and read-only mode are respected', async (t) => {
+  const { home, w, jobs } = setup(t, { jobs: [exampleJob(0), exampleJob(1)] });
+  const id = jobs[0].id;
+  let prompts = 0;
+  const { call } = await connect(t, home, ['--inline-review'], 'native', () =>
+    ++prompts === 1
+      ? { action: 'accept', content: { interest: 'No', reason: 'timing' } }
+      : { action: 'decline' }
+  );
+  await call('feedback', { id, wanted: true }, true);
+  assert.equal((await call('feedback', { id })).saved, 1);
+  assert.equal(w.progress().pillars.reasons.timing, 1);
+  const other = { id: jobs[1].id };
+  assert.equal((await call('feedback', other)).saved, 0);
+  await call('feedback', other, true);
+  assert.equal(prompts, 2);
+});
