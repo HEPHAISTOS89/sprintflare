@@ -2,10 +2,11 @@ import { assert, now, isoDate, guardText } from '../common/safety.mjs';
 import { campaign } from '../campaign/engine.mjs';
 import { planAnswers } from '../campaign/impact.mjs';
 import { readPacketFile } from '../resume/packet.mjs';
+import { permitRender } from '../resume/gallery.mjs';
 import { plain } from './review-pages.mjs';
 import { reviewPosting } from './posting.mjs';
 import { readWebsites, saveWebsites } from './websites.mjs';
-import { supportsReview } from './inline.mjs';
+import { reviewTimeout, supportsReview } from './inline.mjs';
 
 // This local surface accepts selectors only. A trusted human-presenting client
 // owns both the input and the final decision. Never relay form content to a tool.
@@ -88,7 +89,7 @@ function nativeSession(server, w, extra, revision, day) {
           requestedSchema: { type: 'object', properties, required },
         },
         {
-          timeout: 120000,
+          timeout: reviewTimeout,
           signal: extra.signal,
           relatedRequestId: extra.requestId,
         }
@@ -391,6 +392,21 @@ const phases = [
   'recovery',
 ];
 const reasons = ['role', 'location', 'pay', 'level', 'timing', 'duties', 'evidence', 'eligibility', 'other'];
+// Tool errors are cut at 230 characters. List whole reasons only and say when
+// some are left out; career_resume returns all of them. A reason may contain "; ".
+export function openHolds(holds, room = 110) {
+  const shown = [];
+  for (const hold of holds.map((h) => h.replace(/\.$/, ''))) {
+    if (hold.length + 3 > room) continue;
+    shown.push(hold);
+    room -= hold.length + 3;
+  }
+  const more = holds.length - shown.length;
+  return (
+    'Open holds (' + holds.length + '): ' + [...shown, ...(more ? [more + ' more'] : [])].join(' | ') + '.' +
+    (more ? ' Full list: career_resume holds.' : '')
+  );
+}
 async function report({ w, state, ui, day, ids, batch, kind }) {
   const id = ids[0],
     revision = state.revision;
@@ -432,11 +448,17 @@ async function report({ w, state, ui, day, ids, batch, kind }) {
     );
     for (const [k, v] of Object.entries(r)) event[k] = k === 'reason' ? v : v === 'Yes';
   } else if (kind === 'packet') {
-    assert(
-      item.packet.state === 'current' && item.packet.verdict === 'ready-for-review',
-      'A current packet without quality holds is required.'
-    );
+    if (item.packet.state !== 'current') {
+      // A closed role cannot be prepared again. Give that reason, not a dead end.
+      permitRender(state, item);
+      throw new Error('Prepare a current packet with career_resume first.');
+    }
     const packet = state.packets[id];
+    if (item.packet.verdict !== 'ready-for-review')
+      throw new Error(
+        'A current packet without quality holds is required. ' +
+          openHolds(JSON.parse(readPacketFile(w.db.home, packet, 'review').bytes).review)
+      );
     const files = ['edit', 'answers', ...(packet.letter ? ['letter'] : [])];
     await ui.show([
       ...role,

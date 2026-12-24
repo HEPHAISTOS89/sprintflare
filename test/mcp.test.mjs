@@ -280,6 +280,38 @@ test('trusted inline MCP review groups low-risk decisions in one host request; t
   await call('ask', { keys: [keys[1]] }, true);
   assert.equal(prompts, 1);
 });
+test('stopping an inline request closes its form: a late answer is not saved and the next review can start', async (t) => {
+  const { home, w } = inlineStudy(t);
+  const key = w.run().questions.find((x) => x.kind === 'availability').key;
+  const id = w.run().results[0].id;
+  for (const [tool, args, late] of [
+    ['ask', { keys: [key] }, { item0: 'Yes' }],
+    ['feedback', { id }, { interest: 'Yes' }],
+  ]) {
+    let opened, answer;
+    const shown = new Promise((resolve) => (opened = resolve));
+    const { client, call } = await connect(t, home, ['--inline-review'], 'stopped-client', () =>
+      answer
+        ? { action: 'cancel' }
+        : new Promise((resolve) => {
+            answer = resolve;
+            opened();
+          })
+    );
+    const revision = w.db.revision();
+    const stop = new AbortController();
+    const stopped = client.callTool({ name: 'career_' + tool, arguments: args }, undefined, {
+      signal: stop.signal,
+    });
+    await shown;
+    stop.abort();
+    await assert.rejects(stopped);
+    answer({ action: 'accept', content: late });
+    await call('capabilities');
+    assert.equal(w.db.revision(), revision, tool);
+    assert.equal((await call('ask', { keys: [key] })).saved, 0);
+  }
+});
 test('inline review is off by default, respects refusal and cannot apply after another host changes the workspace', async (t) => {
   const { home, w } = inlineStudy(t);
   const key = w.run().questions.find((x) => x.kind === 'availability').key;

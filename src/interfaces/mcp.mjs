@@ -340,7 +340,8 @@ export function createBridge(
         state: !current.profile ? 'awaiting-profile' : w.db.recent('jobs',1).length ? 'populated' : 'separate-review',
       } }),
       ...(onboard && { setup: setupGuide({ initialized: current.profile,
-        pending: current.onboarding.awaitingReview, inChat, canAsk: supportsReview(server.server) }) }),
+        pending: current.onboarding.awaitingReview, inChat, canAsk: supportsReview(server.server),
+        canReview: reviewReady() }) }),
       bound,
       workspaceTag: w.db.workspaceId.slice(0, 12),
       mode: portal ? 'host-mediated' : 'simulation-only',
@@ -590,8 +591,8 @@ export function createBridge(
       'feedback',
       'Request personal interest and an optional reason in the host. No eligibility or approval by the model.',
       { id },
-      async ({ id }) => {
-        return exclusive(() => askFeedback(server.server, w, id));
+      async ({ id }, extra) => {
+        return exclusive(() => askFeedback(server.server, w, id, extra));
       },
       { write: true, idempotent: false }
     );
@@ -599,13 +600,13 @@ export function createBridge(
       'ask',
       'Request one native host form for up to eight compatible availability, start or relocation decisions. Arguments contain keys only. Never retry a declined request.',
       { keys: z.array(id).min(1).max(8) },
-      async ({ keys }) => {
+      async ({ keys }, extra) => {
         assert(
           !reviewing && !keys.some((k) => declined.has(k)),
           'A review is active or was already declined. Leave the decision pending.'
         );
         return exclusive(async () => {
-          const result = await askCandidate(server.server, w, keys);
+          const result = await askCandidate(server.server, w, keys, extra);
           if (result.action !== 'accept' || result.skipped) for (const k of keys) declined.add(k);
           return result;
         });
@@ -681,15 +682,18 @@ export function createBridge(
     { id },
     async ({ id }) => {
       if (allowRefresh) w.refresh();
-      const { report, localFile, version, reused, verdict } = await w.resume(id, {
+      const { report, localFile, version, reused, verdict, holds } = await w.resume(id, {
         autoRefresh: false,
         via: clientContext(server.server).family,
       });
       return {
         localFile,
+        location:
+          'Relative to the private workspace: the --home folder in this connection\'s client settings. Tell the person where to open the PDF.',
         version,
         reused,
         verdict,
+        holds,
         pages: report.pages,
         words: report.words,
         verifiedLinks: report.verifiedLinks,

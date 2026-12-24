@@ -216,7 +216,7 @@ function assemble(state, item, job, output, version, changes) {
     ...output.report,
   };
   files['review.json'] = JSON.stringify(details, null, 2) + '\n';
-  return { files, verdict, letter: !!letter?.text };
+  return { files, verdict, holds, letter: !!letter?.text };
 }
 const label = (n) => 'v' + String(n).padStart(4, '0');
 const allowedFiles = ['Resume.pdf', 'Resume.md', 'Answers.json', 'review.json', 'Cover-letter.md'];
@@ -275,6 +275,7 @@ export function reusePacket(home, record) {
     reused: true,
     report: meta,
     verdict: record.verdict,
+    holds: meta.review,
   };
 }
 export function savePacket(db, state, item, job, output, lease, via = 'local') {
@@ -292,7 +293,7 @@ export function savePacket(db, state, item, job, output, lease, via = 'local') {
   const { dir, localFile } = location(db.home, item.id, n);
   const temp = join(root, '.draft-' + randomUUID());
   const changes = old ? item.packet.changes : ['initial'];
-  const { files, verdict, letter } = assemble(state, item, job, output, n, changes);
+  const { files, verdict, holds, letter } = assemble(state, item, job, output, n, changes);
   const hashes = Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, hash(bytes)]));
   const meta = {
     id: item.id,
@@ -329,6 +330,7 @@ export function savePacket(db, state, item, job, output, lease, via = 'local') {
     reused: false,
     report: output.report,
     verdict,
+    holds,
     changes,
   };
 }
