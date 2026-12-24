@@ -89,7 +89,7 @@ try {
       assert.equal(params.mode, 'form');
       if (!accept) return { action: 'cancel' };
       const options = params.requestedSchema.properties.choice.enum;
-      const choice = options.find(s => ['Review here', 'Continue', 'Activate this local profile'].includes(s));
+      const choice = options.find(s => ['Review here', 'Continue', 'Activate this local profile', 'Accept changes'].includes(s));
       assert(choice);
       return { action: 'accept', content: { choice } };
     });
@@ -109,7 +109,18 @@ try {
       const result = await call('review_setup');
       assert.equal(result.initialized, accept);
       assert.equal(result.submitted, false);
-      assert.equal((await call('capabilities')).initialized, accept);
+      const after = await call('capabilities');
+      assert.equal(after.initialized, accept);
+      assert.equal(after.personalReview.status, accept ? 'available' : 'awaiting-profile');
+      if (accept) {
+        const pending = await call('suggest', { proposal: {
+          kind: 'preferences', changes: { layout: 'timeline' }, source: 'other',
+        } });
+        const reviewed = await call('review', { kind: 'proposals', ids: [pending.id] });
+        assert.equal(reviewed.status, 'accepted');
+        assert.equal(reviewed.submitted, false);
+        assert.equal((await call('memory')).pending.length, 0);
+      }
     } finally { await client.close(); }
   };
   await connect(false);
@@ -132,7 +143,7 @@ try {
   writeFileSync(packageFile, readFileSync(packageFile, 'utf8') + ' ');
   const tamper = spawnSync(process.execPath, guided, options);
   assert(tamper.status === 1 && tamper.stderr.includes('Runtime files changed'));
-  console.log(JSON.stringify({ guided: true, cancellationResumed: true, syntheticActivation: true,
+  console.log(JSON.stringify({ guided: true, cancellationResumed: true, syntheticActivation: true, nativeCampaignReview: true,
     unavailableStoragePreserved: true, runtimeDriftRejected: true, dryRun: true, driftRejected: true, stagedChrome: stage, connections: report.verifiedConnections, restart: true, offline: true,
     overwriteRejected: true, typoRejected: true, tools: reload.checked.tools,
     hostSettingsChanged: false, hostRuntimeVerified: false }));

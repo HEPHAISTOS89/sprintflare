@@ -56,7 +56,7 @@ function summary(draft) {
     statements: draft.profile.entries.reduce((n, e) => n + e.facts.length, 0),
     level: draft.policy.level,
     pending: true,
-    note: 'An unapproved draft is not a profile. The person must review it locally. No applications were sent.',
+    note: 'An unapproved draft is not a profile. The person must review it in a trusted client. No applications were sent.',
   };
 }
 

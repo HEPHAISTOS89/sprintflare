@@ -30,14 +30,14 @@ const help = [
   'Sprintflare • local career intelligence and simulation, v0.1.0',
   'Usage: sprintflare COMMAND [args] [--home PRIVATE_DIRECTORY]',
   '',
+  'Start in your agent: setup CLIENT --onboard --in-chat --home DIR',
+  'Optional existing campaign: setup CLIENT --personal-review --home DIR',
+  '',
   'Try it',
-  '  preview                                        Open a separate fictional studio session',
   '  demo                                           Create or reopen a fictional campaign',
   '  plan-forms FILE                                Stateless form review advice; no portal action',
   '  review-pay FILE [--private]                    Check a scoped, required annual base amount offline',
-  '  studio                                         Start the private loopback interface',
-  '  studio --home DIR --handoff FILE               Review an initial local campaign history',
-  '  mcp [--read-only] [--github FILE] [--host-memory FILE] [--boards FILE] [--lead-list internships|graduates] [--allow-public] [--share-evidence] [--share-postings] [--allow-refresh] [--inline-review] [--allow-import]',
+  '  mcp [--read-only] [--github FILE] [--host-memory FILE] [--boards FILE] [--lead-list internships|graduates] [--allow-public] [--share-evidence] [--share-postings] [--allow-refresh] [--inline-review] [--personal-review] [--allow-import]',
   '  schema profile|policy|jobs|boards|github|host-memory|capabilities|proposal|events|observations|measurement|history|mandate|receipt|votes|comparison',
   '  config CLIENT [--bind] [--read-only]             Print a local host configuration only',
   '  setup [CLIENT|all] [NEW_DIRECTORY] [--read-only]       Check the bridge and build a private connection kit',
@@ -173,6 +173,7 @@ const options = Object.fromEntries([
     'monochrome',
     'allow-public',
     'inline-review',
+    'personal-review',
     'allow-import',
     'share-evidence',
     'share-postings',
@@ -202,7 +203,7 @@ async function main() {
   if (v.handoff !== undefined)
     assert(v.home && v.handoff && ((command === 'studio' && !a) ||
       (v['in-chat'] && ['setup', 'check-install', 'connect-codex', 'mcp'].includes(command))),
-      'Use studio or an in-chat first-use kit with an individually selected history file.');
+      'History needs an individually selected file and a supported personal review connection.');
   if (v['workspace-id'] !== undefined)
     assert(
       command === 'mcp' && /^[a-f0-9]{32}$/.test(v['workspace-id']),
@@ -217,6 +218,9 @@ async function main() {
     );
   if (v.selection !== undefined)
     assert(command === 'prepare-next' && !!v.selection, 'Use --selection FILE with prepare-next.');
+  if (v['personal-review'])
+    assert(v.home && (command==='setup' || (command==='config' && v.bind) || (command==='mcp' && v['workspace-id'])) && !v.onboard && !v['read-only'],
+      'Personal review needs a bound writable campaign. For first use choose in-chat setup.');
   if (v['in-chat'])
     assert(['check-install', 'connect-codex'].includes(command) ||
       (v.onboard && ['setup', 'mcp'].includes(command)),
@@ -562,6 +566,7 @@ async function main() {
           historySource: v.handoff ? () => loadJson(resolve(v.handoff)) : null,
           allowImport: !!v['allow-import'],
           inlineReview: !!v['inline-review'],
+          personal: !!v['personal-review'],
           questionSets: integer(v.questions, 0),
           boardPages: integer(v.pages, 1),
           boardDetails: integer(v.details, 0),

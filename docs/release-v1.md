@@ -47,7 +47,7 @@ Scope: candidate-controlled research, local ranking, draft preparation and revie
 | F06 | PASS | Replay comparator, clustered holdout, versioned controls and rollback. No global learning from private profiles. | I01 I02; neutral pilot |
 | G01 | PASS | Identical campaign sets and measurements through CLI, MCP and authenticated loopback Studio. | G01 G02 |
 | G02 | PASS | Discoverable views, native feedback, absent tools, read-only grants and rejected inputs. | G01 G02; each approved optional |
-| G03 | PASS | Existing-client review and refusal in protocol harness, offline volume protection and no silent replacement. | agent setup treats declines; bound host closes idle; in-chat kits require |
+| G03 | PASS | Existing-client review and refusal in protocol harness, offline volume protection and no silent replacement. | agent setup treats declines; bound host closes idle; in-chat kits require; guided agent stays; agent personal review uses; agent-only front door |
 | G04 | PASS | Eight metrics with unknowns, labels, estimates and observed time separate. Same underlying progress object. | F05 G04; G01 G02 |
 | G05 | PARTIAL | Nine local launch shapes and clean packaged protocol exercised. Human editor trust, all host UIs and other operating systems are not proven. | a single setup checks; each approved optional |
 | G06 | PASS | English install, examples, discovery, troubleshooting, Skill references and distribution allowlist. | the installed Skill and all |

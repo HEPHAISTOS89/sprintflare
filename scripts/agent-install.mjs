@@ -78,7 +78,7 @@ function handoff(state, client) {
   return {
     interface: 'current-agent', client, state,
     instruction: 'Stay in this agent. Check the actual Skill, career_capabilities, workspaceTag and career_environment. Do not send the person to a terminal or a separate window.',
-    next: state === 'active' ? 'Read career_context. Never set up the same profile again.' :
+    next: state === 'active' ? 'Read career_context and personalReview in career_capabilities. Request career_review only for decisions the person wants to review here. Never set up the same profile again.' :
       resume ? 'Offer career_review_setup for the existing draft. Do not request a second copy of the resume.' :
       'Use the attached material only if permitted. Ask once for missing essentials, checkOnly first, stage once and request personal review here.',
     exampleReply: state === 'active' ? 'Show me what is ready.' : resume ? 'Show me my saved draft here.' :

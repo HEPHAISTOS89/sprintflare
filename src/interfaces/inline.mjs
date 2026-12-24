@@ -56,9 +56,9 @@ function render(q) {
     : { type: 'string', enum: ['Skip', 'Yes', 'No'], title };
 }
 export async function askCandidate(server, w, keys) {
-  assert(supportsReview(server), 'No declared inline form support; leave pending or review locally.');
+  assert(supportsReview(server), 'No declared inline form support; leave pending and continue independent work.');
   const batch = w.run({ persist: false });
-  assert(!keys.some((k) => w.db.get('inline-deferred', k)), 'This group was deferred. Review it in Studio.');
+  assert(!keys.some((k) => w.db.get('inline-deferred', k)), 'This group was deferred. Leave it pending until the person asks to resume.');
   assert(new Set(keys).size === keys.length, 'Choose each decision once.');
   const selected = keys.map((k) => batch.questions.find((q) => q.key === k));
   assert(
@@ -73,7 +73,7 @@ export async function askCandidate(server, w, keys) {
       {
         mode: 'form',
         message:
-          'Sprintflare: save the answers you choose for matching local drafts? The host can see these answers. Reuse lasts up to 90 days. Skip or decline to leave open in Studio without further prompts. Cancel for this session. No applications are sent.',
+          'Sprintflare: save the answers you choose for matching local drafts? The host can see these answers. Reuse lasts up to 90 days. Skip or decline to leave pending without further prompts. Cancel for this session. No applications are sent.',
         requestedSchema: { type: 'object', properties },
       },
       { timeout: 120000 }

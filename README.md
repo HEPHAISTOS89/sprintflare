@@ -68,7 +68,9 @@ The installer checks a local process. The agent still needs to connect it to you
 
 A working connection returns the workspace tag, setup state and available tools. The agent checks that the tag matches your kit. **You approve your profile.** The default setup cannot access your inbox, sign in or submit an application.
 
-**Just exploring?** From a fresh checkout, run `npm ci --ignore-scripts` and `npm run preview`. Open the private local link and choose **Opportunities → Backend Engineer → Compare layouts**. The demo uses fictional data. Stop with Ctrl+C.
+> Show me what needs my decision. Group identical questions, show the scope of each answer and let me review the changes here.
+
+Your agent can request a review, but cannot supply your decision. **Check the exact wording and affected drafts before saving.** You can pause, reject a suggestion or correct an answer later. Only use a trusted client that presents the forms to you personally. If it cannot, your work stays pending; other roles can continue.
 
 ## What you can ask
 
@@ -89,7 +91,7 @@ A working connection returns the workspace tag, setup state and available tools.
 
 ## How it works
 
-**Your agent** uses a Skill to choose the next step. **MCP** exposes the allowed tools. **The local engine** checks evidence, builds documents and saves progress. You can work entirely in chat, use the [CLI](docs/workflows.md) or open [Studio](docs/studio.md) to review decisions.
+**Your agent** uses a Skill to choose the next step. **MCP** exposes the allowed tools. **The local engine** checks evidence, builds documents and saves progress. Stay in your agent for setup, reviews and progress. [Native review support](docs/hosts.md#personal-campaign-review) depends on your client and permissions.
 
 | Available locally | Requires a separate connection |
 | --- | --- |

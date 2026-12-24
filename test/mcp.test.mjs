@@ -589,20 +589,24 @@ test('project phrases follow the job through MCP, personal review, a one-page PD
   }
   const before = await first.call('resume', { id });
   assert(!(await text()).includes('scikit-learn'));
-  w.reviewSet(
-    batch.proposals.map((r) => r.id),
-    true
-  );
+  const wording = 'Used scikit-learn in Python to split data into training and test sets.';
+  const personal = await privateHost(t, home, w, fixtureInputs({ wording }, { 'Revise wording': true }));
+  const revised = await personal.review('proposals', [batch.proposals[0].id]);
+  assert.equal(revised.status, 'revised');
+  assert.notEqual(revised.pending, batch.proposals[0].id);
+  assert(!(await text()).includes('scikit-learn'));
+  const checked = await personal.review('proposals', [revised.pending, batch.proposals[1].id]);
+  assert.equal(checked.saved, 2);
   const accepted = await second.call('inspect', { id });
   assert.equal(accepted.phrases.length, 0);
   assert.equal(accepted.fit.requirements.find((r) => r.skill === 'scikit-learn').support, 'example');
   const out = await second.call('resume', { id });
   assert(out.version > before.version && out.pages === 1);
-  assert((await text()).includes(row.text));
+  assert((await text()).includes(wording));
   const current = await w.resume(id, { persist: false });
   assert(current.content.skills.includes('scikit-learn'));
   assert(current.report.shown.some((f) => f.entry === 'model' && f.matched.includes('scikit-learn')));
-  assert(!(await w.resume(other.id, { persist: false })).text.includes(row.text));
+  assert(!(await w.resume(other.id, { persist: false })).text.includes(wording));
   assert.equal((await first.call('resume', { id })).reused, true);
   write(file, 'def other(): return None');
   await second.call('refresh_projects');
@@ -640,9 +644,9 @@ test('a client without elicitation gets a single grouped personal fallback and n
   const before = w.db.revision(),
     env = await call('environment'),
     grouped = await call('pending');
-  assert.equal(env.machine.readiness.decisions, 'studio');
+  assert.equal(env.machine.readiness.decisions, 'pending');
   assert.equal(env.machine.readiness.portal, 'not-paired');
-  assert.equal(grouped.review.route, 'studio');
+  assert.equal(grouped.review.route, 'pending');
   assert.equal(grouped.review.personal, grouped.total);
   assert.deepEqual(grouped.review.firstGroups, []);
   assert.equal((await call('progress', { view: 'pilot' })).measured, false);
@@ -652,7 +656,7 @@ test('a client without elicitation gets a single grouped personal fallback and n
   assert.equal(ready.review.route, 'inline');
   assert.equal(ready.review.firstGroups[0].length, 3);
   await rich.call('ask', { keys: ready.review.firstGroups[0] });
-  assert.equal((await rich.call('pending')).review.route, 'studio');
+  assert.equal((await rich.call('pending')).review.route, 'pending');
   assert.equal(w.state().decisions.length, 0);
 });
 
@@ -900,4 +904,287 @@ test('F05 G02 only a native human response can save local feedback; declines and
   assert.equal((await call('feedback', other)).saved, 0);
   await call('feedback', other, true);
   assert.equal(prompts, 2);
+});
+
+// Fixture responses live only in this test client. A model only supplies selectors.
+async function privateHost(t, home, w, respond, flags = []) {
+  const forms = [];
+  const session = await connect(
+    t,
+    home,
+    ['--workspace-id', w.db.workspaceId, '--personal-review', ...flags],
+    'codex',
+    respond &&
+      (({ params }) => {
+        forms.push(params);
+        return respond(params, forms.length);
+      })
+  );
+  const review = (kind, ids = [], error = false) => session.call('review', { kind, ids }, error);
+  return { ...session, forms, review };
+}
+const accept = (content) => ({ action: 'accept', content });
+function fixtureInputs(input = {}, choose = {}) {
+  return ({ requestedSchema: { properties } }) => {
+    if (!properties.choice) return accept(input);
+    const options = properties.choice.enum;
+    return accept({ choice: options.find((c) => choose[c]) || options.at(-1) });
+  };
+}
+
+test('agent personal review uses the native decision for grouped sponsorship, work authorization, later corrections and preflight', async (t) => {
+  const { home, w, jobs } = setup(t);
+  let input = { item0: 'Yes', item1: 'No' };
+  const host = await privateHost(t, home, w, (f) => fixtureInputs(input)(f));
+  const caps = await host.call('capabilities');
+  assert.equal(caps.personalReview.status, 'available');
+  const pending = await host.call('pending');
+  const keys = ['authorization', 'sponsorship'].map((k) => pending.items.find((i) => i.kind === k).key);
+  assert.equal(pending.review.route, 'client-review');
+  assert.deepEqual(new Set(pending.review.personalGroup), new Set(keys));
+  for (const args of [
+    { kind: 'answers', ids: keys, answers: [true, false] },
+    { kind: 'track', ids: [jobs[0].id], approved: true },
+    { kind: 'submit' },
+    { kind: 'answers', ids: [keys[0], keys[0]] },
+  ])
+    await host.call('review', args, true);
+  assert.equal(host.forms.length, 0);
+  const result = await host.review('answers', keys);
+  const menu = host.forms.find((f) => f.requestedSchema.properties.item1);
+  assert.equal(menu.requestedSchema.properties.item1.enum[0], 'Skip');
+  assert.equal(result.saved, 2);
+  assert.equal(result.submitted, false);
+  assert.equal((await host.call('pending')).total, 0);
+  assert.deepEqual(
+    keys.map((k) => w.db.get('decisions', k).value),
+    [true, false]
+  );
+  assert.match(host.forms.at(-1).message, /expires/);
+  assert.match(host.forms.at(-1).message, /affected/);
+  input = { item0: 'No' };
+  const other = await privateHost(t, home, w, (f) => fixtureInputs(input)(f));
+  await other.review('answers', [keys[0]]);
+  assert.equal(w.db.get('decisions', keys[0]).value, false);
+  assert.equal(w.db.get('decisions', keys[1]).value, false);
+  await host.review('preflight', [jobs[0].id]);
+  assert.equal(w.run().stats.previewed, 1);
+});
+
+test('agent personal review scopes answers, proposals and corrections to the candidate, not the model', async (t) => {
+  const { home, w } = setup(t);
+  let reject = false;
+  const host = await privateHost(t, home, w, (f) =>
+    fixtureInputs({}, reject ? { 'Discard suggestion': true } : {})(f)
+  );
+  const key = (await host.call('pending')).items.find((q) => q.kind === 'authorization').key;
+  const suggestion = await host.call('suggest', {
+    proposal: { kind: 'answer', key, value: true, source: 'codex' },
+  });
+  const acceptId = suggestion.id;
+  assert.equal((await host.review('proposals', [acceptId])).status, 'accepted');
+  assert.equal(w.db.get('decisions', key).value, true);
+  await host.review('proposals', [acceptId], true);
+  const staged = await host.call('suggest', {
+    proposal: { source: 'codex', kind: 'preferences', changes: { layout: 'timeline' } },
+    also: [{ source: 'codex', kind: 'preferences', changes: { spacing: 'compact' } }],
+  });
+  assert.equal(
+    (
+      await host.review(
+        'proposals',
+        staged.proposals.map((x) => x.id)
+      )
+    ).saved,
+    2
+  );
+  assert.equal(w.state().profile.preferences.layout, 'timeline');
+  assert.equal(w.state().profile.preferences.spacing, 'compact');
+  const proposal = await host.call('suggest', {
+    proposal: { kind: 'preferences', source: 'codex', changes: { layout: 'axis' } },
+  });
+  reject = true;
+  assert.equal((await host.review('proposals', [proposal.id])).status, 'discarded');
+  assert.equal(w.state().profile.preferences.layout, 'timeline');
+  assert.equal((await host.call('memory')).pending.length, 0);
+});
+
+test('agent personal review previews the exact lead and website settings; native input is not returned to the model', async (t) => {
+  const { w, home } = setup(t, { jobs: [] });
+  let input = {
+    company: 'Juniper Test',
+    title: 'Backend Engineer',
+    location: 'Chicago, IL',
+    url: 'https://careers.example.org/jobs/17',
+    description: 'Build shipping services in Python and SQL and work with product teams.',
+    checked: 'No',
+  };
+  const host = await privateHost(t, home, w, (f) => fixtureInputs(input)(f));
+  const added = await host.review('posting');
+  assert.equal(w.db.get('jobs', added.id).status, 'unknown');
+  assert.doesNotMatch(JSON.stringify(added), /Juniper|https/);
+  input = { checked: 'Yes' };
+  await host.review('posting', [added.id]);
+  assert.equal(w.db.get('jobs', added.id).status, 'open');
+  assert.equal(w.db.get('jobs', added.id).url, 'https://careers.example.org/jobs/17');
+  await host.review('posting', [added.id], true);
+  input = {
+    portfolio: 'https://portfolio.example.org/',
+    github: 'https://github.com/sample-profile',
+    linkedin: 'https://www.linkedin.com/in/sample-profile',
+    order: 'github > portfolio > linkedin',
+    optional: 'useful-links',
+  };
+  const change = await host.review('websites');
+  assert.doesNotMatch(JSON.stringify(change), /https|sample-profile|@/);
+  assert.equal(w.state().profile.links.portfolio, input.portfolio);
+  assert.equal(w.state().profile.preferences.linkOrder[0], 'github');
+  input = { portfolio: 'https://example.org/?key=bad' };
+  await host.review('websites', [], true);
+  assert.equal(w.state().profile.links.portfolio, 'https://portfolio.example.org/');
+});
+
+test('agent personal review covers status, failed draft recovery, current packet acceptance, effort, labels, outcome and measured audit', async (t) => {
+  const { w, home, jobs } = setup(t, { jobs: [exampleJob(0, { questions: false })] });
+  const ids = [jobs[0].id],
+    day = new Date().toISOString().slice(0, 10);
+  let input = {},
+    next = 'skip';
+  const host = await privateHost(t, home, w, (f) => fixtureInputs(input, { [next]: true })(f));
+  await host.review('track', ids);
+  assert.equal(w.db.get('tracks', ids[0]).state, 'skip');
+  next = 'active';
+  await host.review('track', ids);
+  assert.equal(w.db.get('tracks', ids[0]).state, 'active');
+  w.db.write('draft.retry', () => w.db.set('work', ids[0], { state: 'failed' }));
+  await host.review('retry', ids);
+  assert.ok(!w.db.get('work', ids[0]));
+  input = { wanted: 'Yes', eligible: 'Yes', prelabelled: 'Yes', reason: 'role' };
+  await host.review('selection', ids);
+  await host.review('packet', ids, true);
+  const packet = await host.call('resume', { id: ids[0] });
+  assert.equal(packet.verdict, 'ready-for-review');
+  input = { verified: 'Yes', firstPass: 'Not now', onTime: 'Yes' };
+  const before = w.db.revision();
+  assert.equal((await host.review('packet', ids)).status, 'paused');
+  assert.equal(w.db.revision(), before);
+  input = { verified: 'No', firstPass: 'Yes', onTime: 'Yes' };
+  assert.equal((await host.review('packet', ids)).status, 'paused');
+  input.verified = 'Yes';
+  assert.equal((await host.review('packet', ids)).saved, 1);
+  assert.ok(host.forms.some((f) => f.message.includes('PDF SHA-256')));
+  input = { session: 'reviewToday', phase: 'review', minutes: '8', date: day };
+  assert.equal((await host.review('effort')).saved, 1);
+  input = { outcome: 'attempted', date: day };
+  await host.review('outcome', ids);
+  assert.equal(w.db.get('tracks', ids[0]).state, 'verify-attempt');
+  await host.review('track', ids, true);
+  input.outcome = 'confirmed by portal';
+  await host.review('outcome', ids);
+  assert.equal(w.db.get('tracks', ids[0]).state, 'already-applied');
+  input = {
+    relevant: '5',
+    found: '4',
+    annotated: '3',
+    extracted: '2',
+    correctGroups: '2',
+    auditedReuse: '2',
+    correctReuse: '1',
+    evaluated: '1',
+    correctStates: '1',
+    allTimeIncluded: 'Yes',
+  };
+  assert.equal((await host.review('audit')).saved, 1);
+  const metrics = await host.call('progress', { view: 'metrics' });
+  assert.equal(metrics.metrics.discovery.value, 0.8);
+  assert.equal(metrics.observedMinutes, 8);
+  assert.equal(w.run().stats.submitted, 0);
+});
+
+test('agent personal review refuses missing native forms, cancelled, stale and malformed responses without an alternate approval surface', async (t) => {
+  const { w, home } = setup(t);
+  const old = await connect(t, home, ['--inline-review'], 'legacy', fixtureInputs());
+  assert(!(await old.client.listTools()).tools.some((tool) => tool.name === 'career_review'));
+  const cold = await privateHost(t, home, w);
+  assert.equal((await cold.call('capabilities')).personalReview.status, 'unsupported');
+  assert.equal((await cold.review('websites')).status, 'unsupported');
+  const before = w.db.revision();
+  for (const mode of ['decline', 'cancel', 'invalid', 'error', 'stale']) {
+    const client = await privateHost(t, home, w, (f, n) => {
+      if (n === 1) return accept({ choice: 'Review here' });
+      if (n === 2) return accept({ portfolio: 'https://example.org/' });
+      if (mode === 'invalid') return accept({ choice: 'Save professional links', approve: true });
+      if (mode === 'error') throw new Error('private error');
+      if (mode === 'stale') {
+        w.policy({ ...w.state().policy, humanMinutes: 113 }, true);
+        return accept({ choice: 'Save professional links' });
+      }
+      return { action: mode };
+    });
+    const skip = await client.review('websites', [], mode === 'invalid' || mode === 'stale');
+    assert.equal(client.forms.length, 3);
+    if (mode !== 'invalid' && mode !== 'stale') assert.equal(skip.status, 'paused');
+    assert.equal(w.state().profile.links.portfolio, 'https://maya.example.org/');
+    if (mode !== 'stale') assert.equal(w.db.revision(), before);
+  }
+});
+
+test('agent personal review retains exact choice, number, text and date types and keeps skipped keys out of automatic groups', async (t) => {
+  const fields = [
+    { label: 'When can you start?', type: 'date', required: true },
+    { label: 'Which team interests you?', type: 'select', options: ['Alpha', 'Beta'], required: true },
+    { label: 'Describe a project', type: 'long', required: true },
+    { label: 'How many demos did you run?', type: 'number', required: true },
+    { label: 'Which product did you use?', type: 'text', required: true },
+    { label: 'I consent to mandatory arbitration', type: 'checkbox', required: true },
+  ];
+  const { home, w } = setup(t, { jobs: [exampleJob(0, { changes: { fields } })] });
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const host = await privateHost(
+    t,
+    home,
+    w,
+    fixtureInputs({
+      item0: tomorrow,
+      item1: '2',
+      item2: 'Designed a UI for a fictional airline.',
+      item3: '3',
+    })
+  );
+  const { items } = await host.call('pending');
+  assert.equal(items.length, 5);
+  const keys = fields.slice(0, 5).map((f) => items.find((q) => q.example === f.label).key);
+  assert.equal((await host.review('answers', keys)).saved, 4);
+  assert.deepEqual(
+    keys.map((k) => w.db.get('decisions', k)?.value),
+    [tomorrow, 'Beta', 'Designed a UI for a fictional airline.', 3, undefined]
+  );
+  assert.equal((await host.call('pending')).review.route, 'pending');
+  const next = await privateHost(t, home, w, fixtureInputs({ item0: 'A sample product' }));
+  assert.equal((await next.call('pending')).review.route, 'pending');
+  assert.equal((await next.review('answers', [keys[4]])).saved, 1);
+  assert.equal(w.db.get('decisions', keys[4]).value, 'A sample product');
+  assert.ok(!w.db.get('inline-deferred', keys[4]));
+  assert.ok(w.run().results[0].fields.some((f) => f.state === 'manual'));
+});
+
+test('agent personal review rejects overlapping requests and a cancellation before showing any private values', async (t) => {
+  const { home, w } = setup(t);
+  const started = Promise.withResolvers(),
+    release = Promise.withResolvers();
+  const client = await privateHost(t, home, w, async () => {
+    started.resolve();
+    await release.promise;
+    return { action: 'cancel' };
+  });
+  const first = client.review('websites');
+  await started.promise;
+  try {
+    assert.match(await client.review('websites', [], true), /already active/);
+    assert.equal(client.forms.length, 1);
+    assert.doesNotMatch(JSON.stringify(client.forms), /maya|https:|example\.org/i);
+  } finally {
+    release.resolve();
+  }
+  assert.equal((await first).saved, 0);
 });

@@ -3,7 +3,7 @@ import { assert, parse } from '../common/safety.mjs';
 import { candidate, preferencesSchema } from '../profile/schema.mjs';
 import { destination, orderedLinks } from '../resume/links.mjs';
 
-// Local, personal Studio only. A model can suggest preferences through the
+// Local, personal review only. A model can suggest preferences through the
 // usual review flow, but cannot use it to redirect a candidate's websites.
 const address = z.string().trim().max(1024);
 const change = z.strictObject({

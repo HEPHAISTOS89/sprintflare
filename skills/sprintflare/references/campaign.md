@@ -34,8 +34,25 @@ If the candidate has a private first-campaign handoff, keep profile and history 
 2. A separately authorized `career_host_memory` takes `{source}`, then optionally `{source, stage: [hintId]}`. Use normalized hints only. Do not infer a skill from a denied, ambiguous or stale statement. A change requires a new preview. Never turn conversational hints into answers to high-impact questions.
 3. Review public results for blocked or incomplete sources. Compare hard conditions, alternatives, exceptions and unknowns in `career_inspect` **before** interpreting the coverage score. A high score is not a pass. Show why a draft is held. Respect exclusions, effort budgets and known or uncertain prior attempts.
 4. Call `career_github` with `{project}` only when the user approved that configured alias. Use `career_project` for evidence. A file touched by a matching GitHub account is not proof that the candidate wrote a line. Never request patches, tokens or private paths through MCP.
-5. Use `career_pending` with `{view: "projects"}` to rank common project actions by required and total matches. Pick current, non-pending references. Call `career_suggest` with `proposal: {kind: "project_phrase", posting, project, phrase}`; if needed add `newProject: {title, organization}` or an existing linked project `entry`. Check labels with the candidate. Use `also` for distinct compatible suggestions, up to 20 total. The person reviews them in Decisions. Respect rejection. Do not promote an observation to a personal claim.
+5. Use `career_pending` with `{view: "projects"}` to rank common project actions by required and total matches. Pick current, non-pending references. Call `career_suggest` with `proposal: {kind: "project_phrase", posting, project, phrase}`; if needed add `newProject: {title, organization}` or an existing linked project `entry`. Check labels with the candidate. Use `also` for distinct compatible suggestions, up to 20 total. Use career_review with kind proposals and the returned IDs for a requested personal review. Review related changes together; a changed profile may invalidate older proposals. Respect rejection. Do not promote an observation to a personal claim.
 6. After review, check the **new** scope, review flags, page and `projectEvidence`. An accepted fact may not fit a page or be relevant to a particular job. Keep personal projects distinct from employment. Use `career_pending.review` for eligible inline keys; leave deferred answers alone. `career_progress` with `{view:"pilot"}` reports real evidence still missing, not predicted productivity.
+
+## Personal campaign review
+
+After profile activation and any separate history decision, check `personalReview.status` in `career_capabilities`. Only on `available` and personal request, call `career_review`. Pass `kind` and, where applicable, `ids`. Never pass form data, paths, decisions or consent. The person must trust the host to present each request without automatic answers. Private form contents are visible to that client.
+
+| Kind | IDs and purpose |
+| --- | --- |
+| answers | One to eight distinct question keys from `career_pending` or, only for requested corrections, `career_memory.answers`. Compare scopes, expiry and impact. Never turn a manual control into a reusable answer. |
+| proposals | One to eight pending IDs from `career_memory`. Review a proposed answer alone. For a revision read the new pending ID; don't automatically approve. |
+| posting | No IDs to add public details; one unverified lead ID to check the exact source. No remote read or new allowlist. |
+| websites | No IDs. Let the person edit public profiles, order and optional disclosure. |
+| track, preflight, retry | One posting ID. Choose a local status, preview stored questions or release a local draft hold. Never retry a send. |
+| packet | One posting ID, after the person has inspected the actual current PDF and answers. A local acceptance is not a submission. |
+| selection, outcome | One posting ID. Only the person can report interest, eligibility or a historical outcome. A report is not independent proof. |
+| effort, audit | No IDs. Record actual time or independently counted results. Do not estimate missing observations. |
+
+Example: `{"kind":"proposals","ids":["<pending ID>"]}`. After saving, refresh `career_memory`, `career_pending`, `career_queue` and affected packet versions. On cancellation, missing capability, stale data or storage interruption, keep the work pending. Do not retry automatically, switch surfaces or approve via a command. For unsupported clients offer to resume in a trusted form-capable client on the same workspace. No live action is approved here.
 
 ## Terminal fallback
 
@@ -51,7 +68,7 @@ Campaign policies belong to one person. Use review as the default for restricted
 If a browser shortcut did nothing, check the approved manager's normal site-specific autofill control. Confirm the active origin, employer, role and exact account before use; never reveal or copy the credential. A missing entry, origin warning, new permission, or unresolved identity requires a stop on that file. Verify sign-in on the resulting page. When swapping website slots, re-read both after blur and after advancing; a portal can reject a transient duplicate despite two distinct visible values. Do not silently drop either link.
 
 
-When reviewing website controls, inspect all active fields before proposing any link. Reserve scarce compatible URLs for required fields first. Fill dedicated slots only with the requested kind. Do not let an optional earlier slot consume the one address that fits a required field. Check length, contact type and duplicates after each conditional change. Use the person's preferences for ties. Direct the person to **Memory → Professional websites** in personal Studio to edit URLs or change optional placement. No optional marketing box is authorized by a link preference.
+When reviewing website controls, inspect all active fields before proposing any link. Reserve scarce compatible URLs for required fields first. Fill dedicated slots only with the requested kind. Do not let an optional earlier slot consume the one address that fits a required field. Check length, contact type and duplicates after each conditional change. Use the person's preferences for ties. Use career_review with kind websites and no IDs when the person wants to edit links or change optional placement. No optional marketing box is authorized by a link preference.
 
 If a public link is withheld, do not guess a selector or reuse a nearby posting's address. Reconcile the exact vacancy with its original public source. For every tab, compare the destination, employer, title and requisition again after redirects. Matching the employer or even the path alone is insufficient.
 

@@ -25,7 +25,7 @@ These are **optional** capabilities for an activated personal workspace. They ar
 
 Replace the illustrative owner, project, ref and paths with reviewed values. Prefer a commit for a reproducible review. Use `"access": "gh"` only with an authorized GitHub CLI session on the engine machine. Do not add tokens to a file, prompt or command. An optional `author` login and `maxCommits` (default 3) check limited recent account matches, not line authorship. File scopes filter **blob contents**; repository metadata, commit listings and a tree index may still cover the repository. No checkout, execution or patch request.
 
-Use a new connection folder, not a new profile. From the engine directory:
+Use a new connection folder, not a new profile. For the personal approval in step 7, include `--personal-review` only if you trust the chosen client to show forms directly to you. Otherwise keep proposals pending. From the engine directory:
 
 ~~~sh
 node bin/sprintflare.mjs setup codex "/path/to/new-kit" \
@@ -44,7 +44,7 @@ Open the returned kit and follow its `CONNECT.md`. If your agent uses a central 
 | 4 | `career_project {project:"reader",id}`, `career_inspect {id}` | Compare observed signals, wording, skill matches and approved evidence. |
 | 5 | `career_pending {view:"projects"}` | Group one action across roles. `affected` and `requiredBy` are opportunities to reuse a fact, not guarantees of page space. |
 | 6 | `career_suggest` | Send current references, not free-form claims. The example below uses placeholders. |
-| 7 | **Candidate reviews in Studio → Decisions** | Check source, attribution, title, wording and disclosure. Edit, accept or reject. The agent cannot accept its own proposal. |
+| 7 | `career_review {kind:"proposals",ids:["<pending ID>"]}` | Check source, attribution, title, wording and disclosure. You can revise a phrase, accept or discard it. Revised wording needs separate review. The agent cannot accept its own proposal. |
 | 8 | `career_inspect {id}`, `career_resume {id}` | Check the **current** fit, `projectEvidence` and the actual PDF. A previously generated document is not automatically rewritten. |
 
 ~~~json
