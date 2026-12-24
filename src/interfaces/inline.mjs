@@ -6,6 +6,9 @@ import { assert, guardText, isoDate, now } from '../common/safety.mjs';
 export function supportsReview(server) {
   return !!server.getClientCapabilities()?.elicitation?.form;
 }
+// Long enough to read a full draft or fetch and paste a posting. Expiry saves
+// nothing; the revision and date are rechecked after every reply.
+export const reviewTimeout = 600000;
 export function reviewable(q) {
   if (
     !q ||
@@ -55,7 +58,9 @@ function render(q) {
       }
     : { type: 'string', enum: ['Skip', 'Yes', 'No'], title };
 }
-export async function askCandidate(server, w, keys) {
+// Stopping the tool call closes its form, so a late answer cannot be saved and
+// the next review is not kept waiting.
+export async function askCandidate(server, w, keys, { signal, requestId } = {}) {
   assert(supportsReview(server), 'No declared inline form support; leave pending and continue independent work.');
   const batch = w.run({ persist: false });
   assert(!keys.some((k) => w.db.get('inline-deferred', k)), 'This group was deferred. Leave it pending until the person asks to resume.');
@@ -76,11 +81,12 @@ export async function askCandidate(server, w, keys) {
           'Sprintflare: save the answers you choose for matching local drafts? The host can see these answers. Reuse lasts up to 90 days. Skip or decline to leave pending without further prompts. Cancel for this session. No applications are sent.',
         requestedSchema: { type: 'object', properties },
       },
-      { timeout: 120000 }
+      { signal, relatedRequestId: requestId, timeout: reviewTimeout }
     );
   } catch {
     throw new Error('Inline form unavailable, cancelled or invalid. No answers were saved.');
   }
+  assert(!signal?.aborted, 'Request stopped. No answers were saved.');
   if (response.action !== 'accept') {
     if (response.action === 'decline') w.answer([], true, batch.revision, before, keys);
     return { saved: 0, action: response.action };
@@ -116,7 +122,7 @@ export async function askCandidate(server, w, keys) {
 
 // The model supplies an ID only. Feedback is not an eligibility attestation,
 // a standing preference, a trigger to re-open a hold or a vote for other users.
-export async function askFeedback(server, w, id) {
+export async function askFeedback(server, w, id, { signal, requestId } = {}) {
   assert(supportsReview(server), 'No native review support.');
   const revision = w.db.revision();
   const item = w.db.get('jobs', id);
@@ -158,8 +164,9 @@ export async function askFeedback(server, w, id) {
         },
       },
     },
-    { timeout: 120000 }
+    { signal, relatedRequestId: requestId, timeout: reviewTimeout }
   );
+  assert(!signal?.aborted, 'Request stopped. No feedback was saved.');
   const input = response.content;
   if (response.action !== 'accept' || input?.interest === 'Skip') {
     w.db.write('feedback.defer', () => w.db.set('feedbackAsked', id + item.version, true), revision);

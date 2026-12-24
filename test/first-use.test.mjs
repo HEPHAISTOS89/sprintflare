@@ -518,6 +518,9 @@ test('agent setup imports only a separately selected, personally reviewed histor
     inspect(home, (db) => db.values('jobs').length),
     0
   );
+  const waiting = await call('capabilities');
+  assert.equal(waiting.personalReview.status, 'awaiting-history');
+  assert.doesNotMatch(JSON.stringify(waiting.setup), /kind posting|found a role/);
   await call('review_history', { file, approved: true }, true);
   assert.equal(forms.length, 2);
   const row = {
@@ -681,6 +684,7 @@ test('guided agent stays on the same tag from activation to a reviewed posting, 
   });
   const changed = await call('review', { kind: 'proposals', ids: [proposed.id] });
   assert.equal(changed.status, 'accepted');
+  assert.match(active.setup.next, /career_review with kind posting/);
   const role = await call('review', { kind: 'posting' });
   assert.equal(role.saved, 1);
   const reopened = await connect(t, home, handle, { launch, name: 'claude' });
@@ -691,9 +695,60 @@ test('guided agent stays on the same tag from activation to a reviewed posting, 
   const cv = await reopened.call('resume', { id: role.id });
   assert.equal(cv.pages, 1);
   assert.equal(cv.style.layout, 'timeline');
+  assert.equal(cv.verdict, 'review');
+  assert.deepEqual(cv.holds, ['No form snapshot; check the employer requirements.']);
+  assert.match(cv.location, /--home/);
+  assert.doesNotMatch(cv.location, /\/Users\/|\/private\//);
+  assert.deepEqual((await reopened.call('resume', { id: role.id })).holds, cv.holds);
+  assert.match(await reopened.call('review', { kind: 'packet', ids: [role.id] }, true), /No form snapshot/);
   assert.equal(
     forms.filter((f) => /Open this review/.test(f.requestedSchema.properties.choice?.title)).length,
     2
   );
   assert.ok(forms.every((f) => f.message.length < 4200 && !f.message.includes('Studio')));
+});
+
+test('a held packet names whole reasons within the error limit and a closed role is not sent back to career_resume', async (t) => {
+  const home = fresh(t);
+  const { call } = await connect(t, home, ({ requestedSchema: { properties } }) => {
+    if (properties.checked)
+      return {
+        action: 'accept',
+        content: {
+          company: 'Test Cargo',
+          title: 'Backend Engineer',
+          location: 'Austin, TX',
+          url: 'https://careers.example.org/job/4302',
+          description:
+            'Required: Python, PostgreSQL, Rust and Kubernetes. Professional references required. We do not sponsor visas. Fluent German required. A cover letter is required.',
+          checked: 'Yes',
+        },
+      };
+    const choices = properties.choice?.enum;
+    if (!choices) return { action: 'cancel' };
+    return choose(
+      choices.find((c) =>
+        ['Review here', 'Continue', 'Activate this local profile', 'already-applied'].includes(c)
+      ) ?? choices.at(-1)
+    );
+  });
+  await call('onboard', { profile: sample(), policy: { level: 1 } });
+  assert((await call('review_setup')).initialized);
+  const { id } = await call('review', { kind: 'posting' });
+  await assert.doesNotReject(call('inspect', { id }));
+  assert.match(await call('review', { kind: 'packet', ids: [id] }, true), /career_resume first/);
+  const { holds } = await call('resume', { id });
+  assert(holds.length >= 5, JSON.stringify(holds));
+  const message = await call('review', { kind: 'packet', ids: [id] }, true);
+  assert(message.length < 230, message);
+  assert.match(message, / \| \d+ more\. Full list: career_resume holds\.$/);
+  const [, total, listed] = message.match(/Open holds \((\d+)\): (.*)\. Full list/);
+  const reasons = listed.split(' | ');
+  assert.equal(Number(total), holds.length);
+  assert.equal(reasons.length - 1 + parseInt(reasons.at(-1)), holds.length);
+  for (const r of reasons.slice(0, -1)) assert(holds.some((h) => h.replace(/\.$/, '') === r), r);
+  assert.equal((await call('review', { kind: 'track', ids: [id] })).saved, 1);
+  const closed = await call('review', { kind: 'packet', ids: [id] }, true);
+  assert.match(closed, /set aside/);
+  assert.equal(closed, await call('resume', { id }, true));
 });

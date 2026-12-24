@@ -2,7 +2,7 @@ import { assert, hash } from '../common/safety.mjs';
 import { decideProfile, editFirstDetail, onboardingReview, reviewDates } from '../profile/onboarding.mjs';
 import { stageHistory } from '../campaign/observations.mjs';
 import { pagesFor, plain } from './review-pages.mjs';
-import { supportsReview } from './inline.mjs';
+import { reviewTimeout, supportsReview } from './inline.mjs';
 
 // The tool chooses neither the response nor the UI. Use only a configured
 // client that presents native requests to the person, never an auto-responder.
@@ -14,7 +14,7 @@ const edit = 'Correct a detail';
 const remove = 'Discard this draft';
 const no = 'Not now';
 
-export function setupGuide({ initialized, pending, inChat, canAsk }) {
+export function setupGuide({ initialized, pending, inChat, canAsk, canReview }) {
   const review = initialized ? 'closed' : !inChat ? 'not-enabled' : canAsk ? 'available' : 'unsupported';
   const example =
     'Use my attached resume. I want analyst internships in Canada. Keep remote work as a preference.';
@@ -29,7 +29,12 @@ export function setupGuide({ initialized, pending, inChat, canAsk }) {
       ...base,
       state: 'active',
       nextTool: 'career_context',
-      next: 'Check the same workspace and permitted sources. Do not repeat setup. No permission to apply is implied.',
+      next:
+        'Check the same workspace and permitted sources. Do not repeat setup. No permission to apply is implied.' +
+        (canReview
+          ? ' To save a role the person found, no import grant or board is needed: on request call career_review with kind posting and they paste it in the native form. Then use career_inspect and career_resume.'
+          : ''),
+      ...(canReview && { exampleReply: 'I found a role. Let me add it here, then compare it with my profile.' }),
     };
   if (!pending)
     return {
@@ -101,7 +106,7 @@ export function firstUseReview(server, db) {
               message,
               requestedSchema: { type: 'object', properties: { choice: field }, required: ['choice'] },
             },
-            { signal, relatedRequestId: requestId, timeout: 120000 }
+            { signal, relatedRequestId: requestId, timeout: reviewTimeout }
           );
         } catch {
           return null;
