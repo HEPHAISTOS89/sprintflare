@@ -43,6 +43,7 @@ Each file below lives in `test` with the suffix `.test.mjs`. Run `node scripts/v
 | harness | harness | Test worker contention, stale writes, changed inputs, lease loss, packet failures, explicit retry, corrections and replay without moving a fixed selection. |
 | harness | hosts | Generate nine private kits, check process arguments, read-only storage, workspace binding, capability opt-ins, cross-process recovery and Skill tool references. |
 | harness | first-use | Exercise the actual stdio server with controlled native replies: checks, consent, cancellation, corrections, competing hosts, changed content, lost storage, identity pinning, activation, a one-page packet and separate history. No live UI or model is required. |
+| harness | plugin | Start the Claude Code and Codex launch definitions on a new home, share one workspace across restarts and competing sessions, and explain an old Node or a missing database without replacing it. |
 | harness | onboarding | Exercise first-use staging, conflict, local rejection and activation across clients. Check every section of the private profile at wide and narrow widths. |
 | simulation | adversarial | Reject malicious strings in fields, metadata, encodings and comments; isolate suspicious content from trusted operations. |
 | simulation | browser-forms | Exercise disconnected pages using text, choices, required controls, local file bytes, conditions and multi-step flows. These are synthetic shapes, not replicas of commercial portals. |

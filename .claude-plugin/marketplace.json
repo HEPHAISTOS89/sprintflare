@@ -1,0 +1,12 @@
+{
+  "name": "sprintflare",
+  "owner": { "name": "HEPHAISTOS89" },
+  "description": "Sprintflare for Claude Code and Codex",
+  "plugins": [
+    {
+      "name": "sprintflare",
+      "source": "./",
+      "description": "Turn a job post into a one-page resume, using only facts you've approved."
+    }
+  ]
+}

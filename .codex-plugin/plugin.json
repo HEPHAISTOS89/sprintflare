@@ -1,0 +1,18 @@
+{
+  "name": "sprintflare",
+  "version": "0.1.0",
+  "description": "Turn a job post into a one-page resume, using only facts you've approved.",
+  "author": { "name": "HEPHAISTOS89" },
+  "repository": "https://github.com/HEPHAISTOS89/sprintflare",
+  "license": "MIT",
+  "skills": "./skills/",
+  "mcpServers": "./plugin/codex.json",
+  "onboardingSkill": "./skills/start/SKILL.md",
+  "interface": {
+    "displayName": "Sprintflare",
+    "shortDescription": "Tailor a one-page resume from approved facts",
+    "developerName": "HEPHAISTOS89",
+    "category": "Productivity",
+    "defaultPrompt": ["Set up Sprintflare with my resume. Do not apply to any job."]
+  }
+}

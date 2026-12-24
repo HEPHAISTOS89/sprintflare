@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "sprintflare": {
+      "command": "node",
+      "args": [
+        "./plugin/launch.mjs"
+      ],
+      "cwd": ".",
+      "startup_timeout_sec": 180,
+      "env_vars": [
+        "SPRINTFLARE_HOME"
+      ]
+    }
+  }
+}

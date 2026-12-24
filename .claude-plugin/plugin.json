@@ -1,0 +1,13 @@
+{
+  "name": "sprintflare",
+  "description": "Turn a job post into a one-page resume, using only facts you've approved.",
+  "author": { "name": "HEPHAISTOS89" },
+  "repository": "https://github.com/HEPHAISTOS89/sprintflare",
+  "license": "MIT",
+  "mcpServers": {
+    "sprintflare": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/plugin/launch.mjs"]
+    }
+  }
+}

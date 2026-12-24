@@ -4,6 +4,33 @@
 
 First use is offline. Keep it separate from [optional public readers](discovery.md). After activation, check the workspace tag and ask for the planned roles and discovery scope. A missing drive, rejected form or incompatible host is not permission to create a replacement workspace. The agent should preserve the draft and explain what is missing in chat.
 
+## Install the plugin
+
+The plugin contains the Skill, the engine and its connection. While the repository is private, git on the computer must already have access to it. Node 24.14+ and npm are required.
+
+**Claude Code** (2.1.275 or later), inside a session:
+
+~~~text
+/plugin install sprintflare --marketplace HEPHAISTOS89/sprintflare
+~~~
+
+**Codex**, in a terminal, then open a new session:
+
+~~~sh
+codex plugin marketplace add HEPHAISTOS89/sprintflare
+codex plugin add sprintflare@sprintflare
+~~~
+
+Then say “Set up Sprintflare with my resume”, or use `/sprintflare:start` in Claude Code.
+
+- **First start.** Codex does not install a plugin's packages, so the [launcher](../plugin/launch.mjs) downloads the locked versions once, with lifecycle scripts disabled. Claude Code does this when it installs the plugin.
+- **Private folder.** The launcher uses `~/.sprintflare-private/workspace`, the same folder as the guided installer, so Claude Code and Codex share one profile. It creates the folder only when nothing is there. `SPRINTFLARE_HOME` selects another folder. It never replaces a missing or damaged database.
+- **Permissions.** The connection starts as `--onboard --in-chat`. New sessions after activation use `--personal-review`. Neither adds discovery, mail, browser or application grants. Install the plugin only in a client you trust to show you the review forms.
+- **Problems.** If Node is too old, the packages cannot be downloaded or the folder is unavailable, the only tool is `sprintflare_problem`, which explains the fix.
+- **Already connected another way?** Remove the older Sprintflare MCP entry and Skill from that client first, or it will list the tools twice. If its workspace is in another folder, set `SPRINTFLARE_HOME` to that folder before opening the client. Otherwise the plugin starts an empty profile in the default folder; the original one stays untouched.
+
+The runbook below is for clients without the plugin.
+
 ## Runbook for the installing agent
 
 **Do this work yourself.** Keep the conversation in the current client. Do not send these commands to the person. Do not open a separate application or ask the person to diagnose a database. A candidate can say “Use my attached resume. I'm looking for analyst internships in Canada. Remote is a preference.”
