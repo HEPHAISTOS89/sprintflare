@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -153,4 +154,26 @@ test('a plugin opens an existing guided installation without changing its files 
   assert.deepEqual(state(), before);
   assert.deepEqual(readdirSync(join(home, '.sprintflare-private')).sort(), ['installation.json', 'workspace']);
   assert.equal(readFileSync(join(home, '.sprintflare-private', 'installation.json'), 'utf8'), '{"existing":true}');
+});
+
+test('a plugin without packages survives its folder being replaced during the first start', async (t) => {
+  // Codex copies plugins without node_modules and can swap the folder at startup.
+  const home = temp(t), copy = join(temp(t), 'plugin');
+  for (const path of ['package.json', 'package-lock.json', 'plugin', ...json('package.json').files])
+    cpSync(join(root, path), join(copy, path), { recursive: true });
+  const cache = process.env.npm_config_cache || process.env.NPM_CONFIG_CACHE || join(homedir(), '.npm');
+  const open = (args, cwd) => {
+    const cli = new Client({ name: 'codex', version: 'fixture' }, { capabilities: {} });
+    t.after(() => cli.close());
+    return cli.connect(new StdioClientTransport({ command: process.execPath, args, cwd, stderr: 'pipe', env: { PATH: process.env.PATH,
+      HOME: home, USERPROFILE: home, NODE_NO_WARNINGS: '1', npm_config_cache: cache, npm_config_offline: 'true' } })).then(() => cli);
+  };
+  const runtime = join(home, '.cache', 'sprintflare');
+  const pending = open([join(copy, 'plugin', 'launch.mjs')], home);
+  while (!existsSync(runtime) || !readdirSync(runtime).length) await new Promise((done) => setTimeout(done, 5));
+  rmSync(copy, { recursive: true, force: true });
+  const first = await caps(await pending);
+  assert.equal(first.setup.state, 'needs-profile');
+  assert.equal(readdirSync(runtime).length, 1);
+  assert(!readdirSync(runtime)[0].startsWith('.stage-'));
 });

@@ -3,13 +3,14 @@
 // imported statically: Codex copies a plugin without installing its packages,
 // and an old Node must still be able to explain what is wrong.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const plugin = dirname(dirname(fileURLToPath(import.meta.url)));
 class Problem extends Error {}
 
 function checkNode() {
@@ -19,44 +20,69 @@ function checkNode() {
       process.versions.node + '. Update Node.js, then open a new session.');
 }
 
-// Claude Code installs the locked packages itself. Codex does not. Build them
-// aside, then rename, so an interrupted install never looks complete.
-function installPackages() {
-  const target = join(root, 'node_modules');
-  if (existsSync(target)) return;
+// Claude Code installs the locked packages beside the plugin. Codex does not,
+// and it can replace the plugin folder while this process runs. Read the engine
+// into memory first, then build a complete copy outside that folder.
+function engineRoot() {
+  if (existsSync(join(plugin, 'node_modules'))) return plugin;
   let stage;
   try {
-    stage = mkdtempSync(join(root, '.packages-'));
-    for (const file of ['package.json', 'package-lock.json']) copyFileSync(join(root, file), join(stage, file));
+    const files = readEngine();
+    const digest = createHash('sha256').update([process.platform, process.arch].join());
+    for (const [path, bytes] of files) digest.update('\0' + path + '\0' + bytes.length + '\0').update(bytes);
+    const parent = join(homedir(), '.cache', 'sprintflare');
+    const target = join(parent, digest.digest('hex').slice(0, 32));
+    if (existsSync(target)) return target;
+    mkdirSync(parent, { recursive: true, mode: 0o700 });
+    stage = mkdtempSync(join(parent, '.stage-'));
+    for (const [path, bytes] of files) {
+      mkdirSync(dirname(join(stage, path)), { recursive: true });
+      writeFileSync(join(stage, path), bytes);
+    }
     const windows = process.platform === 'win32';
     const beside = join(dirname(process.execPath), windows ? 'npm.cmd' : 'npm');
     const npm = existsSync(beside) ? beside : 'npm';
     // Standard output belongs to the MCP protocol. Never let npm write to it.
     const result = spawnSync(windows ? '"' + npm + '"' : npm,
       ['ci', '--ignore-scripts', '--omit=dev', '--no-audit', '--no-fund'],
-      { cwd: stage, shell: windows, stdio: ['ignore', 'ignore', 'ignore'], timeout: 170_000, windowsHide: true });
+      { cwd: stage, shell: windows, stdio: 'ignore', timeout: 170_000, windowsHide: true });
     if (result.status !== 0) throw new Error('npm failed');
     try {
-      renameSync(join(stage, 'node_modules'), target);
+      renameSync(stage, target);
     } catch (err) {
       if (!existsSync(target)) throw err; // Another session finished first.
     }
+    return target;
   } catch {
-    throw new Problem('Sprintflare could not download its packages. Check the internet connection and that npm works, then open a new session.');
+    throw new Problem('Sprintflare could not prepare its packages. Check the internet connection, free disk space and that npm works, then open a new session.');
   } finally {
     if (stage) rmSync(stage, { recursive: true, force: true });
+  }
+}
+function readEngine() {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const names = ['package.json', 'package-lock.json', ...JSON.parse(readFileSync(join(plugin, 'package.json'), 'utf8')).files];
+      return names.flatMap((name) => statSync(join(plugin, name)).isDirectory()
+        ? readdirSync(join(plugin, name), { recursive: true }).map((f) => join(name, f)) : [name])
+        .filter((path) => statSync(join(plugin, path)).isFile()).sort()
+        .map((path) => [path, readFileSync(join(plugin, path))]);
+    } catch (err) {
+      if (attempt === 10) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+    }
   }
 }
 
 // Both plugins and the older guided installer share one private workspace.
 // Create it only when nothing was there: a missing database may be on a drive
 // that is not connected, and must never be replaced by an empty one.
-async function connectWorkspace() {
+async function connectWorkspace(load) {
   const chosen = process.env.SPRINTFLARE_HOME;
   const home = chosen ? resolve(chosen) : join(homedir(), '.sprintflare-private', 'workspace');
-  const { beginOnboarding } = await import('../src/profile/onboarding.mjs');
-  const { bindWorkspace } = await import('../src/interfaces/config.mjs');
-  const { openStore } = await import('../src/common/store.mjs');
+  const { beginOnboarding } = await load('src/profile/onboarding.mjs');
+  const { bindWorkspace } = await load('src/interfaces/config.mjs');
+  const { openStore } = await load('src/common/store.mjs');
   const database = join(home, 'campaign.sqlite');
   const used = (path) => existsSync(path) && readdirSync(path).length > 0;
   let failure;
@@ -114,12 +140,13 @@ function explain(problem) {
 
 try {
   checkNode();
-  installPackages();
-  const { home, id, initialized } = await connectWorkspace();
+  const root = engineRoot();
+  const load = (path) => import(pathToFileURL(join(root, path)).href);
+  const { home, id, initialized } = await connectWorkspace(load);
   const cli = join(root, 'bin', 'sprintflare.mjs');
   process.argv = [process.execPath, cli, 'mcp', '--home', home, '--workspace-id', id,
     ...(initialized ? ['--personal-review'] : ['--onboard', '--in-chat'])];
-  await import('../bin/sprintflare.mjs');
+  await load('bin/sprintflare.mjs');
 } catch (err) {
   const message = err instanceof Problem ? err.message : 'Sprintflare could not start: ' + err.message;
   console.error(message);

@@ -23,7 +23,7 @@ codex plugin add sprintflare@sprintflare
 
 Then say “Set up Sprintflare with my resume”, or use `/sprintflare:start` in Claude Code.
 
-- **First start.** Codex does not install a plugin's packages, so the [launcher](../plugin/launch.mjs) downloads the locked versions once, with lifecycle scripts disabled. Claude Code does this when it installs the plugin.
+- **First start.** Codex does not install a plugin's packages, so the [launcher](../plugin/launch.mjs) copies the engine to `~/.cache/sprintflare` and downloads the locked versions there, once per release, with lifecycle scripts disabled. That folder holds no personal data. Claude Code installs the packages itself, beside the plugin.
 - **Private folder.** The launcher uses `~/.sprintflare-private/workspace`, the same folder as the guided installer, so Claude Code and Codex share one profile. It creates the folder only when nothing is there. `SPRINTFLARE_HOME` selects another folder. It never replaces a missing or damaged database.
 - **Permissions.** The connection starts as `--onboard --in-chat`. New sessions after activation use `--personal-review`. Neither adds discovery, mail, browser or application grants. Install the plugin only in a client you trust to show you the review forms.
 - **Problems.** If Node is too old, the packages cannot be downloaded or the folder is unavailable, the only tool is `sprintflare_problem`, which explains the fix.
