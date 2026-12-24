@@ -2,24 +2,15 @@
 
 [Quick start](../README.md) · [Installation](install.md) · [Host setup](hosts.md)
 
-Run these examples from a trusted source checkout after installing dependencies.
+## Start in your agent
+
+> Help me set up my profile here. Show me the strongest matches and group the decisions I still need to make. Do not send applications.
+
+Use the [guided setup](install.md) in one trusted client. After activation, ask to review a posting, correct a recurring answer, adjust your portfolio or approve a proposed change. [Personal review](hosts.md#personal-campaign-review) stays in native forms. Unsupported or declined decisions stay pending; the agent can continue independent work. A draft approval never authorizes a submission.
 
 ## Try the local demo
 
-After installing dependencies, run this from the source directory:
-
-```sh
-npm run preview
-```
-
-Follow the private localhost link printed by the terminal. Do not share the link. Stop with Ctrl+C. Preview uses a separate fictional workspace at `.sprintflare/example`. Try these paths:
-
-- **Opportunities → Ready → Backend Engineer.** Choose the Juniper Freight example, inspect a requirement, then **Compare layouts → Fine-tune this page**. Change the shape of the entries without rewriting their claims. Nothing is remembered until a person approves it.
-- **Activity.** Prepare a few folders. Distinguish blocked drafts from missing posting details and open a recent save.
-- **Decisions.** Answer a repeated question once. Related roles update together; another country or horizon has a different answer. No one can accept terms on your behalf.
-- **Memory.** Choose a profession, change one resume taste, review the proposal in Decisions, then regenerate the PDF.
-
-Prefer to work without Studio? Here is the same fictional workspace through the CLI:
+For operators, these examples use a trusted checkout after installing dependencies and a separate fictional workspace.
 
 ```sh
 node bin/sprintflare.mjs demo --home .sprintflare/example
@@ -52,16 +43,16 @@ sf list --limit 10
 sf inspect JOB_ID
 sf run
 sf questions
-sf studio
+sf context
 ```
 
 Review `examples/jobs.json` for the normalized job and field formats. CSV accepts simple scalar columns such as `company,title,url,location,description,status`. For arrays, pay ranges and questions use JSON. A URL alone does not verify the posting. Imported jobs default to status unknown. An updated version of an existing job may need an explicit reviewed `import FILE --replace --confirm`. Use `sf import FILE.jsonld` for a local Schema.org JobPosting or `sf archive FILE --confirm` for reviewed historical URLs and requisitions (`sf schema history`).
 
 Read [external host reports](behavior.md#reports-from-a-separate-host) separately from rehearsals and candidate attestations. An unresolved attempt stops further work on the same listing.
 
-If a trusted host has already worked through a campaign, use a [separately chosen native history review](hosts.md#first-use-and-recovery) or, as an operator alternative, `sf studio --home DIR --handoff FILE` for a first import. Review the profile first, then the reports. Jobs and their matching holds and receipts appear together, never as a queue of new applications. The file stays outside the repository.
+If a trusted host has already worked through a campaign, use a [separately chosen native history review](hosts.md#first-use-and-recovery) for a first import. Review the profile first, then the reports. Jobs and their matching holds and receipts appear together, never as a queue of new applications. The file stays outside the repository.
 
-In a personal Studio workspace, **Memory → Professional websites** lets you review and edit your public links, order and optional form policy. Named fields keep the right type. General slots prefer portfolio, GitHub, then LinkedIn unless you choose another order. Optional links require permission. Resume links stay behind short, readable labels.
+Ask your agent to request `career_review` with kind `websites` to review and edit your public links, order and optional form policy. Named fields keep the right type. General slots prefer portfolio, GitHub, then LinkedIn unless you choose another order. Optional links require permission. Resume links stay behind short, readable labels.
 
 ## Discovery
 
@@ -82,7 +73,7 @@ sf replay /private/authorized-board-response.json
 | iCIMS · BambooHR · SAP SuccessFactors · UKG | Local snapshots only. Supply one `[board, payload]` pair as in `fixtures/boards/public-shapes.json`. Workday accepts a list or authorized public jobPostingInfo detail. No session discovery or live Workday crawler. |
 | [SimplifyJobs internships](https://github.com/SimplifyJobs/Summer2027-Internships) · [new graduates](https://github.com/SimplifyJobs/New-Grad-Positions) | Two public GitHub lists, or `sf leads FILE` for an authorized local snapshot. Active, visible rows are unverified **leads**, not proof of availability or a private Simplify API. No third-party job corpus is distributed. |
 
-The board plan groups public list leads by recognized employer board. It makes **zero** requests. Verify each employer and board independently before adding a spec to an allowlist. Conflicting identities are withheld. In a personal Studio, use **Add a posting** or **Check source** to review an individual lead; a pasted link is not followed.
+The board plan groups public list leads by recognized employer board. It makes **zero** requests. Verify each employer and board independently before adding a spec to an allowlist. Conflicting identities are withheld. Use `career_review` with kind `posting` for a personal source check; a pasted link is not followed.
 
 Queries are local title filters. Add --keywords to filter titles and descriptions, with `|` alternatives, not an exhaustive search of the internet. No private hiring API is assumed. Read only sources you may use. Stop on blocking or access restrictions. Never route around them. A stale record needs a recheck, and an omitted record on a partial page does not prove a closure.
 
@@ -127,7 +118,7 @@ A visual reference can **suggest** some settings, not overwrite the profile. Can
 
 ### Continue when one case is blocked
 
-Use `sf context` to see missing capabilities, `sf screening` to separate individual checks from missing job details and possible duplicates, `sf questions` for grouped decisions and `sf preflight JOB_ID --confirm` to preview questions for a role on review without advancing it. Record answers in Studio or in an explicit `sf answer FILE --confirm`. Re-run `sf run`. A later correction invalidates affected drafts, not previously reported history. `sf batch --limit 10 --offset 0` prepares eligible packets. A dossier may still have holds.
+Use `sf context` to see missing capabilities, `sf screening` to separate individual checks from missing job details and possible duplicates, `sf questions` for grouped decisions and `sf preflight JOB_ID --confirm` to preview questions for a role on review without advancing it. Review answers directly in a trusted client via `career_review` with kind `answers`. For operators only, `sf answer FILE --confirm` is also available. Re-run `sf run`. A later correction invalidates affected drafts, not previously reported history. `sf batch --limit 10 --offset 0` prepares eligible packets. A dossier may still have holds.
 
 For resumable work across agents, use `sf queue` instead of a moving offset. Save a specific ready page in a new private file:
 

@@ -4,6 +4,12 @@ The page is a composition of approved facts, a reading order, typography, a layo
 
 ## Try the generator
 
+> Show me alternative layouts for this role. Compare the evidence each one keeps and let me review any change before saving it.
+
+Use `career_designs` for a trial, `career_suggest` for a proposed `preferences` change and `career_review` with kind `proposals` for your decision. A role-specific preference overrides the default. Regenerate the final PDF with `career_resume` after approval. Checking the actual PDF is separate from approving a style.
+
+### Optional developer exercises
+
 From the source checkout, use `npm run compare` for three fictional applicants considered for **the same Data Analyst role**. Input files live in [examples/comparison](../examples/comparison). No example sets a first section. The examples show a student, an experienced analyst, and a career switcher. The three-page `Compare-profiles.pdf`, single-page PDFs, editable Markdown and review ledger are local.
 
 For the **same candidate and posting**, use this terminal exercise. It has no network or application step:
@@ -19,7 +25,7 @@ sf designs JOB_ID --monochrome
 
 Open the named folder under the selected workspace. Use `Compare-layouts.pdf` to browse the results by bookmark. This private copy preserves the text, clickable labels and geometry of each accepted preview. Its name, digest and page count are recorded in `book`. It is not an application file. Each successful variant is also a separate one-page PDF; `index.json` reports body font size in points, space cuts, skill gaps, number of supporting statements and link counts. `matchingEvidence` compares the full editable content including links and the supporting records, not merely a count of statements. If it is false, check what was cut. A layout might preserve more evidence than another. Unfit variants are reported as unavailable, never disguised as successful files.
 
-The agent can request `career_designs` with `id`, optional `monochrome` and an optional `trial` object. This creates a private preview folder and returns relative handles, not the PDF bytes. Each gallery is a separate snapshot, **not** an accepted dossier; remove old galleries separately. In Studio, open a permitted role → **Compare layouts**. The thumbnails come from those actual PDF drawing rules, not HTML imitations. Enlarge a preview, compare the cuts, choose a profession or the default and select **Review layout preference**. Nothing changes in the saved profile until you approve the proposal in Decisions. A role-specific choice overrides the default. Refresh the final folder after approval.
+The agent can request `career_designs` with `id`, optional `monochrome` and an optional `trial` object. This creates a private preview folder and returns relative handles, not the PDF bytes. Each gallery is a separate snapshot, **not** an accepted dossier; remove old galleries separately.
 
 ### Try a style before remembering it
 
@@ -29,7 +35,7 @@ sf designs JOB_ID --style editorial --entry-style inline --spacing compact --lis
 
 The analogous MCP input uses `{"id":"…","trial":{"style":"editorial","entryStyle":"inline","spacing":"compact","list":"dash"}}`. Allowed trial settings are `style`, `entryStyle`, `spacing`, `list`, `paper`, `inspiration` and `color`. The CLI uses `--entry-style`. The `--monochrome` flag overrides the trial accent. Content, voice, link visibility and fact selection cannot be changed by these settings. Space constraints can still change what fits.
 
-In Studio, **Fine-tune this page** redraws the selected preview first, then the others. A late preview cannot overwrite a more recent choice. If a different layout keeps more supporting statements with fewer space cuts and no increase in the gap count or loss in link count, the preview can point to it. Compare the actual examples, not just totals. **Reset adjustments** restores the saved typography and spacing without changing the currently selected layout. Closing discards the trial. The review action proposes the chosen layout plus the changed settings only.
+Compare the actual examples, not just totals. Check whether an alternative layout preserves more evidence without introducing gaps, losing links or making the page harder to read. A trial does not change the saved profile.
 
 ## How it composes a page
 
@@ -78,7 +84,7 @@ Set approved defaults under `preferences` and patches under `byRole`. The follow
 - `sectionOrder` specifies a non-repeating prefix of typed section keys; remaining visible sections follow. `order` is a simpler lead choice. `hide` excludes IDs; `avoid` excludes terms and destinations. The global restrictions survive a role override. `prioritize` raises relevant approved IDs, but does not authorize private claims or waive the one-page limit. `maxBullets` still applies.
 - `style` selects `technical`, `classic` or `editorial` typography. `entryStyle` selects `stacked`, `inline` when space allows, or `byline`. The Timeline date gutter wins over an inline date. `spacing` can be `relaxed` or `compact`. These settings also accept `auto`. Lists can use `bullet`, `dash` or `numbered`. Paper defaults to A4 for FR and GB, Letter otherwise, with explicit overrides.
 - `sf intake reference.pdf` can recognize recurring list markers, paper size and certain layouts from first-page geometry. `sf taste reference.pdf --role research` proposes just the visual changes in that workspace. Use a text PDF the person deliberately chose. A centered heading alone is insufficient. Ambiguous references may yield only paper and list cues, or none at all. No automatic approval, identity import, graphic copying or color inference. Use `sf proposals` to inspect and `sf review ID accept --confirm` only after review.
-- To restore adaptive behavior in a saved role, set the relevant preference back to `auto`. Choose a default via Studio or a reviewed `preferences` proposal. For an approved school or employer accent, use a `theme` proposal or the profile's `themes` array:
+- To restore adaptive behavior in a saved role, set the relevant preference back to `auto`. Choose a default via a reviewed `preferences` proposal. For an approved school or employer accent, use a `theme` proposal or the profile's `themes` array:
 
 ```json
 [

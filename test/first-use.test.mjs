@@ -459,7 +459,7 @@ test('in-chat kits require a single explicit bound connection; rechecks prevent 
   const kit = await setupClient('claude', join(dir, 'client folder'), home, options);
   assert(kit.checked.inChat && kit.checked.onboarding);
   assert.equal(kit.checked.prompts, 3);
-  assert.equal(kit.checked.tools, 29);
+  assert.equal(kit.checked.tools, 30);
   assert.match(readFileSync(join(kit.folder, 'CONNECT.md'), 'utf8'), /stay|conversation/i);
   await assert.rejects(checkInstall('claude', kit.folder, home), /configuration changed/);
   const checked = await checkInstall('claude', kit.folder, home, true);
@@ -639,4 +639,61 @@ test('in-chat kits reject an altered onboarding guide even with a matching edite
   writeFileSync(record, JSON.stringify(check));
   await assert.rejects(checkInstall('codex', kit.folder, home, true), /guide differs/);
   assert(!inspect(home, (db) => db.get('intake')));
+});
+
+test('guided agent stays on the same tag from activation to a reviewed posting, memory and resume without another interface', async (t) => {
+  const home = fresh(t);
+  const handle = ({ requestedSchema: { properties } }) => {
+    if (properties.choice)
+      return choose(
+        properties.choice.enum.at(-1) === 'Discard this draft'
+          ? properties.choice.enum.find((c) => ['Continue', 'Activate this local profile'].includes(c))
+          : properties.choice.enum.at(-1)
+      );
+    if (properties.checked)
+      return {
+        action: 'accept',
+        content: {
+          company: 'Test Cargo',
+          title: 'Backend Engineer',
+          location: 'Austin, TX',
+          url: 'https://careers.example.org/job/4301',
+          description: 'Build reliable services. Required: Python, PostgreSQL and REST APIs.',
+          checked: 'Yes',
+        },
+      };
+    return { action: 'cancel' };
+  };
+  const { call, forms, launch, tools } = await connect(t, home, handle);
+  const initial = await call('capabilities');
+  assert.equal(initial.personalReview.status, 'awaiting-profile');
+  assert((await tools()).includes('career_review'));
+  await call('review', { kind: 'websites' }, true);
+  assert.equal(forms.length, 0);
+  await call('onboard', { profile: sample(), policy: { level: 1 } });
+  assert.equal((await call('review_setup')).initialized, true);
+  const active = await call('capabilities');
+  assert.equal(active.personalReview.status, 'available');
+  assert.equal(active.workspaceTag, initial.workspaceTag);
+  assert(!active.allowImport && !active.execution.submitsDirectly);
+  const proposed = await call('suggest', {
+    proposal: { source: 'other', kind: 'preferences', changes: { layout: 'timeline' } },
+  });
+  const changed = await call('review', { kind: 'proposals', ids: [proposed.id] });
+  assert.equal(changed.status, 'accepted');
+  const role = await call('review', { kind: 'posting' });
+  assert.equal(role.saved, 1);
+  const reopened = await connect(t, home, handle, { launch, name: 'claude' });
+  assert.equal((await reopened.call('capabilities')).workspaceTag, active.workspaceTag);
+  assert.equal((await reopened.call('memory')).pending.length, 0);
+  assert.equal((await reopened.call('memory')).preferences.layout, 'timeline');
+  assert.equal((await reopened.call('inspect', { id: role.id })).company, 'Test Cargo');
+  const cv = await reopened.call('resume', { id: role.id });
+  assert.equal(cv.pages, 1);
+  assert.equal(cv.style.layout, 'timeline');
+  assert.equal(
+    forms.filter((f) => /Open this review/.test(f.requestedSchema.properties.choice?.title)).length,
+    2
+  );
+  assert.ok(forms.every((f) => f.message.length < 4200 && !f.message.includes('Studio')));
 });

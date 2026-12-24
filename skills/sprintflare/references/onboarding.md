@@ -31,4 +31,6 @@ If a resume and goal are already present, summarize the proposed scope and ask o
 - `discarded`: do not recreate the draft automatically. Ask what should change.
 - `active`: verify `initialized` and the same tag with `career_capabilities`, then read `career_context`. State what is ready and what still requires permission. An optional, separately configured `career_review_history` is for a selected first campaign only. Do not treat profile activation as consent to import, search, use accounts or apply.
 
+After activation and any history decision, follow `personalReview.status`. Offer the native `career_review` workflow for requested changes. Never use setup approval to authorize later decisions.
+
 End with one useful next example: “Compare these two roles with my profile. Explain any gaps. Do not send anything.”

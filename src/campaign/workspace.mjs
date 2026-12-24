@@ -87,7 +87,7 @@ export class Workspace {
     const person = candidate(profile),
       config = criteria(policy);
     return this.db.write('profile.confirm', () => {
-      assert(!this.db.get('onboarding'), 'Review the first-use draft in Studio or choose another directory.');
+      assert(!this.db.get('onboarding'), 'Review the first-use draft in your trusted client. Do not reinitialize it.');
       assert(!this.db.get('demo'), 'Use a new private workspace for real data. This one is an example.');
       const prior = this.db.get('profile');
       assert(

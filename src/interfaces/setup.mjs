@@ -122,6 +122,8 @@ async function probe(client, source, workspace, readOnly) {
         names.includes('career_onboard') === !workspace.initialized,
       'Incomplete protocol discovery.'
     );
+    assert(names.includes('career_review') === (inChat || args.includes('--personal-review')),
+      'Unexpected personal review permission.');
     assert(names.includes('career_review_setup') === (inChat && !workspace.initialized),
       'Unexpected in-chat review permission.');
     if (args.includes('--onboard')) {
@@ -182,14 +184,7 @@ async function probe(client, source, workspace, readOnly) {
   }
 }
 
-// Optional local command for the person operating the workspace.
-// Only for display. Server launches always use command + argv, never a shell.
-function studioCommand({ command, args }) {
-  const windows = process.platform === 'win32';
-  const quote = (part) => "'" + part.replaceAll("'", windows ? "''" : "'\"'\"'") + "'";
-  return (windows ? '& ' : '') + [command, args[0], 'studio', '--home', args[3]].map(quote).join(' ');
-}
-function guide(target, check, launch) {
+function guide(target, check) {
   const skill = target.skill + '/sprintflare';
   if (check.onboarding) return [
     '# Set up Sprintflare in ' + target.name,
@@ -206,6 +201,7 @@ function guide(target, check, launch) {
       ? 'Use career_review_setup for a requested review in a trusted client with native forms. The client sees the draft only after a separate personal choice. The agent cannot supply that choice. If the form is unavailable or cancelled, preserve the draft.'
       : 'This connection is draft-only. If the person wants to review in chat, offer to configure an in-chat kit for one trusted client with the same workspace. Do not upgrade access silently.',
     ...(check.historyReview ? ['A separate history review is available after activation. Import only on personal request and direct review.'] : []),
+    ...(check.inChat ? ['After activation check personalReview. On request, use career_review for grouped answers, suggestions, postings, links and campaign decisions. Only the person can approve in the client. Leave unsupported or cancelled decisions pending.'] : []),
     'Check initialization on this same workspace before continuing. If storage becomes unavailable, recheck the original connection when it returns. Never recreate or replace it.',
     '',
     '## Connection check',
@@ -236,22 +232,10 @@ function guide(target, check, launch) {
       (check.readOnly ? 'read-only access.' : 'local preparation access.'),
     '4. Try: “Use Sprintflare to compare two suitable roles, explain unresolved requirements and group questions. Do not send anything.”',
     '',
-    ...(!check.readOnly
-      ? [
-          '## Open Studio (optional)',
-          '',
-          'Run this in your own ' +
-            (process.platform === 'win32' ? 'PowerShell' : 'shell') +
-            ' window, not an agent session. Open the private link it prints. ' +
-            'Use Activity for work in progress and Decisions for questions. ' +
-            'Do not share the link. Press Ctrl+C to close Studio.',
-          '',
-          '~~~',
-          studioCommand(launch),
-          '~~~',
-          '',
-        ]
-      : []),
+    '## Review in the current agent',
+    '',
+    'Check career_capabilities, career_pending and career_memory. Only request a personal decision when authorized and available. Do not open a separate window, issue commands to the candidate or supply any approval. Leave unavailable reviews pending.',
+    '',
     '## What was checked',
     '',
     'The supplied command started a local MCP server. A protocol client saw ' +
@@ -285,7 +269,8 @@ function guide(target, check, launch) {
 export async function setupClient(client = 'all', destination, home, options = {}) {
   if (client !== 'all') targetFor(client);
   validateFlags(options);
-  assert(!options['in-chat'] || client !== 'all', 'Choose one trusted client for personal review.');
+  assert(!(options['in-chat'] || options['personal-review']) || client !== 'all', 'Choose one trusted client for personal review.');
+  if (options['personal-review']) assert(home, 'Choose a personal workspace.');
   if (options.onboard) beginOnboarding(home);
   const path = resolve(home || '.sprintflare/example');
   if (!home) {
@@ -302,7 +287,7 @@ export async function setupClient(client = 'all', destination, home, options = {
   }
   const workspace = bindWorkspace(path, !!options.onboard);
   assert(
-    !workspace.example || (!options.github && !options['host-memory'] && !options['allow-public'] && !options['allow-import']),
+    !workspace.example || (!options['personal-review'] && !options.github && !options['host-memory'] && !options['allow-public'] && !options['allow-import']),
     'Use a private workspace for discovery.'
   );
   const targets = client === 'all' ? Object.keys(clientTargets) : [client];
@@ -381,7 +366,7 @@ function writeKit(folder, { name: client, source, check }) {
       readSmall(join(root, 'skills', 'sprintflare', relative))
     );
   }
-  put('CONNECT.md', guide(target, check, generatedProcess(client, source)));
+  put('CONNECT.md', guide(target, check));
   atomicSave(join(folder, 'check.json'), JSON.stringify({ client, check, manifest }, null, 2) + '\n');
   return {
     client,

@@ -4,8 +4,8 @@ import { jobInput, normalize, listingLink } from '../discovery/jobs.mjs';
 import { archiveMatches } from '../discovery/history.mjs';
 import { campaign } from '../campaign/engine.mjs';
 
-// Personal Studio only. A public link is an identifier; never fetch it.
-// A host can stage an unverified lead but cannot reach this approval path.
+// Personal review only. A public link is an identifier; never fetch it.
+// Model arguments alone cannot approve a listing.
 const form = z.strictObject({
   id: z
     .string()
@@ -24,7 +24,7 @@ export function reviewable(job, item) {
     !job.warnings.length &&
     !!listingLink(job) &&
     job.status === 'unknown' &&
-    ['host-lead', 'studio', 'simplify-list', 'import'].includes(job.provider) &&
+    ['host-lead', 'studio', 'personal-review', 'simplify-list', 'import'].includes(job.provider) &&
     !item.archive &&
     !item.possibleDuplicate &&
     !['already-applied', 'verify-attempt', 'skip', 'quarantine'].includes(item.status) &&
@@ -32,7 +32,7 @@ export function reviewable(job, item) {
   );
 }
 
-export function reviewPosting(w, state, batch, input, save) {
+export function reviewPosting(w, state, batch, input, save, provider = 'studio') {
   assert(
     !state.demo && state.revision === input.revision,
     'Use a current personal workspace for postings.'
@@ -61,7 +61,7 @@ export function reviewPosting(w, state, batch, input, save) {
   const at = now();
   const job = normalize(
     { ...preserved, ...values, status: checkedOpen ? 'open' : 'unknown' },
-    { provider: 'studio', seenAt: at }
+    { provider, seenAt: at }
   );
   assert(
     !job.warnings.length,
@@ -71,7 +71,7 @@ export function reviewPosting(w, state, batch, input, save) {
     'This public link loses the posting identifier. Use an exact public posting link instead.');
   assert(
     id || !state.jobs.some((j) => j.id === job.id),
-    'This link is already in Opportunities. Find the existing role instead.'
+    'This link is already in the campaign. Find the existing role instead.'
   );
   const day = at.slice(0, 10);
   assert(day === state.at.slice(0, 10), 'The day changed. Check the posting again.');

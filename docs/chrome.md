@@ -7,7 +7,7 @@ The default MCP server cannot sign in or apply. A separate, opt-in extension let
 1. Use a durable, trusted local engine and a private personal workspace. If using the private npx installer, see the optional argument array in installation.json. From source: `node bin/sprintflare.mjs chrome-kit "/absolute/new/folder" --home "/absolute/existing/workspace"`. It only creates files. No system, host, browser or trust settings are changed.
 2. Read the generated CONNECT.md. The person must review the launcher, extension, permissions, code and client before loading anything. Install only where allowed, on a trusted machine. The launcher depends on this exact runtime, engine location, workspace and extension ID. The key in the manifest is public. An extension ID and a local challenge do not protect against a hostile local process with the same user's privileges.
 3. Follow the kit's Google Chrome instructions. Use the same kit in each participating profile, never a copy supplied by a website. Do not replace a different native host. Check the displayed extension ID and allowed origin. There is no network listener, wildcard site permission, cookies permission, background worker or password store.
-4. Personally approve your candidate in Studio. Reconnect your bound writable MCP client after first use. Check `career_capabilities.execution.chromeReview`. It indicates local queuing only, not successful extension registration or permission to act.
+4. Review and activate your profile personally with `career_review_setup` in the trusted client. Refresh its tool list after activation. Check `career_capabilities.execution.chromeReview`. It indicates local queuing only, not successful extension registration or permission to act.
 
 ## Find the right account
 

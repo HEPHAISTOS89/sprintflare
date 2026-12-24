@@ -239,7 +239,7 @@ test('first campaign stays separate until both the exact profile and history are
     listings: [row], workspace: w.db.workspaceId, profileHash: hash(input.profile),
     events: [{ id, version, document: '3'.repeat(64), observedAt: '2024-12-01T01:02:03Z', seq: 1, kind: 'portal-receipt' }],
   };
-  assert.match(local(home, ['doctor', '--handoff', 'ignored'], false), /studio/);
+  assert.match(local(home, ['doctor', '--handoff', 'ignored'], false), /supported personal review connection/);
   const s = await serveStudio(w, { handoff });
   t.after(() => s.close());
   const { hash: token, origin } = new URL(s.url);

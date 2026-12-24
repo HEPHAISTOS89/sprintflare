@@ -74,7 +74,9 @@ test('a single setup checks nine client launch shapes in a clean directory witho
   const tags = new Set();
   for (const { client, configuration } of r.kits) {
     assert.equal(configuration, paths[client]);
-    assert.match(readFileSync(join(r.folder, client, 'CONNECT.md'), 'utf8'), /Open Studio \(optional\)/);
+    const instructions = readFileSync(join(r.folder, client, 'CONNECT.md'), 'utf8');
+    assert.doesNotMatch(instructions,/studio/i);
+    assert.match(instructions,/Review in the current agent/);
     const kit = join(r.folder, client),
       file = join(kit, configuration),
       source = readFileSync(file, 'utf8');
@@ -483,4 +485,36 @@ test('GitHub configuration works for each bound personal launcher and is refused
   assert.equal(draft.checked.githubProjects, 1);
   assert.equal(draft.checked.memorySources, 1);
   assert(!draft.checked.publicReaders.includes('career_github'));
+});
+
+test('agent-only front door: installer, README, Skills and kits do not refer a candidate to another interface', async (t) => {
+  for (const path of [
+    'README.md',
+    'docs/install.md',
+    'docs/workflows.md',
+    'docs/evidence.md',
+    'docs/resumes.md',
+    'docs/chrome.md',
+    'skills/sprintflare/SKILL.md',
+    ...['campaign', 'exceptions', 'onboarding', 'writing'].map(
+      (f) => 'skills/sprintflare/references/' + f + '.md'
+    ),
+  ])
+    assert.doesNotMatch(
+      readFileSync(join(root, path), 'utf8'),
+      /\bstudio\b|npm run preview|localhost:/i,
+      path
+    );
+  assert.ok(existsSync(join(root, 'src/interfaces/studio.mjs')));
+  const { home, dir } = setup(t);
+  for (const options of [{ 'read-only': true, bind: true }, { onboard: true, bind: true }, {}])
+    assert.throws(() => clientConfig('json', home, { ...options, 'personal-review': true }));
+  const r = local(dir, 'setup', 'codex', join(dir, 'Bound kit'), '--home', home, '--personal-review');
+  assert.ok(r.checked.localWrites.includes('career_review'));
+  assert.ok(!r.checked.localWrites.includes('career_ask'));
+  assert.doesNotMatch(readFileSync(join(r.folder, 'CONNECT.md'), 'utf8'), /studio/i);
+  assert.match(
+    failed(dir, 'setup', 'all', join(dir, 'no'), '--home', home, '--personal-review'),
+    /one trusted/
+  );
 });

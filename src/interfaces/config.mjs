@@ -62,6 +62,7 @@ export function validateFlags(options) {
       ![
         'read-only',
         'inline-review',
+        'personal-review',
         'allow-import',
         'allow-refresh',
         'allow-public',
@@ -79,6 +80,7 @@ export function validateFlags(options) {
     assert(
       ![
         'inline-review',
+        'personal-review',
         'allow-import',
         'allow-refresh',
         'allow-public',
@@ -116,6 +118,10 @@ export function launchConfig(client, command, args, options) {
     args.push('--onboard');
     if (options['in-chat'] === true) args.push('--in-chat');
     if (options.handoff) args.push('--handoff', literal(resolve(options.handoff)));
+  }
+  if (options['personal-review'] === true) {
+    assert(options.bind === true, 'Personal review requires a bound workspace.');
+    args.push('--personal-review');
   }
   if (options['read-only'] === true) args.push('--read-only');
   for (const flag of [
