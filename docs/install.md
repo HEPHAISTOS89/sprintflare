@@ -1,6 +1,6 @@
-# Set up Sprintflare inside Claude Code or Codex
+# Project-only setup for Claude Code or Codex
 
-**For the candidate:** use the [one-message install](../README.md#get-started). Your assistant handles the technical steps below. You choose what to share, whether to connect this folder and whether to activate the draft. Stay in your own chat. No separate Sprintflare app, subscription or developer key.
+Use the [native plugin](plugins.md) for the default [one-message install](../README.md#get-started). This guide is the alternative **without a plugin registration**. Ask your assistant for a project-only connection. Do not use both routes in the same client. You choose what to share, whether to connect this folder and whether to activate the draft. Stay in your own chat. No separate Sprintflare app, subscription or developer key.
 
 ## Runbook for the installing agent
 
@@ -32,7 +32,7 @@ npm --silent --ignore-scripts start -- --project "/absolute/chat-folder" --confi
 | [Claude Code](https://code.claude.com/docs/en/mcp) | `.mcp.json` and `.claude/skills/sprintflare/` | Project and server approval |
 | [Codex](https://developers.openai.com/codex/mcp/) | `.codex/config.toml` and `.agents/skills/sprintflare/` | Project trust and tool permissions |
 
-This is a local Skill + MCP integration, not a marketplace install. No global registration or auto-approval. The runtime, workspace and checked reference kit stay under `~/.sprintflare-private`. The project contains no candidate database. The connection points to the installed Node executable and engine, not the temporary checkout. Do not share or commit the project files.
+This project-only option installs a Skill + MCP connection, not a plugin. No global registration or auto-approval. The runtime, workspace and checked reference kit stay under `~/.sprintflare-private`. The project contains no candidate database. The connection points to the installed Node executable and engine, not the temporary checkout. Do not share or commit the project files.
 
 - **Nonempty or conflicting folder?** Leave it alone. If the person wants a separate private project, omit `--project` and `--confirm` to use the verified stand-alone kit, e.g. `npm --silent --ignore-scripts start -- claude`. The result's `open` folder is the project to open. Never use a second workspace as a workaround.
 - **Existing matching project?** A repeat run against the same exact installation rechecks files without replacing settings. `project.reused` describes the project copy; `resumed` describes the runtime. The initial receipt is not live status.
@@ -80,7 +80,7 @@ The command prints the file path, file count and SHA-256. From the checkout run 
 npm run verify:installer -- "/private/output/sprintflare-installer-0.1.0.tgz" "EXPECTED_SHA256"
 ~~~
 
-This tests a clean temporary installation, collision handling, nine kits, project attachment in a disposable Claude Code folder, guided first use, cancellation, resumption, activation, a fictional job and a checked one-page PDF, missing storage and runtime drift. No actual personal settings change or employer visit. To run source checks use the full checkout, not the slim installed runtime.
+This tests a clean temporary installation, collision handling, nine kits, project attachment in a disposable Claude Code folder, guided first use, cancellation, resumption, activation, a fictional job and a checked one-page PDF, missing storage, runtime drift and a second native client catalog sharing the same profile. No actual personal settings change or employer visit. To run source checks use the full checkout, not the slim installed runtime.
 
 ## Optional Chrome routing
 

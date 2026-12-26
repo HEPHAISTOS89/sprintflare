@@ -1,0 +1,12 @@
+{
+  "name": "sprintflare-private",
+  "interface": { "displayName": "Sprintflare · Private" },
+  "plugins": [
+    {
+      "name": "sprintflare",
+      "source": { "source": "local", "path": "./plugins/sprintflare" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

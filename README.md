@@ -18,24 +18,23 @@ and how your one-page resume changes from one role to the next.
 In **Claude Code** or **Codex**, open a new, empty folder on your Mac, outside any Git repository. Paste this message into the chat:
 
 ```text
-Install Sprintflare from
-HEPHAISTOS89/sprintflare
-on GitHub. Use docs/install.md
-and check my existing setup.
-Ask before connecting this
-folder. Don't change global
-settings or apply for me.
+Install the Sprintflare plugin
+from HEPHAISTOS89/sprintflare
+on GitHub via docs/plugins.md.
+Check my existing setup.
+Ask before changing settings.
+Don't apply for me.
 ```
 
-Your assistant checks access to the [private repo](https://github.com/HEPHAISTOS89/sprintflare), [Node.js](https://nodejs.org/) 24.14+ and npm, then asks you to approve the connection. No Sprintflare account or terminal commands to copy.
+Your assistant checks the [private repo](https://github.com/HEPHAISTOS89/sprintflare), Node.js 24.14+, npm and your client. With your permission, it installs the [native plugin](docs/plugins.md). No Sprintflare account or terminal commands to copy.
+
+**Claude Code** enables it for this folder. **Codex** adds it to your user settings, but the server opens your profile only when launched from this folder. Prefer not to change user settings? Ask for the [project-only setup](docs/install.md).
 
 **Already installed, or asked to reopen the folder?** In the same folder, say `Continue my Sprintflare setup`. Your assistant checks for a saved draft instead of starting over.
 
 ## Prompts
 
-Use your own words, or start a message with the shortcut for your agent:
-
-**[Claude Code](https://code.claude.com/docs/en/skills)** `/sprintflare` &nbsp; · &nbsp; **[Codex CLI or IDE](https://developers.openai.com/codex/skills/)** `$sprintflare`
+Use your own words. To select the plugin explicitly, look for `sprintflare:sprintflare` in your agent's Skills.
 
 ### Make your first resume
 
@@ -142,14 +141,14 @@ Want a different look? Ask **“Show me other layouts for this role.”** Compar
 
 ## How it works
 
-You stay in your agent. The **Skill** guides the conversation. The **MCP server** connects it to tools on your machine. The **local engine** saves reviewed facts, compares roles and checks the rendered PDF. Reconnect to the same workspace to keep your history.
+You stay in your agent. The **plugin** brings two things into the chat. The **Skill** guides the conversation. The **MCP server** connects it to tools on your machine. The **local engine** saves reviewed facts, compares roles and checks the rendered PDF. Reconnect to the same workspace to keep your history.
 
 - **You apply.** This installation doesn't sign in, read mail or submit applications. A match score is not a hiring probability.
 - **You approve changes.** If your client can't show the review form, the draft stays pending. A chat “yes” cannot activate it.
 - **Sprintflare saves your profile locally, not in an encrypted vault.** Your assistant may process shared material online and may have its own costs. Never share passwords, keys or verification codes. [Privacy details](docs/behavior.md#data-boundary)
 - **English works best.** Other languages may miss requirements. Resume section titles are in English.
 
-[Installation and npx](docs/install.md) · [Other clients](docs/hosts.md) · [Architecture](docs/architecture.md) · [Testing](docs/verification.md) · [V1 limits](docs/release-v1.md)
+[Native plugins](docs/plugins.md) · [MCP and npx](docs/install.md) · [Other clients](docs/hosts.md) · [Architecture](docs/architecture.md) · [Testing](docs/verification.md) · [V1 limits](docs/release-v1.md)
 
 **Testing the beta?** [Report a problem](https://github.com/HEPHAISTOS89/sprintflare/issues) with your client, the step and what you expected. Leave out your resume, personal details and private paths.
 

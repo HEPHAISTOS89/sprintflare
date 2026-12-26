@@ -1,6 +1,6 @@
 // Make a private npx archive without publishing or embedding node_modules.
-import { chmodSync, copyFileSync, constants, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { chmodSync, copyFileSync, constants, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { root } from '../src/common/safety.mjs';
@@ -12,16 +12,27 @@ const { version, files: entries } = payload;
 const stage = mkdtempSync(join(tmpdir(), 'sprintflare-bundle-'));
 try {
   const metadata = { name: 'sprintflare-installer', private: true, version, license: 'MIT',
-    type: 'module', engines: { node: '>=24.14.0' }, bin: { sprintflare: 'agent-install.mjs' } };
+    type: 'module', engines: { node: '>=24.14.0' }, bin: { sprintflare: 'scripts/agent-install.mjs' } };
   writeFileSync(join(stage, 'package.json'), JSON.stringify(metadata));
   writeFileSync(join(stage, 'release.json'), JSON.stringify(payload));
-  for (const f of ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'scripts/agent-install.mjs', 'scripts/project-install.mjs'])
-    copyFileSync(join(root, f), join(stage, basename(f)));
-  // Git preserves the executable bit, not the original read mask. Normalize
-  // only these public distribution files, inside the private temporary tree.
-  for (const file of ['package.json', 'release.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'agent-install.mjs', 'project-install.mjs'])
-    chmodSync(join(stage, file), file === 'agent-install.mjs' ? 0o755 : 0o644);
-  const { filename, integrity } = pack(stage);
+  // Preserve relative imports and the native manifests. No generated local
+  // launch file, workspace ID, client path or host settings enter this archive.
+  const packaged = [
+    'LICENSE', 'THIRD_PARTY_NOTICES.md', 'scripts/agent-install.mjs', 'scripts/project-install.mjs',
+    'scripts/native-plugin.mjs', 'scripts/register-plugin.mjs', 'src/interfaces/plugin-scope.mjs',
+    'src/interfaces/targets.mjs',
+    'plugins/claude/.claude-plugin/plugin.json', 'plugins/codex/.codex-plugin/plugin.json',
+    'plugins/README.md', 'plugins/icon.png', 'plugins/marketplaces/claude.json', 'plugins/marketplaces/codex.json',
+  ];
+  for (const f of packaged) {
+    mkdirSync(dirname(join(stage, f)), { recursive: true });
+    copyFileSync(join(root, f), join(stage, f));
+  }
+  for (const file of ['package.json', 'release.json', ...packaged])
+    chmodSync(join(stage, file), file === 'scripts/agent-install.mjs' ? 0o755 : 0o644);
+  const { filename, integrity, files } = pack(stage);
+  if (files.length !== packaged.length + 2 || packaged.some(p => !files.some(f => f.path === p)))
+    throw Error('Installer components missing or unexpected.');
   const output = join(destination, filename);
   copyFileSync(join(stage, filename), output, constants.COPYFILE_EXCL);
   console.log(JSON.stringify({ output, integrity, files: entries.length,

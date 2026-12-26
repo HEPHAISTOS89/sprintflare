@@ -1,4 +1,4 @@
 interface:
   display_name: "Sprintflare"
   short_description: "Set up here, review roles and tailor a one-page CV"
-  default_prompt: "Use $sprintflare to check my setup here. Tell me what to share with one example. Resume my existing draft or help me create one. Let me review it in this client. Do not apply."
+  default_prompt: "Use Sprintflare to check my setup here. Tell me what to share with one example. Resume my existing draft or help me create one. Let me review it in this client. Do not apply."

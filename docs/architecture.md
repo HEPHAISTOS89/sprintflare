@@ -24,6 +24,8 @@ One host can perform all nine roles. These are responsibilities, **not** nine mo
 
 ## Runtime boundaries
 
+[Native plugins](plugins.md) are adapters, not new engines. A trusted installer produces one private marketplace per client. With explicit registration permission the selected client's own CLI installs the shared Skill and an MCP launch entry. It checks the installed files against the staged catalog. The engine and workspace live outside plugin caches. Before opening that workspace, the server checks its launch folder; a mismatched folder gets only a disconnected status. A project-only kit or a CLI remains an alternative.
+
 ```text
 Host agent + optional Skill   CLI                         Local Studio
          │ MCP stdio          │                         loopback + token

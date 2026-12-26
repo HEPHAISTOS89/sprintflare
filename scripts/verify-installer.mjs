@@ -161,6 +161,35 @@ try {
   const active = run(guided);
   assert(active.resumed && active.agent.state === 'active');
   assert.equal(active.verification.workspaceTag, first.verification.workspaceTag);
+  // A second client can be prepared on the exact same release and binding.
+  // The archive test never invokes the computer's real plugin managers.
+  const search = join(tmp, 'Private job search');
+  mkdirSync(search, { mode: 0o700 });
+  const plugin = [...runner.slice(0, -1), 'start', 'codex', '--plugin', search];
+  const preflight = run([...plugin, '--dry-run']);
+  assert(preflight.plugin.sharedInstallation && !preflight.plugin.registrationRequested);
+  assert(!existsSync(preflight.plugin.catalog));
+  const database = hash(readFileSync(db));
+  const staged = run([...plugin, '--confirm']);
+  assert(staged.plugin.folderBound && !staged.plugin.registrationPerformed && !staged.hostSettingsChanged);
+  assert.equal(staged.kitClient, 'claude');
+  assert.equal(staged.verification.workspaceTag, active.verification.workspaceTag);
+  assert.equal(staged.agent.state, 'active');
+  const pkg = join(staged.plugin.catalog, 'plugins/sprintflare');
+  const manifest = JSON.parse(readFileSync(join(pkg, '.codex-plugin/plugin.json')));
+  assert.equal(manifest.version, staged.version);
+  const servers = readFileSync(join(pkg, 'servers.json'));
+  assert.equal(hash(servers), staged.verification.clients[0].nativeDigest);
+  assert(!existsSync(join(search, '.codex')));
+  const repeated = run([...plugin, '--confirm']);
+  assert(repeated.plugin.reused && !repeated.hostSettingsChanged);
+  assert.equal(hash(readFileSync(db)), database);
+  const target = join(pkg, 'hooks');
+  mkdirSync(target);
+  writeFileSync(join(target, 'hooks.json'), '{}');
+  const additional = spawnSync(process.execPath, [...plugin, '--dry-run'], options);
+  assert(additional.status === 1 && additional.stderr.includes('catalog differs'));
+  assert.equal(hash(readFileSync(db)), database);
   const packageFile = join(root, 'engine/node_modules/zod/package.json');
   writeFileSync(packageFile, readFileSync(packageFile, 'utf8') + ' ');
   const tamper = spawnSync(process.execPath, guided, options);
@@ -168,6 +197,7 @@ try {
   console.log(JSON.stringify({ guided: true, sessionDetection: true, disposableProjectLinked: true, firstResume: true, cancellationResumed: true, syntheticActivation: true, nativeCampaignReview: true,
     unavailableStoragePreserved: true, runtimeDriftRejected: true, dryRun: true, driftRejected: true, stagedChrome: stage, connections: report.verifiedConnections, restart: true, offline: true,
     overwriteRejected: true, typoRejected: true, tools: reload.checked.tools,
+    nativeCatalog: true, crossClientResume: true, pluginDriftRejected: true,
     personalSettingsChanged: false, hostRuntimeVerified: false }));
 } finally {
   rmSync(tmp, { recursive: true, force: true });

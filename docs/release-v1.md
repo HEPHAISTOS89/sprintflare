@@ -49,7 +49,7 @@ Scope: candidate-controlled research, local ranking, draft preparation and revie
 | G02 | PASS | Discoverable views, native feedback, absent tools, read-only grants and rejected inputs. | G01 G02; each approved optional |
 | G03 | PASS | Existing-client review and refusal in protocol harness, offline volume protection and no silent replacement. | agent setup treats declines; bound host closes idle; in-chat kits require; guided agent stays; agent personal review uses; agent-only front door |
 | G04 | PASS | Eight metrics with unknowns, labels, estimates and observed time separate. Same underlying progress object. | F05 G04; G01 G02 |
-| G05 | PARTIAL | Nine local launch shapes and packaged protocol exercised. [Two Mac CLI checks](verification.md#client-checks) are not proof of human approvals, all host UIs or other operating systems. | a single setup checks; each approved optional |
+| G05 | PARTIAL | Nine local launch shapes, two native plugin formats and packaged protocol exercised. [Two Mac CLI checks](verification.md#client-checks) are not proof of human approvals, all host UIs or other operating systems. | a single setup checks; each approved optional |
 | G06 | PASS | English install, examples, discovery, troubleshooting, Skill references and distribution allowlist. | the installed Skill and all |
 | H01 | PASS | Reproducible offline release suite including adverse inputs, occupations, countries and scoring cases. | malicious postings; D03 shared; host sources reject |
 | H02 | PASS | Five repeats per scale per scenario family. Wall, memory, replay, latency, answer and cost counters. No throughput claim for actual applications. | mixed synthetic campaign; 300 deliberately equivalent |

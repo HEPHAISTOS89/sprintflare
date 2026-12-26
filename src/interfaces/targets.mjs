@@ -15,3 +15,8 @@ export const clientTargets = Object.freeze({
   opencode: { name: 'OpenCode v2', config: 'opencode.json', skill: '.opencode/skills' },
   json: { name: 'Compatible MCP host', config: 'mcp.json', skill: 'skills', manual: true },
 });
+
+export const skillFiles = Object.freeze([
+  'SKILL.md', 'agents/openai.yaml', 'references/onboarding.md', 'references/campaign.md',
+  'references/writing.md', 'references/exceptions.md',
+]);

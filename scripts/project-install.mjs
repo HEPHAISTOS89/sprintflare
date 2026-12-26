@@ -24,14 +24,14 @@ const inside = (root, path) => {
 const owned = info => process.platform === 'win32' ||
   (info.uid === process.getuid() && (info.mode & 0o022) === 0);
 
-function bytes(file) {
+export function connectionBytes(file) {
   const info = inspect(file);
   assert(info?.isFile() && info.nlink === 1 && owned(info) && info.size <= 1_000_000 &&
     realpathSync(file) === file, 'Missing or unsafe connection file. Preserve the original folder.');
   return readFileSync(file);
 }
 
-export function projectPlan(client, requested, out, files) {
+export function projectDirectory(client, requested, out) {
   assert(['claude', 'codex'].includes(client), 'In-place setup is only available for Claude Code and Codex.');
   assert(isAbsolute(requested) && !/[\x00-\x1f\x7f]/.test(requested), 'Choose an absolute project path.');
   const folder = realpathSync(requested);
@@ -44,6 +44,11 @@ export function projectPlan(client, requested, out, files) {
       'Use an empty private folder outside Git, package trees and client settings.');
     if (p === dirname(p)) break;
   }
+  return { folder, info };
+}
+
+export function projectPlan(client, requested, out, files) {
+  const { folder, info } = projectDirectory(client, requested, out);
   const [config, skills] = client === 'claude'
     ? ['.mcp.json', '.claude/skills/sprintflare'] : ['.codex/config.toml', '.agents/skills/sprintflare'];
   const prefix = 'skills/sprintflare/';
@@ -58,13 +63,13 @@ export function projectPlan(client, requested, out, files) {
     // Detect a mismatched binding even on a read-only preflight. Repeat
     // after the kit's independent runtime check, in case either copy changed.
     for (const file of copies)
-      assert(bytes(join(folder, file)).equals(bytes(join(out, 'clients', file))),
+      assert(connectionBytes(join(folder, file)).equals(connectionBytes(join(out, 'clients', file))),
         'Project connection differs. No settings replaced.');
   }
   return {
     folder, config, skills, reuse,
     connect(kit) {
-      const source = copies.map(file => [file, bytes(join(kit, file))]);
+      const source = copies.map(file => [file, connectionBytes(join(kit, file))]);
       const now = inspect(folder);
       assert(now?.dev === info.dev && now.ino === info.ino && owned(now) && realpathSync(folder) === folder,
         'Project changed during setup. No settings replaced.');
@@ -85,7 +90,7 @@ export function projectPlan(client, requested, out, files) {
         }
       }
       for (const [file, data] of source)
-        assert(bytes(join(folder, file)).equals(data), 'Project connection differs. No settings replaced.');
+        assert(connectionBytes(join(folder, file)).equals(data), 'Project connection differs. No settings replaced.');
       return { folder, config, skills, reused: reuse, verifiedFiles: copies.length, trustChanged: false };
     },
   };

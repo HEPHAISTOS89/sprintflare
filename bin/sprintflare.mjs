@@ -132,6 +132,8 @@ const help = [
 const options = Object.fromEntries([
   ...[
     'workspace-id',
+    'plugin-scope',
+    'plugin-folder',
     'role',
     'style',
     'entry-style',
@@ -244,6 +246,15 @@ async function main() {
   if (v['read-only'])
     assert(['config', 'setup', 'mcp'].includes(command), 'Use --read-only with config, setup or mcp.');
   if (command === 'mcp') validateFlags(v);
+  if (v['plugin-folder'] !== undefined)
+    assert(command === 'check-install' && v['plugin-folder'] && v['in-chat'] && !v.handoff &&
+      ['codex', 'claude'].includes(a), 'A native plugin check needs one trusted local client.');
+  if (v['plugin-scope'] !== undefined) {
+    assert(command === 'mcp' && v['in-chat'] && v.onboard && !v.handoff &&
+      /^[a-f0-9]{64}$/.test(v['plugin-scope']), 'A native plugin requires a bound first-use connection.');
+    const { matchesPluginScope, disconnectedPlugin } = await import('../src/interfaces/plugin-scope.mjs');
+    if (!matchesPluginScope(v['plugin-scope'])) return disconnectedPlugin();
+  }
   if(command==='catalog')return print(catalog({query:v.query,limit:integer(v.limit,10),offset:integer(v.offset,0)}));
   if (command === 'chrome-kit') {
     assert(a && !b && v.home, 'Use chrome-kit NEW_DIRECTORY --home DIR.');
@@ -268,7 +279,7 @@ async function main() {
   if (command === 'check-install') {
     assert(a && b && v.home, 'Use check-install CLIENT|all KIT_DIR --home DIR.');
     const { checkInstall } = await import('../src/interfaces/setup.mjs');
-    return print(await checkInstall(a, b, v.home, !!v['in-chat'], v.handoff));
+    return print(await checkInstall(a, b, v.home, !!v['in-chat'], v.handoff, v['plugin-folder']));
   }
   if (command === 'setup') {
     const { setupClient } = await import('../src/interfaces/setup.mjs');

@@ -493,6 +493,8 @@ test('agent-only front door: installer, README, Skills and kits do not refer a c
   for (const path of [
     'README.md',
     'docs/install.md',
+    'docs/plugins.md',
+    'plugins/README.md',
     'docs/workflows.md',
     'docs/evidence.md',
     'docs/resumes.md',

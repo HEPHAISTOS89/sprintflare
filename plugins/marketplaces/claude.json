@@ -1,0 +1,12 @@
+{
+  "name": "sprintflare-private",
+  "owner": { "name": "Sprintflare" },
+  "metadata": { "description": "Local job search and resume tools for Claude Code." },
+  "plugins": [
+    {
+      "name": "sprintflare",
+      "source": "./plugins/sprintflare",
+      "description": "Compare jobs and tailor a verified one-page resume in Claude Code."
+    }
+  ]
+}

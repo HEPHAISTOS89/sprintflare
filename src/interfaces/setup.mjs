@@ -6,7 +6,10 @@ import { assert, root, within, privateDir, readSmall, atomicSave, hash } from '.
 import { Workspace } from '../campaign/workspace.mjs';
 import { beginOnboarding } from '../profile/onboarding.mjs';
 import { schemaNames } from './schemas.mjs';
+import { skillFiles } from './targets.mjs';
 import { launchConfig, clientConfig, clientTargets, targetFor, bindWorkspace, validateFlags } from './config.mjs';
+
+export { skillFiles };
 
 // Parse only the value just generated in this process. Never take an
 // arbitrary executable, snippet, environment or user-supplied config file.
@@ -30,7 +33,7 @@ function generatedProcess(client, source) {
   const { command, args } = (client === 'vscode' ? parsed.servers : parsed.mcpServers).sprintflare;
   return { command, args };
 }
-async function probe(client, source, workspace, readOnly) {
+async function probe(client, source, workspace, readOnly, cwd) {
   const { command, args } = generatedProcess(client, source);
   assert(
     command === process.execPath &&
@@ -42,6 +45,7 @@ async function probe(client, source, workspace, readOnly) {
   );
   const connection = new Client({ name: 'sprintflare-installer', version: '0.1.0' });
   const transport = new StdioClientTransport({
+    cwd,
     command,
     args,
     stderr: 'pipe',
@@ -385,15 +389,10 @@ function writeKit(folder, { name: client, source, check }) {
   };
 }
 
-export const skillFiles = [
-  'SKILL.md', 'agents/openai.yaml', 'references/onboarding.md', 'references/campaign.md',
-  'references/writing.md', 'references/exceptions.md',
-];
-
 // A recheck must never execute a command, read an arbitrary path or enable
 // discovery from an editable kit. Regenerate each expected first-use entry
 // from this trusted runtime and the selected local workspace instead.
-export async function checkInstall(client, folder, home, inChat = false, handoff) {
+export async function checkInstall(client, folder, home, inChat = false, handoff, pluginFolder) {
   validateFlags({ onboard: true, 'in-chat': inChat, handoff });
   assert(!inChat || client !== 'all', 'Choose one trusted client for personal review.');
   const targets = client === 'all' ? Object.keys(clientTargets) : [client];
@@ -444,10 +443,21 @@ export async function checkInstall(client, folder, home, inChat = false, handoff
       assert(hash(bytes(file)) === hash(readSmall(join(root, 'skills', 'sprintflare', relative))),
         name + ': installed Skill does not match the engine.');
     }
-    const check = await probe(name, expected, workspace, false);
+    // Probe the exact stdio command that the native package will carry.
+    // Reconstruct it from the verified binding, never from marketplace files.
+    let check, nativeDigest;
+    if (pluginFolder) {
+      assert(inChat && !handoff && ['codex', 'claude'].includes(client), 'Invalid plugin check.');
+      const { pluginScope } = await import('./plugin-scope.mjs');
+      const { command, args } = generatedProcess(name, expected);
+      args.push('--plugin-scope', pluginScope(pluginFolder));
+      const source = launchConfig('json', command, args, {}) + '\n';
+      check = await probe('json', source, workspace, false, pluginFolder);
+      nativeDigest = hash(source);
+    } else check = await probe(name, expected, workspace, false);
     assert(!check.publicReaders.length && !check.shareEvidence && !check.sharePostings,
       'First-use connection unexpectedly grants extra access.');
-    results.push({ client: name, project: dir, manualMerge: !!target.manual, skillFiles: skillFiles.length,
+    results.push({ client: name, project: dir, ...(nativeDigest && { nativeDigest }), manualMerge: !!target.manual, skillFiles: skillFiles.length,
       tools: check.tools, prompts: check.prompts, resources: check.resources, sampleRead: check.sampleRead });
   }
   return { workspaceTag: workspace.id.slice(0, 12), state: workspace.initialized ? 'active' :

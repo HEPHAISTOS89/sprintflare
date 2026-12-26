@@ -1,0 +1,27 @@
+{
+  "name": "sprintflare",
+  "version": "0.1.0",
+  "description": "Compare jobs, see gaps and tailor a one-page resume from facts you approve. Local preparation only.",
+  "author": { "name": "Sprintflare" },
+  "license": "MIT",
+  "keywords": ["jobs", "career", "resume", "internships"],
+  "skills": "./skills/",
+  "mcpServers": "./servers.json",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "Sprintflare",
+    "shortDescription": "Compare jobs and tailor your resume",
+    "longDescription": "Review your experience in chat, compare job postings and create a one-page PDF for each role. Your local workspace keeps your decisions. You submit the application.",
+    "developerName": "Sprintflare",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"],
+    "defaultPrompt": [
+      "Help me set up Sprintflare in this folder.",
+      "Compare my saved jobs and show me the gaps.",
+      "Tailor a one-page resume for a job I choose."
+    ],
+    "brandColor": "#FF693B",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png"
+  }
+}

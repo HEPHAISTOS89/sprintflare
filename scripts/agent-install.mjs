@@ -9,6 +9,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
+import { registerPlugin, checkHost } from './register-plugin.mjs';
+import { nativePlan } from './native-plugin.mjs';
 import { projectPlan, selectClient } from './project-install.mjs';
 
 const checksum = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -98,21 +100,26 @@ function handoff(state, client) {
 }
 
 function archive() {
-  return JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'release.json'), 'utf8'));
+  return JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'release.json'), 'utf8'));
 }
 
 export function install(argv, load = archive) {
   const [command, ...rest] = argv;
   const guided = command === 'start';
   const { positionals: params, values, tokens } = parseArgs({ args: rest, allowPositionals: true,
-    options: { 'chrome-kit': { type: 'boolean' }, project: { type: 'string' },
-      confirm: { type: 'boolean' }, 'dry-run': { type: 'boolean' } }, tokens: true });
-  const { project, confirm, 'chrome-kit': chrome, 'dry-run': dry } = values;
-  assert(tokens.filter(t => t.kind === 'option' && t.name === 'project').length <= 1,
+    options: { 'chrome-kit': { type: 'boolean' }, project: { type: 'string' }, plugin: { type: 'string' },
+      'register-with': { type: 'string' }, confirm: { type: 'boolean' }, 'dry-run': { type: 'boolean' } }, tokens: true });
+  const { project, plugin: native, confirm, 'chrome-kit': chrome, 'dry-run': dry } = values;
+  assert(tokens.filter(t => t.kind === 'option' && ['project', 'plugin'].includes(t.name)).length <= 1,
     'Choose a single project folder. Nothing installed.');
   assert(project === undefined || (guided && project && (dry || confirm)),
     'Use start --project ABSOLUTE_FOLDER with --dry-run first or --confirm after permission.');
-  assert(!confirm || (project && !dry), 'Confirmation is only for attaching a project.');
+  assert(native === undefined || (guided && native && (dry || confirm)),
+    'Use start --plugin ABSOLUTE_FOLDER with --dry-run first or --confirm after permission.');
+  const host = values['register-with'];
+  assert(host === undefined || (native && host && tokens.filter(t => t.name === 'register-with').length === 1),
+    'Native registration requires --plugin and one trusted CLI path.');
+  assert(!confirm || ((project || native) && !dry), 'Confirmation is only for attaching a project or preparing a plugin.');
   assert(!dry || guided, 'Use plan for a non-guided install.');
   const [client, destination, ...extra] = guided
     ? [selectClient(params[0]), params[1] ?? join(homedir(), '.sprintflare-private'), ...params.slice(2)]
@@ -123,7 +130,7 @@ export function install(argv, load = archive) {
   const [major, minor] = process.versions.node.split('.').map(Number);
   assert(major > 24 || (major === 24 && minor >= 14), 'Use Node 24.14 or newer.');
   assert(['install','plan','start'].includes(command) && !extra.length && destination,
-    'Use sprintflare start [CLIENT] [PRIVATE_DIRECTORY] [--project FOLDER --confirm] or plan|install [CLIENT|all] PRIVATE_DIRECTORY [--chrome-kit].');
+    'Use sprintflare start [CLIENT] [PRIVATE_DIRECTORY] [(--project|--plugin) FOLDER (--dry-run|--confirm)] [--register-with ABSOLUTE_CLI] or plan|install [CLIENT|all] PRIVATE_DIRECTORY [--chrome-kit].');
   assert(!chrome || supported, 'Chrome staging requires macOS or Linux. Omit --chrome-kit for the local engine.');
   const bundle = load();
   assert(client === 'all' || bundle.clients.includes(client), 'Unknown client. Choose ' + bundle.clients.join(', ') + ' or all.');
@@ -136,7 +143,6 @@ export function install(argv, load = archive) {
     assert(resolve(process.env.SPRINTFLARE_HOME) === workspace && existsSync(join(out, '.workspace-started')),
       'SPRINTFLARE_HOME already selects a workspace. Check that connection. Do not create a replacement.');
   }
-  const attach = project && projectPlan(client, project, out, bundle.files);
   const npm = process.env.npm_execpath;
   assert(npm && isAbsolute(npm) && basename(npm) === 'npm-cli.js', 'Run via npm start, npm exec or npx.');
   const targets = client === 'all' ? bundle.clients : [client];
@@ -155,17 +161,35 @@ export function install(argv, load = archive) {
   const marker = join(out, '.sprintflare-start.json');
   const enrolled = join(out, '.workspace-started');
   const receipt = join(out, 'installation.json');
-  const signature = JSON.stringify({ client, out, version: bundle.version, node: process.execPath,
-    release: checksum(JSON.stringify(bundle.files.map(f => [f.path, f.digest]))) });
+  const release = checksum(JSON.stringify(bundle.files.map(f => [f.path, f.digest])));
+  const signature = name => JSON.stringify({ client: name, out, version: bundle.version, node: process.execPath, release });
+  let kitClient = client;
   const returning = guided && existsSync(out);
   const write = (file, contents) => writeFileSync(file, contents, { flag: 'wx', mode: 0o600 });
   if (returning) {
-    assert(existsSync(marker) && privateFile(marker).toString() === signature,
+    const current = existsSync(marker) && privateFile(marker).toString();
+    // A second native client is a separate, explicit opt-in. Only share an
+    // already enrolled, verified installation; never rewrite the first kit.
+    if (native && existsSync(receipt) && existsSync(enrolled))
+      kitClient = ['claude', 'codex'].find(name => current === signature(name));
+    if (native && kitClient === client && existsSync(receipt)) {
+      assert(!JSON.parse(privateFile(receipt)).project,
+        'A project connection already exists for this client. Resume it; do not add a competing plugin.');
+    }
+    assert(kitClient && current === signature(kitClient),
       'Another installation or version is present. Preserve it. Do not create a second workspace.');
   }
+  if (project) assert(!existsSync(join(out, 'native-' + client)),
+    'A native plugin kit already exists. Do not add a second project connection.');
+  const attach = project && projectPlan(client, project, out, bundle.files);
+  const plugin = native && nativePlan(client, native, out, bundle, kitClient);
+  if (host) checkHost(client, host);
   if (dry) {
     console.log(JSON.stringify({ action: 'preflight', client, platform: process.platform,
       node: process.versions.node, version: bundle.version, out, existing: returning,
+      ...(plugin && { plugin: { folder: plugin.folder, catalog: plugin.catalog, scope: plugin.scope,
+        existingCatalog: plugin.reuse, sharedInstallation: kitClient !== client,
+        registrationRequested: Boolean(host), registrationPerformed: false } }),
       ...(attach && { project: attach.folder, config: attach.config, skills: attach.skills, existingProject: attach.reuse }),
       installationCreated: false, hostSettingsChanged: false, hostRuntimeVerified: false,
       next: 'Preflight only. Verify the full installation and the connection in this client before using a profile.' }, null, 2));
@@ -174,7 +198,7 @@ export function install(argv, load = archive) {
   if (!returning) {
     mkdirSync(out, { mode: 0o700 });
     write(join(out, '.gitignore'), '*\n');
-    if (guided) write(marker, signature);
+    if (guided) write(marker, signature(client));
   }
   const completed = returning && existsSync(receipt);
   const started = returning && existsSync(enrolled);
@@ -228,7 +252,8 @@ export function install(argv, load = archive) {
       throw Error('Connection check interrupted. Preserve the installation and check the original workspace.');
     }
   }
-  const checkCommand = [process.execPath, cli, 'check-install', client, kits, '--home', workspace, ...flags];
+  const checkCommand = [process.execPath, cli, 'check-install', kitClient, kits, '--home', workspace,
+    ...flags, ...(plugin ? ['--plugin-folder', plugin.folder] : [])];
   let verification;
   try {
     verification = JSON.parse(run(engine, checkCommand.slice(1)));
@@ -250,10 +275,13 @@ export function install(argv, load = archive) {
     }
   }
   const connection = attach?.connect(kits);
-  const report = { version: bundle.version, engine: cli, workspace, open: connection?.folder ?? kits, kit: kits,
+  const nativeKit = plugin?.stage(verification.workspaceTag, verification.clients[0].nativeDigest);
+  if (host) Object.assign(nativeKit, registerPlugin(nativeKit, plugin, bundle.version, host));
+  const report = { version: bundle.version, engine: cli, workspace, open: nativeKit?.folder ?? connection?.folder ?? kits, kit: kits,
     prompts, checkCommand, verification,
     ...(guided && { resumed: returning, agent: handoff(verification.state, client) }),
-    ...(targets.includes('codex') && { optionalCodexRegistration: {
+    ...(nativeKit && { plugin: nativeKit, kitClient }),
+    ...(!nativeKit && targets.includes('codex') && { optionalCodexRegistration: {
       requiresSeparateApproval: true, registered: false,
       argumentsBeforeHost: [process.execPath, cli, 'connect-codex', client === 'all' ? join(kits, 'codex') : kits,
         '--home', workspace, ...flags, '--host'],
@@ -265,8 +293,11 @@ export function install(argv, load = archive) {
     } : {}),
     instructions: join(kits, 'CONNECT.md'), client, verifiedConnections: verification.verifiedConnections,
     ...(connection && { project: connection }),
-    hostSettingsChanged: Boolean(connection && !connection.reused), hostRuntimeVerified: false, mode: 'simulation-only',
-    next: connection ? 'Stay in project.folder. Let the person decide trust. Refresh the host if needed, compare career_capabilities.workspaceTag with verification.workspaceTag and follow agent.instruction.' : guided ? 'Follow agent.instruction in this client, then agent.next.' : 'Follow the selected private client guide. Keep setup in the agent.' };
+    hostSettingsChanged: Boolean(nativeKit?.registrationPerformed || (connection && !connection.reused)),
+    hostRuntimeVerified: false, mode: 'simulation-only',
+    next: nativeKit?.registrationVerified ? 'Plugin installed. Stay in plugin.folder. Leave trust to the person. Refresh the client if needed; check the Skill and compare career_capabilities.workspaceTag before onboarding.' :
+      nativeKit ? 'Catalog ready, not proof of registration. In plugin.folder, check for conflicting connections. Only with permission use the native host manager, not the project or global MCP installer. Verify the namespaced Skill and matching career_capabilities.workspaceTag in this host.' :
+      connection ? 'Stay in project.folder. Let the person decide trust. Refresh the host if needed, compare career_capabilities.workspaceTag with verification.workspaceTag and follow agent.instruction.' : guided ? 'Follow agent.instruction in this client, then agent.next.' : 'Follow the selected private client guide. Keep setup in the agent.' };
   if (!completed) write(receipt, JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report, null, 2));
 }
