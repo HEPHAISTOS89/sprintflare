@@ -11,9 +11,19 @@ node scripts/verify.mjs resume
 node scripts/verify.mjs all --json > verification.local.json
 ```
 
-The last command checks the [product contract](readiness.md) against actual named passing cases and implementation paths. Missing cases, unreferenced suites and broken implementation links fail the release. It also produces per-test receipts (group, file, case, state, duration) plus a distribution check. Use it instead of the other commands to get one machine-readable complete run. The runner fails on a missing or unregistered test suite, test failure, cancellation, skipped case, timeout or failed install check. Keep local receipts out of version control.
+The full run uses one bounded process per group, not one shared eight-minute limit. Every group must report its cases. The last command checks the [product contract](readiness.md) against actual named passing cases and implementation paths. Missing cases, unreferenced suites and broken implementation links fail the release. It also produces per-test receipts (group, file, case, state, duration) plus a distribution check. Use it instead of the other commands to get one machine-readable complete run. The runner fails on a missing or unregistered test suite, test failure, cancellation, skipped case, timeout or failed install check. Keep local receipts out of version control.
 
 For a sustained disconnected check, `npm run practice -- 1000 4` prepares one fictional campaign in batches of 300, 300, 300 and 100 and inspects every form with at most four isolated contexts. Each fictional delivery plan still has a 300-record cap. The first batch leaves three unresolved receipts while the later batches continue. Restart, replay **every** plan, check the number of duplicate holds and then reconcile the three simulated exceptions. No candidate data, online forms, mailbox, passwords or live clients are used.
+
+## Client checks
+
+For a private test, try the [first prompt](../README.md#get-started) with a clean project and the agent you already use. Decline one review, reopen the same project and ask to continue. Check that the saved draft returns, that the person can correct it, and that the first PDF opens from the path reported in chat. Never test on another person's profile.
+
+On 2026-12-26, in separate disposable macOS homes, Codex CLI 0.147.0 and Claude Code 2.1.357 each listed the Skill and 30 MCP tools. Codex used a test-only trusted project. Its app server handled cancellation, resumption, scripted profile and posting reviews and a checked PDF. Claude Code saw the project awaiting approval; its protocol check used the explicit project configuration in an isolated session. The installer test separately exercises that configuration through the MCP SDK with synthetic responses. No model conversation, real user approval, desktop UI or employer submission is implied. Rerun with actual testers before making broader claims.
+
+## Reproduce the resume examples
+
+In a clean **source** checkout with the locked dependencies installed, run `node scripts/showcase.mjs`, then `node scripts/media.mjs`. The first script renders eight one-page PDFs from fictional profiles, checks their page counts and rasterizes them under `docs/media/resumes/`. The second adds role labels and colored markers over actual excerpts for the README. Check the desktop and narrow crops against both full pages after any layout change. Neither script captures a client interface or uses a candidate workspace.
 
 ## Requirements and evidence
 

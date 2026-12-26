@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { root, hash } from '../src/common/safety.mjs';
+import { checkReleasePath } from './agent-install.mjs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -111,14 +112,13 @@ try {
     'THIRD_PARTY_NOTICES.md',
   ])
     assert(names.includes(required), 'Missing runtime asset: ' + required);
-  assert(
-    !names.some((n) =>
-      /(?:^|\/)(?:\.env|node_modules|\.sprintflare|private|\.git|work|outputs)(?:\/|$)|\.(?:db|sqlite|pdf|pem|key|log)$/i.test(
-        n
-      )
-    ),
-    'Unexpected personal or generated content in the package'
-  );
+  for (const name of names) checkReleasePath(name);
+  // A tester follows the packaged guide, not a developer's working tree.
+  const readme = readFileSync(join(root, 'README.md'), 'utf8');
+  for (const [, link, image] of readme.matchAll(/\]\(([^)]+)\)|\bsrc(?:set)?="([^"]+)"/g)) {
+    const path = (link || image).split('#')[0];
+    if (path && !path.startsWith('https://')) assert(names.includes(path), 'Unpackaged README target: ' + path);
+  }
   exec('tar', ['-xzf', join(stage, record.filename)], stage);
   copyFileSync(join(root, 'package-lock.json'), join(destination, 'package-lock.json'));
   exec(npm, ['ci', '--offline', '--ignore-scripts', '--omit=dev', '--no-fund', '--no-audit']);

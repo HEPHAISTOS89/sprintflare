@@ -33,6 +33,7 @@
     "demo": "node bin/sprintflare.mjs demo",
     "verify:installer": "node scripts/verify-installer.mjs",
     "bundle": "node scripts/bundle.mjs",
+    "start": "node scripts/start.mjs",
     "setup": "node bin/sprintflare.mjs setup",
     "studio": "node bin/sprintflare.mjs studio",
     "mcp": "node bin/sprintflare.mjs mcp",

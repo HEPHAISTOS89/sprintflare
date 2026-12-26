@@ -1,7 +1,10 @@
+import { clientTargets } from './targets.mjs';
 import { resolve, join } from 'node:path';
 import { root, assert } from '../common/safety.mjs';
 import { openStore } from '../common/store.mjs';
 import { isOnboarding } from '../profile/onboarding.mjs';
+
+export { clientTargets };
 
 // Paths are literal argv entries. Host-side config expansion (even without
 // a shell) would make the generated command differ from the checked one.
@@ -14,22 +17,6 @@ function literal(path) {
   );
   return path;
 }
-export const clientTargets = Object.freeze({
-  codex: { name: 'Codex', config: '.codex/config.toml', skill: '.agents/skills' },
-  claude: { name: 'Claude Code', config: '.mcp.json', skill: '.claude/skills' },
-  'claude-desktop': {
-    name: 'Claude Desktop',
-    config: 'claude_desktop_config.json',
-    skill: 'skills',
-    manual: true,
-  },
-  cursor: { name: 'Cursor', config: '.cursor/mcp.json', skill: '.cursor/skills' },
-  gemini: { name: 'Gemini CLI', config: '.gemini/settings.json', skill: '.gemini/skills' },
-  copilot: { name: 'Copilot', config: '.mcp.json', skill: '.github/skills' },
-  vscode: { name: 'VS Code (editor-managed)', config: '.vscode/mcp.json', skill: '.github/skills' },
-  opencode: { name: 'OpenCode v2', config: 'opencode.json', skill: '.opencode/skills' },
-  json: { name: 'Compatible MCP host', config: 'mcp.json', skill: 'skills', manual: true },
-});
 export function targetFor(client) {
   assert(Object.hasOwn(clientTargets, client), 'Choose ' + Object.keys(clientTargets).join(', ') + '.');
   return clientTargets[client];

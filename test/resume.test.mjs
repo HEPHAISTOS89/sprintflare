@@ -319,3 +319,26 @@ test('one employer requisition produces at most one batch PDF, even with differe
   const duplicate = w.run().results.find((r) => r.possibleDuplicate);
   await assert.rejects(w.resume(duplicate.id), /duplicates/);
 });
+
+test('README example uses the same profile, reorders verified projects and leaves unproven preferences out of both PDFs', async () => {
+  const { page, showcase } = await import('../scripts/showcase.mjs');
+  assert.equal(showcase['camille-software'][0], showcase['camille-data'][0]);
+  for (const [id, lead, next, gap] of [
+    ['camille-software', 'Course planner', 'Late buses', 'Docker'],
+    ['camille-data', 'Late buses', 'Course planner', 'Tableau'],
+  ]) {
+    const { pdf, evaluation } = await page(id);
+    assert.equal(evaluation.requirements.find(r => r.skill === gap)?.evidence.length, 0);
+    const task = getDocument({ data: Uint8Array.from(pdf), isEvalSupported: false, useSystemFonts: false });
+    try {
+      const doc = await task.promise;
+      assert.equal(doc.numPages, 1);
+      const content = await (await doc.getPage(1)).getTextContent();
+      const text = content.items.map(item => item.str).join('');
+      assert(text.includes(lead) && text.indexOf(lead) < text.indexOf(next));
+      assert.doesNotMatch(text, /Docker|Tableau/i);
+    } finally {
+      await task.destroy();
+    }
+  }
+});

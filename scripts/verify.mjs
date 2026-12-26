@@ -30,13 +30,15 @@ assert.deepEqual(
     .sort(),
   'The release matrix must cover every test suite exactly once.'
 );
-function run(args) {
+function run(args, name) {
   const r = spawnSync(process.execPath, args, {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 8_000_000,
     timeout: 480000,
   });
+  if (r.error?.code === 'ETIMEDOUT')
+    throw new Error('Verification timed out in ' + name + '. No pass recorded; rerun that group in isolation.');
   if (r.error) throw r.error;
   if (!json && r.status === 0) process.stdout.write(r.stdout);
   if (r.stderr) process.stderr.write(r.stderr);
@@ -48,21 +50,25 @@ function run(args) {
 }
 const tests = chosen === 'all' ? files : checks[chosen].map((x) => x + '.test.mjs');
 const temp = mkdtempSync(join(tmpdir(), 'Sprintflare release checks '));
-const report = join(temp, 'receipts.jsonl');
 try {
-  run([
-    '--test',
-    '--test-concurrency=3',
-    '--test-reporter=spec',
-    '--test-reporter-destination=stdout',
-    '--test-reporter=./scripts/receipts.mjs',
-    '--test-reporter-destination=' + report,
-    ...tests.map((f) => join('test', f)),
-  ]);
-  const cases = readFileSync(report, 'utf8')
-    .trim()
-    .split('\n')
-    .map((line) => JSON.parse(line));
+  // The browser and PDF suites can collectively exceed the process budget.
+  // Keep the same hard limit per group and fail on every missing receipt.
+  const cases = [];
+  for (const name of chosen === 'all' ? Object.keys(checks) : [chosen]) {
+    const report = join(temp, name + '.jsonl');
+    const group = checks[name].map(file => join('test', file + '.test.mjs'));
+    process.stderr.write('Checking ' + name + ' (' + group.length + ' suites)…\n');
+    run([
+      '--test',
+      '--test-concurrency=3',
+      '--test-reporter=spec',
+      '--test-reporter-destination=stdout',
+      '--test-reporter=./scripts/receipts.mjs',
+      '--test-reporter-destination=' + report,
+      ...group,
+    ], name);
+    cases.push(...readFileSync(report, 'utf8').trim().split('\n').map(line => JSON.parse(line)));
+  }
   assert.deepEqual(
     [...new Set(cases.map((t) => t.file))].sort(),
     tests.sort(),
@@ -77,7 +83,7 @@ try {
   }
   const requirements = chosen === 'all' ? trace(cases) : undefined;
   const release =
-    chosen === 'all' || chosen === 'verification' ? run(['scripts/check-release.mjs']) : undefined;
+    chosen === 'all' || chosen === 'verification' ? run(['scripts/check-release.mjs'], 'package') : undefined;
   const scope =
     'Local tests and synthetic form exercises. No live application, account action or email sent.';
   if (json)

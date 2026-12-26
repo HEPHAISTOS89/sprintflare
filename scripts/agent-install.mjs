@@ -8,6 +8,8 @@ import { resolve, basename, dirname, join, isAbsolute, relative, sep } from 'nod
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { parseArgs } from 'node:util';
+import { projectPlan, selectClient } from './project-install.mjs';
 
 const checksum = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export function destinationFor(destination, resume = false) {
@@ -28,12 +30,20 @@ export function destinationFor(destination, resume = false) {
   return target;
 }
 
+// Apply the release guard before reading checkout files and again at unpack.
+export function checkReleasePath(path) {
+  assert(typeof path === 'string' && /^[a-zA-Z0-9._/-]+$/.test(path) &&
+    path.split('/').every(part => part && !part.startsWith('.') &&
+      !/^(?:node_modules|private|work|outputs)$/i.test(part)) &&
+    !/\.(?:db|sqlite3?)(?:-(?:wal|shm|journal))?$|\.(?:pdf|docx?|xlsx?|csv|pem|key|p12|log)$/i.test(path),
+    'Unexpected private, generated or unsafe release path. Use a clean source checkout.');
+}
+
 export function validatePayload(entries) {
   const names = new Set();
   for (const { path, digest, bytes } of entries) {
-    assert(/^[a-zA-Z0-9._/-]+$/.test(path) &&
-      path.split('/').every((part) => part && !part.startsWith('.') && part !== 'node_modules') &&
-      !names.has(path.toLowerCase()), 'Invalid or duplicate release path.');
+    checkReleasePath(path);
+    assert(!names.has(path.toLowerCase()), 'Duplicate release path.');
     names.add(path.toLowerCase());
     assert(checksum(Buffer.from(bytes, 'base64')) === digest, 'Release file failed verification.');
   }
@@ -87,13 +97,25 @@ function handoff(state, client) {
   };
 }
 
-function install(argv) {
-  const [command, ...params] = argv;
-  const chrome = params.at(-1) === '--chrome-kit';
-  if (chrome) params.pop();
+function archive() {
+  return JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'release.json'), 'utf8'));
+}
+
+export function install(argv, load = archive) {
+  const [command, ...rest] = argv;
   const guided = command === 'start';
-  const [client, destination, ...extra] = guided && params.length === 1
-    ? [params[0], join(homedir(), '.sprintflare-private')]
+  const { positionals: params, values, tokens } = parseArgs({ args: rest, allowPositionals: true,
+    options: { 'chrome-kit': { type: 'boolean' }, project: { type: 'string' },
+      confirm: { type: 'boolean' }, 'dry-run': { type: 'boolean' } }, tokens: true });
+  const { project, confirm, 'chrome-kit': chrome, 'dry-run': dry } = values;
+  assert(tokens.filter(t => t.kind === 'option' && t.name === 'project').length <= 1,
+    'Choose a single project folder. Nothing installed.');
+  assert(project === undefined || (guided && project && (dry || confirm)),
+    'Use start --project ABSOLUTE_FOLDER with --dry-run first or --confirm after permission.');
+  assert(!confirm || (project && !dry), 'Confirmation is only for attaching a project.');
+  assert(!dry || guided, 'Use plan for a non-guided install.');
+  const [client, destination, ...extra] = guided
+    ? [selectClient(params[0]), params[1] ?? join(homedir(), '.sprintflare-private'), ...params.slice(2)]
     : params.length === 1 ? ['all', params[0]] : params;
   const flags = guided ? ['--in-chat'] : [];
   assert(!guided || (client !== 'all' && !chrome), 'Choose one trusted client. Browser access is separate.');
@@ -101,18 +123,22 @@ function install(argv) {
   const [major, minor] = process.versions.node.split('.').map(Number);
   assert(major > 24 || (major === 24 && minor >= 14), 'Use Node 24.14 or newer.');
   assert(['install','plan','start'].includes(command) && !extra.length && destination,
-    'Use sprintflare start CLIENT [PRIVATE_DIRECTORY] or plan|install [CLIENT|all] PRIVATE_DIRECTORY [--chrome-kit].');
+    'Use sprintflare start [CLIENT] [PRIVATE_DIRECTORY] [--project FOLDER --confirm] or plan|install [CLIENT|all] PRIVATE_DIRECTORY [--chrome-kit].');
   assert(!chrome || supported, 'Chrome staging requires macOS or Linux. Omit --chrome-kit for the local engine.');
-  const source = dirname(fileURLToPath(import.meta.url));
-  const bundle = JSON.parse(readFileSync(join(source, 'release.json'), 'utf8'));
+  const bundle = load();
   assert(client === 'all' || bundle.clients.includes(client), 'Unknown client. Choose ' + bundle.clients.join(', ') + ' or all.');
   validatePayload(bundle.files);
   const out = destinationFor(destination, guided);
   const engine = join(out, 'engine');
   const workspace = join(out, 'workspace');
   const kits = join(out, 'clients');
+  if (guided && process.env.SPRINTFLARE_HOME) {
+    assert(resolve(process.env.SPRINTFLARE_HOME) === workspace && existsSync(join(out, '.workspace-started')),
+      'SPRINTFLARE_HOME already selects a workspace. Check that connection. Do not create a replacement.');
+  }
+  const attach = project && projectPlan(client, project, out, bundle.files);
   const npm = process.env.npm_execpath;
-  assert(npm && isAbsolute(npm) && basename(npm) === 'npm-cli.js', 'Run via npm exec or npx.');
+  assert(npm && isAbsolute(npm) && basename(npm) === 'npm-cli.js', 'Run via npm start, npm exec or npx.');
   const targets = client === 'all' ? bundle.clients : [client];
   const prompts = {
     install: ['Private destination', 'Host choice (defaults to all kits)', 'Optional Chrome staging (off by default)'],
@@ -136,7 +162,16 @@ function install(argv) {
   if (returning) {
     assert(existsSync(marker) && privateFile(marker).toString() === signature,
       'Another installation or version is present. Preserve it. Do not create a second workspace.');
-  } else {
+  }
+  if (dry) {
+    console.log(JSON.stringify({ action: 'preflight', client, platform: process.platform,
+      node: process.versions.node, version: bundle.version, out, existing: returning,
+      ...(attach && { project: attach.folder, config: attach.config, skills: attach.skills, existingProject: attach.reuse }),
+      installationCreated: false, hostSettingsChanged: false, hostRuntimeVerified: false,
+      next: 'Preflight only. Verify the full installation and the connection in this client before using a profile.' }, null, 2));
+    return;
+  }
+  if (!returning) {
     mkdirSync(out, { mode: 0o700 });
     write(join(out, '.gitignore'), '*\n');
     if (guided) write(marker, signature);
@@ -214,7 +249,8 @@ function install(argv) {
       throw Error('Chrome kit staging failed. Inspect this new folder. Nothing was registered.');
     }
   }
-  const report = { version: bundle.version, engine: cli, workspace, open: kits,
+  const connection = attach?.connect(kits);
+  const report = { version: bundle.version, engine: cli, workspace, open: connection?.folder ?? kits, kit: kits,
     prompts, checkCommand, verification,
     ...(guided && { resumed: returning, agent: handoff(verification.state, client) }),
     ...(targets.includes('codex') && { optionalCodexRegistration: {
@@ -228,15 +264,26 @@ function install(argv) {
         { staged: false, registered: false, command: chromeCommand },
     } : {}),
     instructions: join(kits, 'CONNECT.md'), client, verifiedConnections: verification.verifiedConnections,
-    hostSettingsChanged: false, hostRuntimeVerified: false, mode: 'simulation-only',
-    next: guided ? 'Follow agent.instruction in this client, then agent.next.' : 'Follow the selected private client guide. Keep setup in the agent.' };
+    ...(connection && { project: connection }),
+    hostSettingsChanged: Boolean(connection && !connection.reused), hostRuntimeVerified: false, mode: 'simulation-only',
+    next: connection ? 'Stay in project.folder. Let the person decide trust. Refresh the host if needed, compare career_capabilities.workspaceTag with verification.workspaceTag and follow agent.instruction.' : guided ? 'Follow agent.instruction in this client, then agent.next.' : 'Follow the selected private client guide. Keep setup in the agent.' };
   if (!completed) write(receipt, JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report, null, 2));
 }
+export function installationError(e) {
+  const hints = {
+    EEXIST: 'An installation or setting already exists. Do not overwrite it.',
+    EACCES: 'The chosen location is not accessible. Check access without replacing the workspace.',
+    ENOENT: 'An expected path is missing. Check the original folder and drive before retrying.',
+    ENOSPC: 'Not enough local storage. Preserve the installation and free space before retrying.',
+    EROFS: 'The selected storage is read-only. Check the original location before retrying.',
+  };
+  console.error(e.code && e.code !== 'ERR_ASSERTION'
+    ? (hints[e.code] || 'Check the private folder, installer source and options.') : e.message);
+  process.exitCode = 1;
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { install(process.argv.slice(2)); }
-  catch (e) {
-    console.error(e.code && e.code !== 'ERR_ASSERTION' ? 'Check the new private path and installer archive.' : e.message);
-    process.exitCode = 1;
-  }
+  catch (e) { installationError(e); }
 }

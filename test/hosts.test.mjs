@@ -389,7 +389,9 @@ test('private npx bootstrap refuses path escapes, transient destinations and inc
   assert.doesNotThrow(() => validatePayload(entries));
   assert.throws(() => validatePayload(entries.slice(1)));
   assert.throws(() => validatePayload([...entries, entries[0]]));
-  for (const path of ['../escape', '/absolute', 'skills/.secret', 'src/node_modules/file', 'a\\b'])
+  for (const path of ['../escape', '/absolute', 'skills/.secret', 'src/node_modules/file', 'a\\b',
+    'docs/private/draft.md', 'docs/Resume.PDF', 'docs/archive.sqlite-wal', 'public/contacts.csv',
+    'examples/letters.docx', 'examples/work/data.json', 'docs/identity.pem'])
     assert.throws(() => validatePayload([...entries, { ...entries[0], path }]));
   assert.throws(() => validatePayload([...entries, { path: 'src/file', bytes: 'eQ==', digest: hash('x') }]));
 });
@@ -517,4 +519,73 @@ test('agent-only front door: installer, README, Skills and kits do not refer a c
     failed(dir, 'setup', 'all', join(dir, 'no'), '--home', home, '--personal-review'),
     /one trusted/
   );
+});
+
+test('guided start detects one active client but never uses an installed binary or an API key as consent', async () => {
+  const { selectClient } = await import('../scripts/project-install.mjs');
+  assert.equal(selectClient(undefined, { CLAUDECODE: '1' }), 'claude');
+  assert.equal(selectClient('auto', { CODEX_THREAD_ID: 'fixture' }), 'codex');
+  assert.equal(selectClient(undefined, { CODEX_SESSION_ID: 'fixture' }), 'codex');
+  const both = { CLAUDECODE: '1', CODEX_THREAD_ID: 'fixture' };
+  for (const env of [both, {}, { CLAUDECODE: '0', CODEX_HOME: 'unused', ANTHROPIC_API_KEY: 'unused' }])
+    assert.throws(() => selectClient('auto', env), /No single active client/);
+  assert.equal(selectClient('claude', both), 'claude');
+  assert.equal(selectClient('cursor', both), 'cursor');
+  const { install } = await import('../scripts/agent-install.mjs');
+  assert.throws(() => install(['start','claude','--project','/unused']), /permission/);
+  assert.throws(() => install(['start','codex','--confirm']), /only for attaching/);
+  assert.throws(() => install(['start','codex','--project','/first','--project=/second','--confirm']), /single project/);
+  assert.throws(() => install(['install','codex','/unused','--project','/tmp','--confirm']), /permission/);
+});
+
+test('scoped install only attaches the verified Skill and launch file to an empty Claude Code or Codex folder', async t => {
+  const { projectPlan } = await import('../scripts/project-install.mjs');
+  const { skillFiles } = await import('../src/interfaces/setup.mjs');
+  const { mkdirSync, realpathSync, symlinkSync, writeFileSync } = await import('node:fs');
+  const raw = temp(t), dir = realpathSync(raw);
+  const files = skillFiles.map(file => ({ path: 'skills/sprintflare/' + file }));
+  for (const client of ['claude', 'codex']) {
+    const out = join(dir, 'install ' + client), kit = join(out, 'clients'), folder = join(dir, 'My jobs ' + client);
+    const { config, skill } = clientTargets[client];
+    mkdirSync(folder, { mode: 0o700 });
+    write(join(out, 'installation.json'), '{}');
+    write(join(kit, config), 'checked configuration');
+    for (const name of skillFiles) write(join(kit, skill, 'sprintflare', name), name);
+    const plan = projectPlan(client, folder, out, files);
+    assert.deepEqual(readdirSync(folder), []);
+    const attached = plan.connect(kit);
+    assert(!attached.reused && !attached.trustChanged);
+    assert.equal(attached.verifiedFiles, 7);
+    assert.equal(readFileSync(join(folder, config), 'utf8'), 'checked configuration');
+    assert.equal(readFileSync(join(folder, skill, 'sprintflare/SKILL.md'), 'utf8'), 'SKILL.md');
+    assert(!existsSync(join(folder, 'workspace')) && !existsSync(join(folder, 'installation.json')));
+    const before = statSync(join(folder, config));
+    assert(projectPlan(client, folder, out, files).connect(kit).reused);
+    assert.equal(statSync(join(folder, config)).ino, before.ino);
+    const pending = projectPlan(client, folder, out, files);
+    writeFileSync(join(folder, config), 'different settings');
+    assert.throws(() => projectPlan(client, folder, out, files), /differs/);
+    assert.throws(() => pending.connect(kit), /differs/);
+    assert.equal(readFileSync(join(folder, config), 'utf8'), 'different settings');
+    assert.throws(() => projectPlan(client, kit, out, files), /separate/);
+    if (process.platform !== 'win32') {
+      const linked = folder + '-link';
+      symlinkSync(folder, linked);
+      assert.throws(() => projectPlan(client, linked, out, files), /unlinked/);
+    }
+    const full = join(dir, client + '-existing');
+    write(join(full, 'notes.md'), 'unrelated');
+    assert.throws(() => projectPlan(client, full, out, files), /not empty/);
+    assert.deepEqual(readdirSync(full), ['notes.md']);
+    const race = join(dir, client + '-race');
+    mkdirSync(race, { mode: 0o700 });
+    const initial = projectPlan(client, race, out, files);
+    write(join(race, config), 'not ours');
+    assert.throws(() => initial.connect(kit), /changed/);
+    assert.equal(readFileSync(join(race, config), 'utf8'), 'not ours');
+    assert(!existsSync(join(race, skill)));
+    const repo = join(dir, client + '-git');
+    mkdirSync(join(repo, '.git'), { recursive: true, mode: 0o700 });
+    assert.throws(() => projectPlan(client, repo, out, files), /outside Git/);
+  }
 });

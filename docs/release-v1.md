@@ -49,7 +49,7 @@ Scope: candidate-controlled research, local ranking, draft preparation and revie
 | G02 | PASS | Discoverable views, native feedback, absent tools, read-only grants and rejected inputs. | G01 G02; each approved optional |
 | G03 | PASS | Existing-client review and refusal in protocol harness, offline volume protection and no silent replacement. | agent setup treats declines; bound host closes idle; in-chat kits require; guided agent stays; agent personal review uses; agent-only front door |
 | G04 | PASS | Eight metrics with unknowns, labels, estimates and observed time separate. Same underlying progress object. | F05 G04; G01 G02 |
-| G05 | PARTIAL | Nine local launch shapes and clean packaged protocol exercised. Human editor trust, all host UIs and other operating systems are not proven. | a single setup checks; each approved optional |
+| G05 | PARTIAL | Nine local launch shapes and packaged protocol exercised. [Two Mac CLI checks](verification.md#client-checks) are not proof of human approvals, all host UIs or other operating systems. | a single setup checks; each approved optional |
 | G06 | PASS | English install, examples, discovery, troubleshooting, Skill references and distribution allowlist. | the installed Skill and all |
 | H01 | PASS | Reproducible offline release suite including adverse inputs, occupations, countries and scoring cases. | malicious postings; D03 shared; host sources reject |
 | H02 | PASS | Five repeats per scale per scenario family. Wall, memory, replay, latency, answer and cost counters. No throughput claim for actual applications. | mixed synthetic campaign; 300 deliberately equivalent |
@@ -73,5 +73,7 @@ A smaller plan is **not** evidence of higher precision. Four of seven open-polic
 ## Public and simulated checks
 
 Read-only sample on 2026-12-23: Greenhouse/Vercel 81, Lever/Palantir 100 (partial), Ashby/Linear 30, SmartRecruiters/ServiceNow 1, Workable/H2 Health 370. Workday/NVIDIA returned 429 before a sitemap could be retrieved. A first Personio parser attempt failed; after fixing the XML listener setup the English Personio feed returned 68 records and a separate stdio discovery imported 68 in an isolated workspace. The Map stdio probe returned two unverified cards, both found again by ID. Counts change over time. Only use `node scripts/check-public.mjs --allow-public` with permission. Never retry a provider that asked you to stop.
+
+On 2026-12-26, a separate single-page check returned 81 Greenhouse, 100 Lever (partial), 30 Ashby, 1 SmartRecruiters, 369 Workable and 68 Personio records on those boards. Workday returned 429 on its first request; the reader stopped there. These counts describe source responses, not verified unique openings or matches.
 
 `node scripts/bench-v1.mjs 5` runs 1, 10, 50, 100, 300 and 1,000 synthetic cases, qualified and mixed. Each observation includes three passes with answers and checkpoint replay, not PDF production or network I/O. Report p50 and nearest-rank p95 (the maximum with just five runs), process peak memory, questions and exact value checks. Model calls and external requests are zero by design; human interventions are unknown, not measured zero.

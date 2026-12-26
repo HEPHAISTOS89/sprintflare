@@ -1,6 +1,6 @@
 # Agent setup
 
-The local Node process is the integration boundary. MCP is a protocol for a host, not a promise that every model can run programs. A CLI and an [Agent Skill](https://agentskills.io/specification) are available when a host has no MCP client. Installing Sprintflare does not install or modify a host.
+The local Node process is the integration boundary. MCP is a protocol for a host, not a promise that every model can run programs. A CLI and an [Agent Skill](https://agentskills.io/specification) are available when a host has no MCP client. Sprintflare does not install an AI client. [Guided setup](install.md) can add a checked project connection to an empty folder in Claude Code or Codex after explicit permission. The kit generator below never edits existing host settings.
 
 ## Generate a private kit
 
