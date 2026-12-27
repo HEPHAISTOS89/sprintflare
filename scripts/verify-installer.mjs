@@ -34,7 +34,7 @@ try {
   assert(!plan.installationCreated && !existsSync(dest));
   assert.deepEqual(plan.targets, Object.keys(clientTargets));
   const report = run([...runner, dest, ...flags]);
-  assert(report.verification.clients.every(c => c.sampleRead && c.skillFiles === 6));
+  assert(report.verification.clients.every(c => c.sampleRead && c.skillFiles === 7));
   assert.equal(report.verification.workspaceTag.length, 12);
   assert.equal(report.checkCommand[0], process.execPath);
   assert.equal(report.verifiedConnections, Object.keys(clientTargets).length);

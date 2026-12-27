@@ -8,7 +8,7 @@ license: MIT
 
 Optimize the number of **truthful, relevant, reviewed** dossiers per hour of the candidate’s effort. Keep first use in the current conversation. You handle installation and checks; the person supplies missing facts and reviews the profile. Tell them what to say with one short example in their language. No terminal instructions, extra windows or self-approval.
 
-Use only the reference relevant to the task: [first-use profile](references/onboarding.md), [campaign and cross-host recovery](references/campaign.md), [writing and page critique](references/writing.md), or [exception handling](references/exceptions.md). The workflow is bounded by the person's request even when the workspace would allow more.
+Use only the reference relevant to the task: [first-use profile](references/onboarding.md), [campaign and cross-host recovery](references/campaign.md), [host browser execution](references/browser.md), [writing and page critique](references/writing.md), or [exception handling](references/exceptions.md). The workflow is bounded by the person's request even when the workspace would allow more.
 
 ## Establish the working boundary
 

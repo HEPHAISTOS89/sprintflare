@@ -50,6 +50,7 @@ export function validateFlags(options) {
         'read-only',
         'inline-review',
         'personal-review',
+        'host-browser',
         'allow-import',
         'allow-refresh',
         'allow-public',
@@ -68,6 +69,7 @@ export function validateFlags(options) {
       ![
         'inline-review',
         'personal-review',
+        'host-browser',
         'allow-import',
         'allow-refresh',
         'allow-public',
@@ -109,6 +111,10 @@ export function launchConfig(client, command, args, options) {
   if (options['personal-review'] === true) {
     assert(options.bind === true, 'Personal review requires a bound workspace.');
     args.push('--personal-review');
+  }
+  if (options['host-browser'] === true) {
+    assert(options.bind === true, 'Host browser execution requires a bound personal workspace.');
+    args.push('--host-browser');
   }
   if (options['read-only'] === true) args.push('--read-only');
   for (const flag of [

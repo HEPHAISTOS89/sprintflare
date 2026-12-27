@@ -18,5 +18,5 @@ export const clientTargets = Object.freeze({
 
 export const skillFiles = Object.freeze([
   'SKILL.md', 'agents/openai.yaml', 'references/onboarding.md', 'references/campaign.md',
-  'references/writing.md', 'references/exceptions.md',
+  'references/browser.md', 'references/writing.md', 'references/exceptions.md',
 ]);

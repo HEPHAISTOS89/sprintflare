@@ -11,7 +11,7 @@ const checks = {
   knowledge: ['knowledge', 'evidence', 'questions', 'access', 'background'],
   campaign: ['evaluation', 'form-wave', 'observations', 'routing', 'journey', 'environment', 'delivery', 'pilot'],
   resume: ['resume', 'links', 'adaptation', 'composition'],
-  interfaces: ['cli', 'mcp', 'studio', 'execution'],
+  interfaces: ['cli', 'mcp', 'studio', 'execution', 'host-browser'],
   harness: ['harness', 'hosts', 'plugins', 'onboarding', 'first-use'],
   simulation: ['adversarial', 'browser-forms', 'scale'],
   verification: ['integration'],

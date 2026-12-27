@@ -1,6 +1,13 @@
 import { personalReview, reviewKinds } from './personal-review.mjs';
-import { askFeedback } from './inline.mjs';
+import { askFeedback, reviewTimeout } from './inline.mjs';
 import { actions, browserStatus, cancelBrowser, requestBrowser } from '../browser/requests.mjs';
+import {
+  hostBrowserBridge,
+  browserPrepareInput,
+  browserPlanInput,
+  browserVerifyInput,
+  browserCommitInput,
+} from '../browser/host-bridge.mjs';
 import { verificationHost } from '../campaign/verification.mjs';
 import { executionBridge, formScanner, resolveQuestions, resumeCampaign } from '../campaign/execution.mjs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -52,6 +59,7 @@ export function createBridge(
     allowImport = false,
     inlineReview = false,
     personal = false,
+    hostBrowser = false,
     questionSets = 0,
     shareEvidence = false,
     sharePostings = false,
@@ -71,6 +79,8 @@ export function createBridge(
     reviewEnabled && supportsReview(server.server) && !!w.db.get('profile') && !historyPending();
   assert(!personal || (bound && !onboard && !readOnly && !w.db.get('demo') && w.db.get('profile')),
     'Personal reviews require a bound, writable personal campaign.');
+  assert(!hostBrowser || (bound && !onboard && !readOnly && !w.db.get('demo') && w.db.get('profile')),
+    'Host browser execution requires a bound, initialized, writable personal connection.');
   // One native conversation at a time, even across history, profile and campaign tools.
   let reviewing = false;
   async function exclusive(run) {
@@ -137,6 +147,7 @@ export function createBridge(
       adapters: {
         profiles,
         register,
+        hostBrowser: !!hostBrowser,
         parallelDrafts: parallel ? 4 : 0,
         login: typeof portal?.authenticate === 'function',
         verifyAccount: typeof portal?.verify_email === 'function',
@@ -345,7 +356,7 @@ export function createBridge(
       bound,
       workspaceTag: w.db.workspaceId.slice(0, 12),
       mode: portal ? 'host-mediated' : 'simulation-only',
-      execution: { host: !!portal, chromeReview, publicForms: questionSets > 0, submitsDirectly: false },
+      execution: { host: !!portal, hostBrowser: !!hostBrowser, chromeReview, publicForms: questionSets > 0, submitsDirectly: false },
       initialized: !!current.profile,
       example: current.demo,
       ...(git && { github: git.capabilities() }),
@@ -382,6 +393,72 @@ export function createBridge(
       { write: true, idempotent: false });
     tool('browser_status', 'Read a local review status or coverage, never form values. Reconcile is not a receipt.',
       { id }, ({ id }) => browserStatus(w, id));
+  }
+  if (hostBrowser) {
+    const confirmSubmit = async (token, extra) => {
+      if (!reviewEnabled || !supportsReview(server.server)) return 'confirmed';
+      return exclusive(async () => {
+        let answer;
+        try {
+          answer = await server.server.elicitInput(
+            {
+              mode: 'form',
+              message: [
+                'Confirm one Apply click for this verified application:',
+                'Employer: ' + token.company,
+                'Role: ' + token.title,
+                'URL: ' + token.observedUrl,
+                'Candidate email: ' + token.expectedEmail,
+                'Resume: Resume.pdf (SHA-256 ' + token.resumeSha256.slice(0, 16) + '...)',
+              ].join('\n'),
+              requestedSchema: {
+                type: 'object',
+                properties: {
+                  decision: {
+                    type: 'string',
+                    title: 'Final approval before clicking Apply',
+                    enum: ['Cancel', 'Approve and click Apply'],
+                  },
+                },
+                required: ['decision'],
+              },
+            },
+            { timeout: reviewTimeout, signal: extra?.signal, relatedRequestId: extra?.requestId }
+          );
+        } catch {
+          return 'cancelled';
+        }
+        return answer?.action === 'accept' && answer.content?.decision === 'Approve and click Apply'
+          ? 'confirmed'
+          : 'cancelled';
+      });
+    };
+    const hostBridge = hostBrowserBridge(w, { confirmSubmit });
+    tool(
+      'browser_prepare',
+      'Preflight one eligible posting for host-agent browser filling. Verifies Resume.pdf contact email, returns the Chrome identity ladder, absolute PDF path and session stamp. Never submits.',
+      browserPrepareInput,
+      (args) => hostBridge.prepare(args)
+    );
+    tool(
+      'browser_plan',
+      'Map live DOM controls observed by the host browser against approved profile facts and scoped answers. Enforces Chrome email identity matching, handles login/SSO/CAPTCHA checkpoints, and returns fill/skip/ask/manual instructions.',
+      browserPlanInput,
+      (args) => hostBridge.plan(args)
+    );
+    tool(
+      'browser_verify',
+      'Compare settled post-blur field values and verified Resume.pdf attachment against the planned values. Issues a single-use submitToken and candidate approval summary only when every required control matches.',
+      browserVerifyInput,
+      (args) => hostBridge.verify(args)
+    );
+    tool(
+      'browser_commit',
+      'Two-phase anti-duplicate Apply lock and outcome recorder. Call phase "lock" with confirmedByCandidate: true immediately before clicking Apply after candidate approval, then phase "finish" with the observed portal outcome.',
+      browserCommitInput,
+      (args, extra) => hostBridge.commit(args, extra),
+      { write: true, destructive: true, idempotent: false }
+    );
   }
   if (reviewEnabled)
     tool(

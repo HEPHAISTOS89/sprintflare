@@ -37,7 +37,7 @@ const help = [
   '  demo                                           Create or reopen a fictional campaign',
   '  plan-forms FILE                                Stateless form review advice; no portal action',
   '  review-pay FILE [--private]                    Check a scoped, required annual base amount offline',
-  '  mcp [--read-only] [--github FILE] [--host-memory FILE] [--boards FILE] [--lead-list internships|graduates] [--allow-public] [--share-evidence] [--share-postings] [--allow-refresh] [--inline-review] [--personal-review] [--allow-import]',
+  '  mcp [--read-only] [--github FILE] [--host-memory FILE] [--boards FILE] [--lead-list internships|graduates] [--allow-public] [--share-evidence] [--share-postings] [--allow-refresh] [--inline-review] [--personal-review] [--host-browser] [--allow-import]',
   '  schema profile|policy|jobs|boards|github|host-memory|capabilities|proposal|events|observations|measurement|history|mandate|receipt|votes|comparison',
   '  config CLIENT [--bind] [--read-only]             Print a local host configuration only',
   '  setup [CLIENT|all] [NEW_DIRECTORY] [--read-only]       Check the bridge and build a private connection kit',
@@ -176,6 +176,7 @@ const options = Object.fromEntries([
     'allow-public',
     'inline-review',
     'personal-review',
+    'host-browser',
     'allow-import',
     'share-evidence',
     'share-postings',
@@ -223,6 +224,9 @@ async function main() {
   if (v['personal-review'])
     assert(v.home && (command==='setup' || (command==='config' && v.bind) || (command==='mcp' && v['workspace-id'])) && !v.onboard && !v['read-only'],
       'Personal review needs a bound writable campaign. For first use choose in-chat setup.');
+  if (v['host-browser'])
+    assert(v.home && (command==='setup' || (command==='config' && v.bind) || (command==='mcp' && v['workspace-id'])) && !v.onboard && !v['read-only'],
+      'Host browser execution needs a bound writable personal campaign.');
   if (v['in-chat'])
     assert(['check-install', 'connect-codex'].includes(command) ||
       (v.onboard && ['setup', 'mcp'].includes(command)),
@@ -578,6 +582,7 @@ async function main() {
           allowImport: !!v['allow-import'],
           inlineReview: !!v['inline-review'],
           personal: !!v['personal-review'],
+          hostBrowser: !!v['host-browser'],
           questionSets: integer(v.questions, 0),
           boardPages: integer(v.pages, 1),
           boardDetails: integer(v.details, 0),

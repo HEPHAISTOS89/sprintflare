@@ -79,6 +79,7 @@ try {
     'vendor/fonts/ibm-plex-sans.txt',
     'skills/sprintflare/SKILL.md',
     'skills/sprintflare/references/campaign.md',
+    'skills/sprintflare/references/browser.md',
     'skills/sprintflare/references/onboarding.md',
     'src/profile/onboarding.mjs',
     'src/interfaces/first-use.mjs',

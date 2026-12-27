@@ -310,6 +310,7 @@ test('the installed Skill and all four playbooks reference tools that a real MCP
       'allow-import': true,
       'allow-refresh': true,
       'inline-review': true,
+      'host-browser': true,
       boards: join(root, 'examples/boards.json'),
       'lead-list': 'graduates',
       'map-plan': write(join(dir,'roles.json'),{query:'software engineer'}),
@@ -335,7 +336,7 @@ test('the installed Skill and all four playbooks reference tools that a real MCP
   const skill = join(root, 'skills', 'sprintflare'),
     main = readFileSync(join(skill, 'SKILL.md'), 'utf8');
   const refs = [...main.matchAll(/\]\((references\/[a-z]+\.md)\)/g)].map((m) => m[1]);
-  assert.equal(new Set(refs).size, 4);
+  assert.equal(new Set(refs).size, 5);
   const cwd = temp(t),
     newHome = join(cwd, 'New Candidate');
   local(cwd, 'setup', 'json', '--home', newHome, '--onboard');
@@ -403,7 +404,7 @@ test('First-use installation recheck detects modified commands, Skills and misma
   const result = local(dir, ...args);
   assert.equal(result.state, 'needs-profile');
   assert.equal(result.clients[0].tools, 28);
-  assert(result.clients[0].sampleRead && result.clients[0].skillFiles === 6);
+  assert(result.clients[0].sampleRead && result.clients[0].skillFiles === 7);
   assert(!result.hostSettingsChanged && !result.hostRuntimeVerified && !result.externalActions);
   const config = join(kit, '.cursor/mcp.json'), saved = readFileSync(config);
   const altered = json(config);
@@ -500,7 +501,7 @@ test('agent-only front door: installer, README, Skills and kits do not refer a c
     'docs/resumes.md',
     'docs/chrome.md',
     'skills/sprintflare/SKILL.md',
-    ...['campaign', 'exceptions', 'onboarding', 'writing'].map(
+    ...['browser', 'campaign', 'exceptions', 'onboarding', 'writing'].map(
       (f) => 'skills/sprintflare/references/' + f + '.md'
     ),
   ])
@@ -557,7 +558,7 @@ test('scoped install only attaches the verified Skill and launch file to an empt
     assert.deepEqual(readdirSync(folder), []);
     const attached = plan.connect(kit);
     assert(!attached.reused && !attached.trustChanged);
-    assert.equal(attached.verifiedFiles, 7);
+    assert.equal(attached.verifiedFiles, 8);
     assert.equal(readFileSync(join(folder, config), 'utf8'), 'checked configuration');
     assert.equal(readFileSync(join(folder, skill, 'sprintflare/SKILL.md'), 'utf8'), 'SKILL.md');
     assert(!existsSync(join(folder, 'workspace')) && !existsSync(join(folder, 'installation.json')));
