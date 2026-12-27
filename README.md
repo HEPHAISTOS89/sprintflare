@@ -2,20 +2,61 @@
 
 # <img src="public/mark.svg" alt="" width="34"> Sprintflare
 
-**Compare jobs and tailor your resume in Claude Code or Codex.**
+**The local autonomous career pipeline plugin for your AI agent.**
 
-Share your experience once. See which openings fit, what's missing<br />
-and how your one-page resume changes from one role to the next.
+Plug Sprintflare into **Claude Code**, **Codex**, **Cursor**, or any MCP agent.<br />
+Search roles by your rules, mine real proof from your code and GitHub, remember your answers,<br />
+compose verified one-page PDFs, and prefill applications all the way to **Apply** with your sign-off.
 
-**[Get started](#get-started)** · [Prompts](#prompts) · [Resumes](#sample-resumes) · [How it works](#how-it-works)
+**[Pipeline](#the-end-to-end-pipeline)** · **[Get started](#get-started)** · **[Prompts](#prompts)** · **[Resumes](#sample-resumes)** · **[Browser & Apply](#autonomy-levels-and-browser-execution)** · **[Architecture](#architecture)**
 
-<sub>Private Mac beta · No extra API key · You decide where to apply</sub>
+<sub>Local SQLite engine · Zero extra API key · Node.js 24.14+ · Zero fabricated skills · MIT License</sub>
 
 </div>
 
+---
+
+## Why Sprintflare
+
+Most job-search tools fall into two traps: generic resume templates that ignore your actual work, or reckless auto-apply scripts that hallucinate skills and blast low-fit applications.
+
+Sprintflare takes a different approach. Instead of building another hosted wrapper, it turns **the AI agent you already use** into a stateful, evidence-backed career operator running locally on your machine:
+
+- **End-to-end pipeline in one workspace:** from discovering openings and filtering hard constraints to mining real project evidence, remembering recurring form answers, generating role-tailored PDFs, and preparing browser forms for final review.
+- **Grounded in real code, not invented buzzwords:** static analysis of your approved local repositories, pinned GitHub repos, work samples, and agent memory notes. Every claim traces back to a reviewed source and invalidates automatically if the source changes.
+- **Your agent brings the model, Sprintflare brings the engine:** no extra subscription or LLM API key. All state, scoring, deduplication, PDF layout measurement, and safety checks run deterministically in local SQLite.
+- **Human-in-the-loop up to Apply:** structured native review forms inside your chat, five explicit autonomy levels (L0 to L4), and a final approval gate before any submission leaves your machine.
+
+## The end-to-end pipeline
+
+```text
+  1. DISCOVER & FILTER         2. MINE REAL EVIDENCE        3. RANK & TRIAGE
+  28,474 ATS board pointers    Approved local repos,        Hard constraints first,
+  + live public ATS readers    pinned GitHub commits,       weighted skill coverage,
+  + SimplifyJobs & feeds       work samples & chat hints    dedup & attention budget
+              │                            │                            │
+              └────────────────────────────┼────────────────────────────┘
+                                           ▼
+  6. PREFILL & GATED APPLY     5. VERIFIED 1-PAGE PDF       4. SCOPED MEMORY
+  Chrome Review extension      6 glyph-measured layouts,    Answer recurring questions
+  or Playwright adapter:       independent PDF readback,    once per country, season,
+  inspect -> fill -> apply     >=10pt floor, SHA-256 pack   contract & currency scope
+```
+
+| Stage | What Sprintflare does | Mode |
+| --- | --- | --- |
+| **Profile & Persistent Memory** | Stores reviewed background, skills, links, visual preferences by profession, and scoped Q&A answers with expiry dates. | **Core (default)** |
+| **Ranking, Screening & Queue** | Evaluates hard constraints before weighted skill scoring, catches duplicates and prompt injections, and manages multi-client draft leases. | **Core (default)** |
+| **Tailored 1-Page Resumes** | Selects relevant approved facts per role, renders across 6 monochrome layouts, and re-reads the generated PDF to verify text, links, and geometry. | **Core (default)** |
+| **Keyless Job Discovery** | Searches a 28,474-board registry and live public endpoints (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Personio, SimplifyJobs) plus offline JSON/CSV/RSS/JSON-LD feeds. | **Opt-in** ([guide](docs/discovery.md)) |
+| **Local Code, GitHub & Host Memory** | Statically scans approved local project directories, reads pinned GitHub repos, and extracts normalized hints from selected Claude/Codex memory files. | **Opt-in** ([guide](docs/evidence.md)) |
+| **Browser Prefill, Validation & Apply** | Queues `inspect`, `scan`, `fill_form`, `validate_application`, and human-gated `submit_application` via the Chrome Review extension or an embeddable Playwright adapter. | **Developer Preview** ([guide](docs/chrome.md)) |
+
 ## Get started
 
-In **Claude Code** or **Codex**, open a new, empty folder on your Mac, outside any Git repository. Paste this message into the chat:
+### Claude Code or Codex (native plugin, one message)
+
+Open a new, empty local folder outside any Git repository in **Claude Code** or **Codex**, and paste:
 
 ```text
 Install the Sprintflare plugin
@@ -26,49 +67,44 @@ Ask before changing settings.
 Don't apply for me.
 ```
 
-Your assistant checks the [private repo](https://github.com/HEPHAISTOS89/sprintflare), Node.js 24.14+, npm and your client. With your permission, it installs the [native plugin](docs/plugins.md). No Sprintflare account or terminal commands to copy.
+Your agent checks Node.js 24.14+, npm, and your client, then asks for permission before registering the [native plugin](docs/plugins.md). No separate Sprintflare account, API key, or manual terminal copy-paste required.
 
-**Claude Code** enables it for this folder. **Codex** adds it to your user settings, but the server opens your profile only when launched from this folder. Prefer not to change user settings? Ask for the [project-only setup](docs/install.md).
+- **Claude Code** enables the plugin at local project scope for that folder.
+- **Codex** registers the plugin in your user settings, while keeping the workspace locked to that launch folder.
+- Prefer no user-level plugin registration? Ask for the [project-only setup](docs/install.md).
+- Already installed or reopened the folder? Say `Continue my Sprintflare setup` to resume your saved draft.
 
-**Already installed, or asked to reopen the folder?** In the same folder, say `Continue my Sprintflare setup`. Your assistant checks for a saved draft instead of starting over.
+### Cursor, Gemini CLI, VS Code, Copilot, Claude Desktop, OpenCode, or CLI
+
+Sprintflare speaks standard MCP over stdio and ships a kit generator for **9 hosts** (`codex`, `claude`, `claude-desktop`, `cursor`, `gemini`, `copilot`, `vscode`, `opencode`, `json`). After `npm ci --ignore-scripts`:
+
+```sh
+npm run setup -- cursor
+```
+
+See [Agent setup](docs/hosts.md) for all targets, startup flags (public boards, GitHub, local project refresh, host memory), and standalone CLI workflows.
 
 ## Prompts
 
-Use your own words. To select the plugin explicitly, look for `sprintflare:sprintflare` in your agent's Skills.
+Speak naturally in your agent chat (or select the `sprintflare:sprintflare` skill explicitly).
 
-### Make your first resume
+### 1. Onboard your profile and tailor your first resume
 
 ```text
 Use my attached resume.
-I'm looking for software or
-data internships in Canada.
-Help me review my profile
-and make a one-page PDF for
-the first job I share.
+I'm looking for software or data internships in Canada.
+Help me review my profile and generate a one-page PDF
+for the first opening I share.
 ```
 
-1. **Review your profile.** No resume yet? Describe your education, work or projects. Check the dates, target countries and job titles before choosing **Activate this local profile** in the chat.
-2. **Add one job.** Paste the description and direct link into the review form. Confirm it's open only if you've checked. Choose **Save this posting**.
-3. **Check the fit and open your PDF.** Sprintflare flags gaps rather than inventing experience. It may skip a poor fit. A draft can still say *Needs review* if the employer's form hasn't been checked.
+Your agent extracts missing details, opens a native in-chat review form to activate your local profile, checks job eligibility and skill gaps, and generates a verified one-page PDF packet (`Resume.pdf`, `Resume.md`, `Answers.json`, and `review.json`).
 
-### Decide where to spend your time
+### 2. Adapt the same profile to two completely different roles
 
 ```text
-Compare my saved openings.
-Show the three strongest fits.
-For each, explain one reason
-to apply and one gap to check.
-Flag duplicates and deadlines.
-```
-
-### Adapt the same experience to two roles
-
-```text
-Compare my software and data
-internships. Pick the project
-that best fits each one.
-Make two one-page resumes
-using only facts I approved.
+Compare my software and data internships.
+Pick the project that best fits each one.
+Make two one-page resumes using only facts I approved.
 ```
 
 <picture>
@@ -77,59 +113,37 @@ using only facts I approved.
   <img width="100%" src="docs/media/two-jobs.svg" alt="Two real resume excerpts. The software internship leads with a TypeScript course planner. The data internship leads with a Python study of bus delays.">
 </picture>
 
-Camille’s **[software resume](docs/media/resumes/camille-software.webp)** opens with a course planner. The **[data resume](docs/media/resumes/camille-data.webp)** leads with a study of bus delays. The postings also mention Docker and Tableau. Neither appears on the resumes because Camille never claimed either skill.
+Camille's **[software resume](docs/media/resumes/camille-software.webp)** leads with a TypeScript course planner. The **[data resume](docs/media/resumes/camille-data.webp)** leads with a Python study of bus delays. The postings also mention Docker and Tableau; neither appears on either PDF because Camille never approved those skills.
 
-<sub>Two real PDF excerpts from one fictional profile. We added the role labels and highlighting.</sub>
+<sub>Two real PDF excerpts generated from one fictional profile (role labels and highlights added for clarity).</sub>
 
-### Pick up where you left off
-
-```text
-Which drafts are ready?
-Group questions I can answer
-once. Show me what changed
-and what still needs review.
-```
-
-<details>
-<summary><strong>More prompts: job boards, GitHub and saved answers</strong></summary>
-
-These need separate permissions. They are off at setup.
-
-**[Find openings](docs/discovery.md)**
+### 3. Discover openings, mine project evidence, and reuse scoped answers
 
 ```text
-Plan a search for junior
-analyst roles in Toronto.
-Show me the sources before
-checking any public boards.
+Plan a search for backend and platform roles in Toronto.
+Show me the matching ATS boards before running any public read.
 ```
-
-**[Find evidence in a project](docs/evidence.md)**
 
 ```text
-Check the GitHub project
-I approved for PDF parsing.
-Show me the code behind your
-suggested resume bullet.
-Ask what I personally did.
+Inspect my approved GitHub repo and local project folder for PDF parsing.
+Show me the exact code behind each suggested resume bullet,
+and ask what I personally built before adding it.
 ```
-
-**[Reuse a reviewed answer](docs/workflows.md)**
 
 ```text
-Which forms ask when I can
-start? Reuse my answer only
-for the same country, season
-and working conditions.
+Compare my saved openings and show the three strongest fits.
+Group recurring application questions I can answer once,
+and reuse my answers only for matching country, season, and contract rules.
 ```
 
-This needs a supported form snapshot. A pasted job description isn't a form.
-
-</details>
+```text
+Which drafts are ready, what changed since my last session,
+and which blockers still need my decision?
+```
 
 ## Sample resumes
 
-These are [generated from fictional profiles](docs/verification.md#reproduce-the-resume-examples). Select a page to read it at full size.
+Six real one-page PDFs [reproduced from fictional profiles](docs/verification.md#reproduce-the-resume-examples) across distinct professions and measured body layouts (`axis`, `margin`, `timeline`, `folio`, `ledger`, `chapter`). Select any page to inspect it at full size.
 
 | [Marketing](docs/media/resumes/marketing.webp) | [Finance](docs/media/resumes/finance.webp) | [Civil engineering](docs/media/resumes/civil.webp) |
 | :---: | :---: | :---: |
@@ -137,19 +151,78 @@ These are [generated from fictional profiles](docs/verification.md#reproduce-the
 | **[Product](docs/media/resumes/product.webp)** | **[Research](docs/media/resumes/research.webp)** | **[Backend](docs/media/resumes/backend.webp)** |
 | [![Product resume](docs/media/resumes/product.webp)](docs/media/resumes/product.webp) | [![Research resume](docs/media/resumes/research.webp)](docs/media/resumes/research.webp) | [![Backend resume](docs/media/resumes/backend.webp)](docs/media/resumes/backend.webp) |
 
-Want a different look? Ask **“Show me other layouts for this role.”** Compare up to six designs, then choose one for the final PDF. [How Sprintflare chooses content and layout](docs/resumes.md)
+Want a different geometry? Ask **"Show me other layouts for this role."** Sprintflare renders up to six monochrome or accent layouts side by side, checks whether each preserves all supporting evidence, and remembers your preferred style per role. [How composition and PDF verification work](docs/resumes.md)
 
-## How it works
+## Autonomy levels and browser execution
 
-You stay in your agent. The **plugin** brings two things into the chat. The **Skill** guides the conversation. The **MCP server** connects it to tools on your machine. The **local engine** saves reviewed facts, compares roles and checks the rendered PDF. Reconnect to the same workspace to keep your history.
+Sprintflare models the full application lifecycle across **five explicit autonomy levels** in your campaign policy, so you choose how far the agent goes:
 
-- **You apply.** This installation doesn't sign in, read mail or submit applications. A match score is not a hiring probability.
-- **You approve changes.** If your client can't show the review form, the draft stays pending. A chat “yes” cannot activate it.
-- **Sprintflare saves your profile locally, not in an encrypted vault.** Your assistant may process shared material online and may have its own costs. Never share passwords, keys or verification codes. [Privacy details](docs/behavior.md#data-boundary)
-- **English works best.** Other languages may miss requirements. Resume section titles are in English.
+| Level | Scope |
+| --- | --- |
+| **L0** | Research, discovery, filtering, and fit analysis only. No PDFs or form actions. |
+| **L1 (default)** | Shortlist, group pending questions, and generate verified role-tailored one-page resume packets and `Answers.json`. |
+| **L2** | Assist with form inspection, schema capture, and prefill, then stop for joint human review. |
+| **L3** | Full prefill and post-blur validation (re-checking entered answers and exact uploaded PDF bytes), stopping before submission. |
+| **L4** | Human-gated submission with a single-use approval, pre-recorded attempt state (no blind retries on timeout), and receipt reconciliation. |
 
-[Native plugins](docs/plugins.md) · [MCP and npx](docs/install.md) · [Other clients](docs/hosts.md) · [Architecture](docs/architecture.md) · [Testing](docs/verification.md) · [V1 limits](docs/release-v1.md)
+### Browser execution today (`Developer Preview`)
 
-**Testing the beta?** [Report a problem](https://github.com/HEPHAISTOS89/sprintflare/issues) with your client, the step and what you expected. Leave out your resume, personal details and private paths.
+The default plugin installation runs in local preparation mode and does not sign into accounts, read your mailbox, or submit applications on its own.
 
-<sub>[MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · Includes MIT-licensed parsers and identity helpers from [Career-Ops](https://github.com/career-ops-hq/career-ops/tree/6a45bb60e8911c4016c1dd09c970db76ad9e910c)</sub>
+When you explicitly opt in, Sprintflare includes two browser execution paths:
+
+1. **[Chrome Review extension + Native Messaging host](docs/chrome.md):** verifies your Chrome/Gmail profile via cryptographic nonce, routes queued postings to the active tab, and walks through `inspect` -> `scan` -> `fill_form` -> `validate_application` -> `submit_application`. Submission requires an L4 policy, fresh readback validation, and a trusted manual checkbox + click in the local popup.
+2. **[Embeddable Playwright / host adapter](docs/hosts.md#execution-and-recovery):** programmatic `nativeFormPortal`, `bindFormPage` byte-level attachment verification, and `createFormReviewer` wave orchestration for trusted local hosts.
+
+**Current scope boundary:** automated form writes are intentionally narrow today (single static same-origin `multipart/form-data` native HTML forms, up to 30 native controls, one `Resume.pdf`, no auth/CAPTCHA/MFA). Complex dynamic ATS portals such as Workday and custom SPA flows are not yet supported for automatic filling and require manual completion or future dedicated ATS adapters.
+
+## Architecture
+
+Sprintflare separates **untrusted inputs** (job listings, public feeds, scraped forms), **observations** (scanned repos, GitHub commits, agent memory notes), **proposals** (model suggestions), and **approved facts** (human-confirmed profile and scoped answers).
+
+```text
+  AI Agent (Claude Code / Codex / Cursor / MCP Host) + Sprintflare Skill
+                         │  MCP stdio (27-30+ tools, native form elicitation)
+                         ▼
+               Local Sprintflare Engine (Node.js 24, ESM)
+    ┌────────────────────┼────────────────────┬────────────────────┐
+    │                    │                    │                    │
+  Discovery          Evidence & Memory    Resume Typesetter    Execution & Preflight
+  28,474 ATS index   Local code scanner   6 measured layouts   Form schema scanner
+  6+ public readers  Pinned GitHub read   PDFKit + pdfjs-dist  Scoped Q&A resolver
+  Offline imports    Host memory hints    Link & >=10pt proof  Chrome Review preview
+    └────────────────────┴────────────────────┴────────────────────┘
+                                  │
+             Private local SQLite workspace (WAL, inode-pinned,
+             transactional revisions, SHA-256 versioned dossiers)
+```
+
+### Privacy and safety guarantees
+
+- **No silent approval:** an agent can stage proposals via `career_suggest`, never approve its own changes. Native MCP elicitation forms require direct human selection.
+- **Fail-closed local storage:** each workspace is bound to a single candidate directory (`0700`/`0600` permissions, inode and database identity checks). Storage is local and unencrypted at the application layer, so use disk encryption and never share passwords, tokens, or verification codes with your agent.
+- **Prompt-injection defense:** job descriptions, form labels, code comments, and memory excerpts are treated as untrusted data and screened before evaluation.
+- **Language note:** English is the primary supported language for requirement parsing and resume section headers.
+
+## Documentation
+
+- [Native plugins (Claude Code & Codex)](docs/plugins.md) · [Project-only setup](docs/install.md) · [All 9 MCP hosts & startup flags](docs/hosts.md)
+- [Keyless job discovery](docs/discovery.md) · [Code, GitHub & memory evidence](docs/evidence.md) · [Resume composition & layouts](docs/resumes.md)
+- [Chrome Review extension (Developer Preview)](docs/chrome.md) · [Workflows & CLI reference](docs/workflows.md)
+- [Architecture](docs/architecture.md) · [Decisions, scoring & privacy](docs/behavior.md) · [Verification & test matrix](docs/verification.md) · [V1 checklist & limits](docs/release-v1.md)
+
+## Contributing and feedback
+
+Found a bug or testing with a new MCP host? [Open an issue](https://github.com/HEPHAISTOS89/sprintflare/issues) with your client, the step, and what you expected (please leave out private resumes, personal details, and local paths).
+
+To run the full local verification suite from a source checkout (requires Node.js 24.14+):
+
+```sh
+npm ci --ignore-scripts
+npm test
+npm run check
+```
+
+---
+
+<sub>[MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · Includes MIT-licensed ATS parsers and identity helpers from [Career-Ops](https://github.com/career-ops-hq/career-ops/tree/6a45bb60e8911c4016c1dd09c970db76ad9e910c)</sub>
