@@ -1,4 +1,5 @@
 import { key } from '../common/safety.mjs';
+import { paperForCountry } from '../common/markets.mjs';
 
 const palette = { forest: '#115847', plum: '#6B355D', ink: '#222E3D', cobalt: '#194E9E' };
 const rgb = (color) =>
@@ -66,7 +67,8 @@ export function presentation(profile, evaluation, visibleEntries) {
     sourceColor: sourceColor.toUpperCase(),
     ...printableColor(sourceColor),
     typography: p.style !== 'auto' ? 'personal' : rule?.style ? rule.scope : 'profession',
-    paper: p.paper === 'auto' ? (['GB', 'FR'].includes(evaluation.country) ? 'a4' : 'letter') : p.paper,
+    paper: p.paper === 'auto' ? paperForCountry(evaluation.country) : p.paper,
+    language: p.language || 'en',
     monochrome: intent === 'monochrome',
     list: p.list,
     voice: p.voice,

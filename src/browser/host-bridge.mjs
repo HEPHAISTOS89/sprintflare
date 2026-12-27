@@ -7,6 +7,12 @@ import { resolveFields, withConfirmedEducation } from '../campaign/questions.mjs
 import { requiresPerson, restrictedApplication, fieldGate } from '../campaign/participation.mjs';
 import { referenceRequirement } from '../campaign/references.mjs';
 import { checkResumeContact } from '../profile/contact.mjs';
+import {
+  ATS_PATTERNS,
+  TENANT_ISOLATED_ATS,
+  MULTI_PART_TLDS,
+  matchBinaryPair,
+} from '../common/markets.mjs';
 import { readPacketFile, reusePacket } from '../resume/packet.mjs';
 import { answerDrafts } from '../resume/answers.mjs';
 import { normalize, question } from '../discovery/jobs.mjs';
@@ -16,7 +22,7 @@ const digest64 = z.string().regex(/^[a-f0-9]{64}$/);
 const shortText = z.string().trim().max(380);
 
 const sensitiveInputRx =
-  /\b(?:pass(?:word|code)|one[- ]?time|otp|verification[- ]?code|security[- ]?code|credential|api[- ]?key|secret|social[- ]?security|ssn|credit[- ]?card|bank[- ]?account|routing[- ]?number|pin[- ]?number)\b/i;
+  /\b(?:pass(?:word|code)|one[- ]?time|otp|verification[- ]?code|security[- ]?code|credential|api[- ]?key|secret|social[- ]?security|ssn|numéro de sécurité sociale|sozialversicherungsnummer|steuer-?id|burgerservicenummer|bsn|codice fiscale|national insurance|iban|credit[- ]?card|bank[- ]?account|routing[- ]?number|pin[- ]?number)\b/i;
 
 const observedFieldSchema = z
   .strictObject({
@@ -130,24 +136,10 @@ export const browserCommitInput = {
     .optional(),
 };
 
-const atsPatterns = [
-  ['greenhouse', /(?:^|\.)greenhouse\.io$/i],
-  ['lever', /(?:^|\.)lever\.co$/i],
-  ['ashby', /(?:^|\.)ashbyhq\.com$/i],
-  ['workday', /(?:^|\.)myworkdayjobs\.com$|(?:^|\.)myworkdaysite\.com$/i],
-  ['smartrecruiters', /(?:^|\.)smartrecruiters\.com$/i],
-  ['workable', /(?:^|\.)workable\.com$/i],
-  ['icims', /(?:^|\.)icims\.com$/i],
-  ['bamboohr', /(?:^|\.)bamboohr\.com$/i],
-  ['personio', /(?:^|\.)personio\.(?:de|com)$/i],
-  ['successfactors', /(?:^|\.)jobs\.hr\.cloud\.sap$|(?:^|\.)successfactors\.(?:com|eu)$/i],
-  ['ukg', /(?:^|\.)ultipro\.com$|(?:^|\.)ukg\.net$/i],
-];
-
 export function detectAts(url) {
   try {
     const host = new URL(url).hostname;
-    for (const [name, rx] of atsPatterns) if (rx.test(host)) return name;
+    for (const [name, rx] of ATS_PATTERNS) if (rx.test(host)) return name;
   } catch {
     return 'custom';
   }
@@ -157,9 +149,8 @@ export function detectAts(url) {
 function baseDomain(hostname) {
   const parts = hostname.toLowerCase().split('.').filter(Boolean);
   if (parts.length <= 2) return parts.join('.');
-  const multi = new Set(['co.uk', 'org.uk', 'ac.uk', 'com.au', 'co.jp', 'com.br', 'com.mx', 'co.in']);
   const lastTwo = parts.slice(-2).join('.');
-  return multi.has(lastTwo) && parts.length >= 3 ? parts.slice(-3).join('.') : lastTwo;
+  return MULTI_PART_TLDS.has(lastTwo) && parts.length >= 3 ? parts.slice(-3).join('.') : lastTwo;
 }
 
 export function compatibleDestination(expectedUrl, observedUrl) {
@@ -171,8 +162,8 @@ export function compatibleDestination(expectedUrl, observedUrl) {
   const observedAts = detectAts(cleanObserved);
   if (expectedAts !== 'custom' && expectedAts === observedAts) {
     // Allow official sub-host redirects on the same ATS (e.g. boards.greenhouse.io -> job-boards.greenhouse.io)
-    // while keeping tenant isolation on tenant-subdomained portals like Workday/BambooHR/Personio.
-    if (['workday', 'bamboohr', 'personio', 'icims', 'successfactors'].includes(expectedAts)) {
+    // while keeping tenant isolation on tenant-subdomained portals like Workday/BambooHR/Personio/Teamtailor/Recruitee.
+    if (TENANT_ISOLATED_ATS.has(expectedAts)) {
       const expTenant = expected.hostname.split('.')[0].toLowerCase();
       const obsTenant = observed.hostname.split('.')[0].toLowerCase();
       return { ok: expTenant === obsTenant, cleanUrl: cleanObserved, sameOrigin: false };
@@ -518,9 +509,16 @@ export function hostBrowserBridge(w, { confirmSubmit } = {}) {
             if (typeof supplied === 'string') guardText(supplied, 'candidate answer');
             let value = supplied;
             if (raw.options.length) {
-              const target =
-                typeof supplied === 'boolean' ? (supplied ? 'yes' : 'no') : String(supplied);
-              const matched = raw.options.find((opt) => key(opt) === key(target));
+              const pair = typeof supplied === 'boolean' ? matchBinaryPair(raw.options) : null;
+              const matched = pair
+                ? supplied
+                  ? pair.yes
+                  : pair.no
+                : raw.options.find(
+                    (opt) =>
+                      key(opt) ===
+                      key(typeof supplied === 'boolean' ? (supplied ? 'yes' : 'no') : String(supplied))
+                  );
               assert(
                 matched !== undefined,
                 'Candidate answer for "' + field.label + '" must match one of the available form options.'

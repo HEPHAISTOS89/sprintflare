@@ -11,15 +11,23 @@ import { selectContent } from './editor.mjs';
 import { answerDrafts, firstPerson } from './answers.mjs';
 
 export function requestedLetter(job) {
-  const control = job.fields.some((f) => f.required && /\bcover\s*letter\b/i.test(f.label));
-  const clause =
-    /(?:\b(?:must|please|kindly|required to)\s+(?:also )?(?:submit|attach|include|send|provide|upload)\b[^.;]{0,75}\bcover\s*letter\b|\bcover\s*letter\s+(?:is\s+)?(?:mandatory|required)\b)/i;
+  const letterWord =
+    '(?:cover\\s*letter|lettre\\s+de\\s+motivation|anschreiben|motivationsschreiben|carta\\s+de\\s+presentaci[oó]n|motivatiebrief|lettera\\s+di\\s+presentazione)';
+  const control = job.fields.some((f) => f.required && new RegExp('\\b' + letterWord + '\\b', 'i').test(f.label));
+  const clause = new RegExp(
+    '(?:\\b(?:must|please|kindly|required to|veuillez|bitte)\\s+(?:also )?(?:submit|attach|include|send|provide|upload|joindre|envoyer|beif[uü]gen)\\b[^.;]{0,75}\\b' +
+      letterWord +
+      '\\b|\\b' +
+      letterWord +
+      '\\s+(?:is\\s+|est\\s+|ist\\s+)?(?:mandatory|required|obligatoire|erforderlich|verplicht)\\b)',
+    'i'
+  );
   if (control || job.letter === 'required') return true;
   return (
     !job.letter &&
     job.description
       .split(/[.;]\s/)
-      .some((s) => clause.test(s) && !/\b(?:not|no|optional|unnecessary|if desired)\b/i.test(s))
+      .some((s) => clause.test(s) && !/\b(?:not|no|optional|unnecessary|if desired|facultati(?:f|ve)|optionnel(?:le)?|nicht erforderlich|freiwillig)\b/i.test(s))
   );
 }
 const escape = (s) => String(s).replace(/([\\_*[\]<>&#~|!])/g, '\\$1');

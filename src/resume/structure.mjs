@@ -1,19 +1,8 @@
 import { distinct } from '../common/safety.mjs';
+import { sectionNames } from '../common/markets.mjs';
 
-export const names = {
-  employment: 'Experience',
-  education: 'Education',
-  research: 'Research',
-  project: 'Projects',
-  volunteering: 'Community',
-  award: 'Honors & awards',
-  certification: 'Certifications',
-  leadership: 'Leadership',
-  publication: 'Publications',
-  presentation: 'Presentations',
-  skills: 'Skills',
-  languages: 'Languages',
-};
+export const names = sectionNames('en');
+export { sectionNames };
 const alias = (kind) =>
   ({ experience: 'employment', projects: 'project', publications: 'publication', awards: 'award' })[kind] ||
   kind;
@@ -118,22 +107,25 @@ export function arrange(profile, evaluation, entries, skills, languages, today) 
 // The PDF, editable source and the review ledger consume the same reading
 // order, even after a page-fit pass removes one or more optional items.
 export function sectionsFor(c) {
+  const headings = sectionNames(c.style?.language);
   return c.plan.order.flatMap((kind) => {
     if (kind === 'skills' || kind === 'languages')
-      return c[kind].length ? [{ kind, name: names[kind] }] : [];
+      return c[kind].length ? [{ kind, name: headings[kind] }] : [];
     const group = c.groups.find((g) => g.kind === kind);
     return group?.entries.length ? [group] : [];
   });
 }
 export function outline(c) {
+  const headings = sectionNames(c.style?.language);
   const order = sectionsFor(c).map((g) => g.kind);
   return {
     ...c.plan,
     order,
-    headings: order.map((k) => names[k]),
+    headings: order.map((k) => headings[k]),
     lead: order[0],
     display: c.style.style,
     paper: c.style.paper,
+    language: c.style.language || 'en',
     visual: {
       layout: c.style.layout,
       layoutReason: c.style.layoutReason,

@@ -41,3 +41,12 @@ export { replayObservations } from './campaign/observations.mjs';
 export { nativeFormPortal, inspectNativeForm, nativeApplicationMail, nativeRegistration } from './interfaces/native-form.mjs';
 export { browserDirectory } from './browser/directory.mjs';
 export { hostBrowserBridge, detectAts, compatibleDestination } from './browser/host-bridge.mjs';
+export {
+  RESUME_LANGUAGES,
+  isEuMember,
+  isEeaMember,
+  paperForCountry,
+  sectionNames,
+  regionMatchesCountry,
+  matchBinaryPair,
+} from './common/markets.mjs';

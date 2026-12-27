@@ -25,7 +25,7 @@ export async function pageOperation(input) {
       route: challenge ? 'challenge' : password ? 'login' : controls.length ? 'form' : 'unknown' };
   }
   const legalClause =
-    /\b(?:waivers?|arbitration|electronic signature|terms of (?:use|service)|binding agreement|background check authorization|i\s+(?:hereby\s+)?(?:accept|agree|authorize|certify|consent|acknowledge|attest)|certify that)\b/i;
+    /\b(?:waivers?|arbitration|electronic signature|signature électronique|elektronische unterschrift|terms of (?:use|service)|conditions générales|allgemeine geschäftsbedingungen|binding agreement|background check authorization|clause d.arbitrage|i\s+(?:hereby\s+)?(?:accept|agree|authorize|certify|consent|acknowledge|attest)|j.accepte|ich stimme zu|certify that)\b/i;
   function inspect() {
     if (location.href !== href || document.forms.length !== 1 || document.querySelectorAll('h1').length !== 1 ||
         document.querySelector('base,object,embed,meta[http-equiv="refresh" i],iframe[src*="captcha" i],iframe[src*="turnstile" i],iframe[src*="hcaptcha" i],[data-sitekey],[contenteditable],input[type=password],input[autocomplete=one-time-code]'))
@@ -54,7 +54,7 @@ export async function pageOperation(input) {
         path.search || path.hash || path.username || path.password || form.target || form.noValidate ||
         !form.hasAttribute('action') || !visible(send) || send.disabled || send.name ||
         !form.contains(send) || [...send.attributes].some(a => a.name.startsWith('form')) ||
-        !/^(?:submit application|apply|apply for this job|apply now|submit)$/i.test(sendLabel) ||
+        !/^(?:submit application|apply|apply for this job|apply now|submit|postuler|envoyer ma candidature|soumettre|jetzt bewerben|bewerbung absenden|absenden|solicitar|enviar solicitud|postular|solliciteren|candidati|invia candidatura)$/i.test(sendLabel) ||
         !el.length || el.length > 30 ||
         [...document.querySelectorAll('input,select,textarea')].filter(visible).length !== el.length)
       reject();
@@ -70,7 +70,7 @@ export async function pageOperation(input) {
       const type = rawType;
       const label = e.labels[0].innerText.trim();
       if (!['text', 'email', 'url', 'file', 'select', 'long', 'date', 'number', 'checkbox'].includes(type) ||
-          /password|passcode|one.time|otp|verification.code|credential|secret|api.key|security.code|social.security|\bssn\b|passport|credit.card|pin\b/i.test(label + ' ' + e.name) ||
+          /password|passcode|one.time|otp|verification.code|credential|secret|api.key|security.code|social.security|\bssn\b|passport|credit.card|\biban\b|sozialversicherung|steuer-?id|codice.fiscale|burgerservicenummer|\bbsn\b|national.insurance|sécurité.sociale|pin\b/i.test(label + ' ' + e.name) ||
           e.hasAttribute('dirname') || (type === 'checkbox' && e.required)) reject();
       const options = type === 'select' ? [...e.options].filter(o => o.value && !o.disabled).map(o => {
         const text = optionLabel(o);

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { withheld } from '../campaign/domains.mjs';
 import { layouts } from '../resume/composition.mjs';
+import { RESUME_LANGUAGES } from '../common/markets.mjs';
 import {
   assert,
   cleanPublicUrl,
@@ -152,6 +153,7 @@ export const preferencesSchema = z
     style: z.enum(['auto', 'editorial', 'technical', 'classic']).default('auto'),
     color: z.enum(['auto', 'ink', 'forest', 'cobalt', 'plum']).default('auto'),
     paper: z.enum(['auto', 'letter', 'a4']).default('auto'),
+    language: z.enum(RESUME_LANGUAGES).default('en'),
     list: z.enum(['bullet', 'dash', 'numbered']).default('bullet'),
     order: z
       .enum([

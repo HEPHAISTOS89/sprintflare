@@ -8,33 +8,45 @@ import { canonical, domainSummary, withheld } from './domains.mjs';
 import { timeScope, employmentOf } from './constraints.mjs';
 import { backgroundField, backgroundValue } from './background-fields.mjs';
 import { countriesOf, requirementsFor } from './evaluate.mjs';
+import {
+  WORK_AUTH_REGIONS,
+  WORK_AUTH_REGION_RX,
+  regionMatchesCountry,
+  matchBinaryPair,
+} from '../common/markets.mjs';
 
 // Matches are deliberately conservative. Re-use is by explicit proposition AND
 // scope, not string similarity. An unknown qualifier creates a separate decision.
 const simple = [
-  ['name', /^(?:(?:(?:your|candidate) )?(?:full |first and last )?name|nom complet)$/],
-  ['givenName', /^(?:(?:first|given) name|prénom)$/],
-  ['familyName', /^(?:last name|family name|surname|nom de famille)$/],
+  [
+    'name',
+    /^(?:(?:(?:your|candidate) )?(?:full |first and last )?name|nom complet|vollständiger name|vor-? und nachname|nombre completo|volledige naam|nome completo)$/,
+  ],
+  ['givenName', /^(?:(?:first|given) name|prénom|vorname|nombre|voornaam|nome)$/],
+  [
+    'familyName',
+    /^(?:last name|family name|surname|nom de famille|nachname|familienname|apellidos?|achternaam|cognome)$/,
+  ],
   [
     'email',
-    /^(?:(?:your |primary |personal |contact )?e[ -]?mail(?: address)?|adresse (?:e[ -]?mail|électronique)|courriel)$/,
+    /^(?:(?:your |primary |personal |contact )?e[ -]?mail(?: address)?|adresse (?:e[ -]?mail|électronique)|courriel|e-?mail-?adresse|correo(?: electrónico)?|e-?mailadres|indirizzo e-?mail)$/,
   ],
   [
     'phone',
-    /^(?:(?:your |primary |contact )?(?:mobile |cell )?(?:phone|telephone|mobile)(?: number)?|(?:numéro de )?téléphone(?: portable)?)$/,
+    /^(?:(?:your |primary |contact )?(?:mobile |cell )?(?:phone|telephone|mobile)(?: number)?|(?:numéro de )?téléphone(?: portable)?|telefon(?:nummer)?|handynummer|mobilnummer|(?:número de )?teléfono(?: móvil)?|telefoon(?:nummer)?|mobiel(?: nummer)?|(?:numero di )?telefono(?: cellulare)?)$/,
   ],
-  ['city', /^(?:(?:current |home )?city(?: of residence)?|ville de résidence)$/],
+  ['city', /^(?:(?:current |home )?city(?: of residence)?|ville(?: de résidence)?|wohnort|stadt|ciudad|woonplaats|città)$/],
   [
     'links.github',
-    /^(?:(?:your )?github(?: profile)?(?: link| url| \(url\))?|(?:url|lien)(?: du profil| du compte)? github|profil github)$/,
+    /^(?:(?:your )?github(?: profile)?(?: link| url| \(url\))?|(?:url|lien)(?: du profil| du compte)? github|profil github|github-?profil|perfil(?: de)? github|github-?profiel)$/,
   ],
   [
     'links.linkedin',
-    /^(?:(?:your )?linkedin(?: profile)?(?: link| url| \(url\))?|(?:url|lien)(?: du profil)? linkedin|profil linkedin)$/,
+    /^(?:(?:your )?linkedin(?: profile)?(?: link| url| \(url\))?|(?:url|lien)(?: du profil)? linkedin|profil linkedin|linkedin-?profil|perfil(?: de)? linkedin|linkedin-?profiel)$/,
   ],
   [
     'links.portfolio',
-    /^(?:(?:your |personal )?portfolio(?: link| url| \(url\))?|(?:url|lien) du portfolio)$/,
+    /^(?:(?:your |personal )?portfolio(?: link| url| \(url\))?|(?:url|lien) du portfolio|portfolio-?link|portafolio)$/,
   ],
   [
     'links.choice',
@@ -42,41 +54,27 @@ const simple = [
   ],
   [
     'links.generic',
-    /^(?:(?:your |personal |relevant )?websites?(?: link| url)?|relevant url|additional website|site (?:web|internet)(?: personnel)?|(?:personal )?website (?:or|\/) portfolio|portfolio (?:or|\/) (?:personal )?website)(?: #?[1-9])?$/,
+    /^(?:(?:your |personal |relevant )?websites?(?: link| url)?|relevant url|additional website|site (?:web|internet)(?: personnel)?|webseite|persönliche webseite|sitio web|página web|sito web|(?:personal )?website (?:or|\/) portfolio|portfolio (?:or|\/) (?:personal )?website)(?: #?[1-9])?$/,
   ],
   [
     'educationDate',
-    /^(?:(?:what is |when is )?your )?(?:expected |anticipated )?(?:graduation date|date of graduation)$/,
+    /^(?:(?:what is |when is )?your )?(?:expected |anticipated )?(?:graduation date|date of graduation|date d.obtention du diplôme|abschlussdatum)$/,
   ],
-  ['experienceYears', /^total years of (?:professional |work )?experience$/],
+  [
+    'experienceYears',
+    /^(?:total years of (?:professional |work )?experience|années d.expérience(?: professionnelle)?|jahre berufserfahrung)$/,
+  ],
   [
     'file',
-    /^(?:upload |attach )?(?:your )?(?:résumé|resume\/cv|resume|cv|curriculum vitae)(?: (?:file|attachment|pdf))?$/,
+    /^(?:upload |attach )?(?:your )?(?:résumé|resume\/cv|resume|cv|curriculum vitae|lebenslauf|currículum(?: vitae)?)(?: (?:file|attachment|pdf))?$/,
   ],
 ];
 const protectedLabel =
-  /\b(?:agree|accept|acknowledge|certify|declare|consent|attest|signature|sign here|terms|privacy|truthful|arbitration|policy|opt in|subscribe|marketing emails|background check|disclos(?:e|ure)|understand|i confirm|accepte|atteste|certifie|consentement|arbitrage|renonciation|confidentialité|conditions d.utilisation)(?!\p{L})/iu;
+  /\b(?:agree|accept|acknowledge|certify|declare|consent|attest|signature|sign here|terms|privacy|truthful|arbitration|policy|opt in|subscribe|marketing emails|background check|disclos(?:e|ure)|understand|i confirm|accepte|atteste|certifie|consentement|arbitrage|renonciation|confidentialité|conditions d.utilisation|conditions générales|datenschutz\w*|einwillig\w*|zustimm\w*|agb|unterschrift|privacidad|consentimiento|términos|condiciones|gegevensbescherming|toestemming|voorwaarden|informativa|consenso)(?!\p{L})/iu;
 const sensitive =
-  /\b(?:gender|sex|orientation|race|ethnicity|disability|veteran|religion|pronouns|passport|nationality|citizen(?:ship)?|security clearance|date of birth|social security|ssn|medical|conviction|criminal|salary history|bank|routing number|password|one.time code|verification code|pin number|visa type|immigration status|government id)\b/i;
-const regions = {
-  'united states of america': 'US',
-  'united states': 'US',
-  'u.s.a.': 'US',
-  'u.s.a': 'US',
-  us: 'US',
-  'u.s.': 'US',
-  'u.s': 'US',
-  usa: 'US',
-  canada: 'CA',
-  france: 'FR',
-  'united kingdom': 'GB',
-  uk: 'GB',
-  'u.k.': 'GB',
-  'u.k': 'GB',
-  'great britain': 'GB',
-};
-const regionRx =
-  /\b(?:united states(?: of america)?|u\.s(?:\.a)?\.?|usa|US|canada|france|united kingdom|uk|u\.k\.?|great britain)(?![a-z])/gi;
+  /\b(?:gender|sex|orientation|race|ethnicity|disability|veteran|religion|pronouns|passport|nationality|citizen(?:ship)?|security clearance|date of birth|date de naissance|geburtsdatum|fecha de nacimiento|geboortedatum|data di nascita|social security|ssn|numéro de sécurité sociale|sozialversicherungsnummer|steuer-?id|bsn|burgerservicenummer|codice fiscale|national insurance|ni number|medical|conviction|criminal|salary history|bank|iban|routing number|password|one.time code|verification code|pin number|visa type|immigration status|government id)\b/i;
+const regions = WORK_AUTH_REGIONS;
+const regionRx = WORK_AUTH_REGION_RX;
 const punctuation = (s) =>
   key(s)
     .replace(/\*+$/, '')
@@ -93,12 +91,40 @@ const boolMatchers = [
     /^do you (?:currently )?have (?:the )?(?:legal )?(?:right|authorization|authorisation|permission) to work(?: in @)?$/,
   ],
   [
+    'authorization',
+    /^(?:êtes-vous|etes-vous) (?:actuellement )?(?:légalement |legalement )?autorisé(?:\(e\)|e)? à travailler(?: (?:en|au|aux|dans) @)?$/,
+  ],
+  [
+    'authorization',
+    /^sind sie (?:derzeit |aktuell )?(?:rechtlich )?berechtigt,? (?:in @ )?zu arbeiten$/,
+  ],
+  [
+    'authorization',
+    /^¿?tienes? (?:actualmente )?(?:autorización|permiso) legal para trabajar(?: en @)?$/,
+  ],
+  [
+    'authorization',
+    /^heb je (?:momenteel )?(?:het recht|toestemming) om (?:in @ )?te werken$/,
+  ],
+  [
     'sponsorship',
     /^(?:do|will|would) you (?:(?:now(?: or in the future)?|currently|ever|in the future) )?(?:need|require) (?:an? |any )?(?:(?:employer|visa|immigration|employment|work visa|employment visa|work authorization|work permit) )?sponsorship(?: (?:from (?:us|your employer)|to work(?: in @)?|for (?:a |an )?(?:work visa|employment visa|employment visa status|visa|work authorization|work permit)|in @))?(?: (?:now|currently|in the future|now or in the future))?$/,
   ],
   [
     'sponsorship',
     /^(?:do|will|would) you (?:now or in the future )?(?:need|require) (?:an? )?(?:employer|company|us) to sponsor (?:you|your (?:work )?visa)(?: (?:now|in the future|now or in the future))?$/,
+  ],
+  [
+    'sponsorship',
+    /^(?:avez-vous|aurez-vous) (?:actuellement |maintenant ou à l.avenir )?besoin d.un (?:parrainage|sponsoring|visa de travail)(?: pour travailler(?: (?:en|au|aux|dans) @)?)?$/,
+  ],
+  [
+    'sponsorship',
+    /^benötigen sie (?:derzeit |jetzt oder in zukunft )?(?:ein )?(?:arbeitsvisum|visum-?sponsoring|sponsoring)(?: für @)?$/,
+  ],
+  [
+    'sponsorship',
+    /^¿?(?:necesitas?|requieres?) (?:actualmente |ahora o en el futuro )?(?:patrocinio|sponsor(?:ship)?|visado de trabajo)(?: para trabajar(?: en @)?)?$/,
   ],
   ['relocation', /^(?:are|would) you (?:be )?(?:willing|able|open) to relocate(?: to (.+))?$/],
   [
@@ -135,9 +161,9 @@ function dimension(text, field, job, policy) {
   if (
     countryList.length > 1 ||
     !country ||
-    !/^[A-Z]{2}$/.test(country) ||
+    !/^[A-Z]{2,3}$/.test(country) ||
     countries.some((r) => r !== country) ||
-    (countryList.length && !countryList.includes(country))
+    (countryList.length && !countryList.some((c) => regionMatchesCountry(country, c)))
   )
     return null;
   const employment = employmentOf(job);
@@ -316,8 +342,13 @@ export function interpret(field, job, policy) {
       'in @'
     )
     .replace(
-      /\b(?:in|within) (?:the )?(?:united states(?: of america)?|usa|u\.?s(?:\.?a)?\.?|canada|france|united kingdom|uk|u\.?k\.?|great britain)(?![a-z])/g,
-      (m) => m.split(' ')[0] + ' @'
+      new RegExp(
+        '(?<![\\p{L}])(in|within|en|au|aux|dans|für|im)(?:\\s+(?:the|la|le|les|der|dem|de|het|el)|\\s+l[\'’])?\\s+(' +
+          regionRx.source +
+          ')',
+        'giu'
+      ),
+      (_, prep) => (prep.toLowerCase() === 'im' ? 'in' : prep.toLowerCase()) + ' @'
     );
   for (const [kind, re] of boolMatchers) {
     const m = proposition.match(re);
@@ -325,11 +356,14 @@ export function interpret(field, job, policy) {
     if (!scope && kind !== 'prior') return { manual: 'Resolve country before matching this answer' };
     const dims = { ...scope };
     if (['authorization', 'sponsorship'].includes(kind)) {
-      dims.horizon = /now or in the future|\bever\b/.test(proposition)
+      dims.horizon = /now or in the future|maintenant ou à l.avenir|jetzt oder in zukunft|ahora o en el futuro|\bever\b/.test(
+        proposition
+      )
         ? 'both'
-        : /\bin the future\b|^will you be /.test(proposition)
+        : /\bin the future\b|^will you be |^aurez-vous /.test(proposition)
           ? 'future'
-          : /\b(?:currently|now)\b/.test(proposition) || kind === 'authorization'
+          : /\b(?:currently|now|actuellement|derzeit|aktuell|actualmente|momenteel)\b/.test(proposition) ||
+              kind === 'authorization'
             ? 'now'
             : /^will you /.test(proposition)
               ? 'future'
@@ -350,10 +384,7 @@ export function interpret(field, job, policy) {
       dims.institution = proposition.includes(' or ') ? 'either' : proposition.split(' ').at(-1);
     if (field.type === 'checkbox' && (!['enrollment', 'relocation'].includes(kind) || field.options.length))
       return { manual: 'Review a required attestation personally' };
-    if (
-      field.options.length &&
-      (field.options.length !== 2 || !['yes', 'no'].every((x) => field.options.some((o) => key(o) === x)))
-    )
+    if (field.options.length && !matchBinaryPair(field.options))
       return { manual: 'Different answer choices' };
     return { decision: descriptor(safePrompt(field), kind, dims, 'boolean') };
   }
@@ -541,6 +572,10 @@ function mapValue(value, field) {
   const answer = typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value);
   if (field.limit && answer.length > field.limit) return { manual: 'Answer exceeds field length' };
   if (field.options.length) {
+    if (typeof value === 'boolean') {
+      const pair = matchBinaryPair(field.options);
+      if (pair) return { value: value ? pair.yes : pair.no };
+    }
     const matches = field.options.filter((o) => key(o) === key(answer));
     if (matches.length !== 1) return { manual: 'No exact option match' };
     return { value: matches[0] };

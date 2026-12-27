@@ -16,6 +16,7 @@ export const trialSchema = preferencePatch.pick({
   color: true,
   inspiration: true,
   paper: true,
+  language: true,
 });
 
 export function permitRender(state, item) {

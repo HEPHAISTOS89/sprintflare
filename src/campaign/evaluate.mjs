@@ -14,6 +14,7 @@ import {
   employmentOf,
 } from './constraints.mjs';
 import { assert, fold, key, parse, guardText, distinct, isoDate } from '../common/safety.mjs';
+import { detectCountries, currencyUnit } from '../common/markets.mjs';
 import { eligibleFacts, forProfession } from '../profile/schema.mjs';
 import { canonical, domainSummary, skillTerms, withheld } from './domains.mjs';
 
@@ -117,78 +118,25 @@ export function criteria(input = {}) {
     assert(parsed.duration.minWeeks <= parsed.duration.maxWeeks, 'Invalid duration interval.');
   return parsed;
 }
-const states =
-  'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(
-    ' '
-  );
-const stateRegex = new RegExp(',\\s*(?:' + states.join('|') + ')(?:\\b|$)');
 export function countriesOf(job) {
-  const code = /^[a-z]{2}$/i.test(job.country) ? job.country.toUpperCase() : '';
-  const c = code ? [code === 'UK' ? 'GB' : code] : [];
-  const loc = (code ? '' : job.country || '') + ' ' + (job.location || '');
-  // A different explicit market in the location is a conflict, not a
-  // reason to reuse sensitive answers for the first country field.
-  if (
-    /\b(?:united states|usa|u\.s\.a?|texas|california|illinois|massachusetts|washington dc|pennsylvania|florida)\b/i.test(
-      loc
-    ) ||
-    /\bUS\b/.test(loc) ||
-    stateRegex.test(loc)
-  )
-    c.push('US');
-  if (
-    /\b(?:canada|ontario|quebec|québec|british columbia|alberta)\b/i.test(loc) ||
-    /,\s*(?:ON|BC|QC|AB|NS)\b/.test(loc)
-  )
-    c.push('CA');
-  if (
-    /\b(?:united kingdom|uk|great britain|england|scotland|northern ireland|(?<!new south )wales)\b/i.test(
-      loc
-    )
-  )
-    c.push('GB');
-  if (/\bfrance\b/i.test(loc)) c.push('FR');
-  for (const [rx, id] of [
-    [/\bportugal\b/i, 'PT'],
-    [/\bgermany\b/i, 'DE'],
-    [/\bindia\b/i, 'IN'],
-    [/\baustralia\b/i, 'AU'],
-    [/\bsingapore\b/i, 'SG'],
-    [/(?<!northern )\bireland\b/i, 'IE'],
-    [/(?<!new )\bmexico\b/i, 'MX'],
-    [/\bbrazil\b/i, 'BR'],
-    [/\bnetherlands\b/i, 'NL'],
-    [/\bspain\b/i, 'ES'],
-  ])
-    if (rx.test(loc)) c.push(id);
-  if (!c.length) {
-    for (const [rx, id] of [
-      [/\b(?:san francisco|new york|seattle|boston|chicago)\b/i, 'US'],
-      [/\b(?:toronto|vancouver|montr[eé]al)\b/i, 'CA'],
-      [/\blondon\b/i, 'GB'],
-      [/\b(?:paris|lyon|marseille|toulouse|bordeaux|lille)\b/i, 'FR'],
-      [/\blisbon\b/i, 'PT'],
-      [/\b(?:berlin|munich)\b/i, 'DE'],
-      [/\b(?:bengaluru|bangalore)\b/i, 'IN'],
-      [/\bsydney\b/i, 'AU'],
-      [/\bdublin\b/i, 'IE'],
-      [/\bamsterdam\b/i, 'NL'],
-      [/\bmadrid\b/i, 'ES'],
-    ])
-      if (rx.test(loc)) c.push(id);
-  }
-  return distinct(c);
+  return detectCountries(job);
 }
+const payUnitToken = '(?:(?:US|CA|AU|NZ|A)?\\$|USD|CAD|AUD|NZD|EUR|GBP|CHF|SEK|DKK|NOK|PLN|£|€|zł)';
 function conflictingPay(text) {
   // A nominal secondary base band can contradict an explicit hourly offer.
   // Do not guess which figure the employer intended.
-  const price =
-    /\b(?:base salary|pay range|salary range)\s*:?\s*(?:USD|GBP|EUR|CAD|\$|£|€)\s*(\d[\d,.]*)\s*(?:-|–|—|to)\s*(?:USD|GBP|EUR|CAD|\$|£|€)?\s*(\d[\d,.]*)/i.exec(
-      text
-    );
-  const hourly = /(?:USD|GBP|EUR|CAD|\$|£|€)\s*(\d[\d,.]*)\s*(?:\/\s*|per\s+|an?\s+)?(?:hour|hr)\b/i.exec(
-    text
-  );
+  const price = new RegExp(
+    '\\b(?:base salary|pay range|salary range)\\s*:?\\s*' +
+      payUnitToken +
+      '\\s*(\\d[\\d,.]*)\\s*(?:-|–|—|to)\\s*' +
+      payUnitToken +
+      '?\\s*(\\d[\\d,.]*)',
+    'i'
+  ).exec(text);
+  const hourly = new RegExp(
+    payUnitToken + '\\s*(\\d[\\d,.]*)\\s*(?:\\/\\s*|per\\s+|an?\\s+)?(?:hour|hr)\\b',
+    'i'
+  ).exec(text);
   return !!(
     price &&
     hourly &&
@@ -201,29 +149,24 @@ function parseCompensation(job) {
   // the length of a work year or silent selection among regional bands.
   const text = job.description || '';
   const countries = countriesOf(job);
-  const unit = (u) =>
-    ({
-      US$: 'USD',
-      CA$: 'CAD',
-      '£': 'GBP',
-      '€': 'EUR',
-      $: countries.length === 1 ? { US: 'USD', CA: 'CAD' }[countries[0]] : null,
-    })[u.toUpperCase()] ?? (/^[a-z]{3}$/i.test(u) ? u.toUpperCase() : null);
+  const unit = (u) => currencyUnit(u, countries);
   const amount = (value) => {
     const scale = /k$/i.test(value) ? 1000 : 1;
     const raw = value.replace(/k$/i, '').trim();
     if (/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(raw)) return Number(raw.replaceAll(',', '')) * scale;
+    if (/^\d{1,3}(?:[.'’\u00a0 ]\d{3})+(?:,\d{1,2})?$/.test(raw))
+      return Number(raw.replace(/[.'’\u00a0 ]/g, '').replace(',', '.')) * scale;
     if (/^\d+(?:[.,]\d{1,2})?$/.test(raw)) return Number(raw.replace(',', '.')) * scale;
     return NaN;
   };
   const prefix = [
     ...text.matchAll(
-      /(?<![a-z])((?:US|CA)?\$|USD|CAD|EUR|GBP|£|€)\s?(\d[\d,]*(?:\.\d+)?k?)\s*(?:(?:-|–|—|to)\s*((?:US|CA)?\$|USD|CAD|EUR|GBP|£|€)?\s*(\d[\d,]*(?:\.\d+)?k?))?\s*(?:\/\s*|per\s+|an?\s+)?(hour(?:ly)?|hr|year(?:ly)?|annum|annually|month(?:ly)?)\b/gi
+      /(?<![a-z])((?:US|CA|AU|NZ|A)?\$|USD|CAD|AUD|NZD|EUR|GBP|CHF|SEK|DKK|NOK|PLN|£|€)\s?(\d[\d,.'’]*(?:\.\d+)?k?)\s*(?:(?:-|–|—|to)\s*((?:US|CA|AU|NZ|A)?\$|USD|CAD|AUD|NZD|EUR|GBP|CHF|SEK|DKK|NOK|PLN|£|€)?\s*(\d[\d,.'’]*(?:\.\d+)?k?))?\s*(?:\/\s*|per\s+|an?\s+|pro\s+|par\s+)?(hour(?:ly)?|hr|year(?:ly)?|annum|annually|month(?:ly)?|jahr|monat|stunde)\b/gi
     ),
   ];
   const suffix = [
     ...text.matchAll(
-      /(?<![\d.,$£€])(\d[\d,]*(?:\.\d+)?k?)\s*(?:(?:-|–|—|to|à)\s*(\d[\d,]*(?:\.\d+)?k?))?\s*(€|EUR|USD|CAD|GBP)\s*(?:\/\s*|par\s+|per\s+)(heure|hour|hr|h|an|année|year|mois|month)(?!\p{L})/giu
+      /(?<![\d.,$£€])(\d[\d,.'’]*(?:\s\d{3})*(?:[.,]\d+)?k?)\s*(?:(?:-|–|—|to|à|bis|a)\s*(\d[\d,.'’]*(?:\s\d{3})*(?:[.,]\d+)?k?))?\s*(€|£|zł|EUR|USD|CAD|AUD|NZD|GBP|CHF|SEK|DKK|NOK|PLN|kr)\s*(?:\/\s*|par\s+|per\s+|pro\s+|al\s+|all['’])(heure|hour|hr|h|stunde|an|année|year|jahr|año|anno|jaar|mois|month|monat|maand|mes|mese)(?!\p{L})/giu
     ),
   ].map((match) => {
     const [full, lo, hi, curr, freq] = match;
@@ -242,7 +185,7 @@ function parseCompensation(job) {
   const currency = unit(currencyLabel);
   const left = text.slice(Math.max(0, band.index - 55), band.index);
   if (
-    /\b(?:up to|at most|maximum(?: of)?|at least|starting (?:at|from)|from|jusqu['’]à|minimum(?: of)?|more than|less than)\s*:?\s*$/i.test(
+    /\b(?:up to|at most|maximum(?: of)?|at least|starting (?:at|from)|from|jusqu['’]à|bis zu|ab|minimum(?: of)?|more than|less than)\s*:?\s*$/i.test(
       left
     ) &&
     !high
@@ -270,7 +213,7 @@ function parseCompensation(job) {
     min,
     max,
     currency,
-    period: /^h/i.test(period) ? 'hour' : /^m/i.test(period) ? 'month' : 'year',
+    period: /^(?:h|stunde)/i.test(period) ? 'hour' : /^(?:m)/i.test(period) ? 'month' : 'year',
   };
   if (job.pay && Object.keys(parsed).some((k) => parsed[k] !== job.pay[k]))
     return { pay: null, conflict: true };

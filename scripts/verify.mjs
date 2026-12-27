@@ -9,7 +9,7 @@ import { root } from '../src/common/safety.mjs';
 const checks = {
   sources: ['sources', 'history', 'release-v1'],
   knowledge: ['knowledge', 'evidence', 'questions', 'access', 'background'],
-  campaign: ['evaluation', 'form-wave', 'observations', 'routing', 'journey', 'environment', 'delivery', 'pilot'],
+  campaign: ['evaluation', 'markets', 'form-wave', 'observations', 'routing', 'journey', 'environment', 'delivery', 'pilot'],
   resume: ['resume', 'links', 'adaptation', 'composition'],
   interfaces: ['cli', 'mcp', 'studio', 'execution', 'host-browser'],
   harness: ['harness', 'hosts', 'plugins', 'onboarding', 'first-use'],

@@ -71,6 +71,8 @@ try {
   for (const required of [
     'bin/sprintflare.mjs',
     'src/index.mjs',
+    'src/common/markets.mjs',
+    'src/browser/host-bridge.mjs',
     'vendor/registry/boards.json.gz',
     'vendor/registry/LICENSE',
     'vendor/registry/THIRD_PARTY_NOTICES.md',

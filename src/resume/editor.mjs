@@ -3,7 +3,7 @@ import { contactLinks, destination, checkVisibleText } from './links.mjs';
 import { eligibleFacts, forProfession, visibleRecognition, visibleEntry } from '../profile/schema.mjs';
 import { canonical, skillTerms, withheld } from '../campaign/domains.mjs';
 
-import { arrange, names, outline } from './structure.mjs';
+import { arrange, sectionNames, outline } from './structure.mjs';
 import { presentation } from './presentation.mjs';
 import { composeIntent } from './composition.mjs';
 import { languageRecords, recognitionTitle } from '../profile/background.mjs';
@@ -223,6 +223,10 @@ export function selectContent(profile, evaluation, { snapshots = {}, at = now() 
     .sort((a, b) => b.score - a.score);
   const languages = languageEvidence.map((l) => l.label);
   const plan = arrange(profile, evaluation, selected, display, languageEvidence, at.slice(0, 10));
+  const style = presentation(profile, evaluation, selected);
+  style.order = plan.order[0];
+  Object.assign(style, composeIntent(p, evaluation.domain, selected, plan));
+  const headings = sectionNames(style.language);
   const groups = plan.order
     .map((kind) => {
       const entries = selected.filter((e) => e.kind === kind);
@@ -230,12 +234,9 @@ export function selectContent(profile, evaluation, { snapshots = {}, at = now() 
         entries.sort(
           (a, b) => Number(b.priority) - Number(a.priority) || b.score - a.score || a.position - b.position
         );
-      return { kind, name: names[kind], entries };
+      return { kind, name: headings[kind], entries };
     })
     .filter((g) => g.entries.length);
-  const style = presentation(profile, evaluation, selected);
-  style.order = plan.order[0];
-  Object.assign(style, composeIntent(p, evaluation.domain, selected, plan));
   const required = evaluation.requirements
     .filter((r) => r.status === 'required' && r.support !== 'unverified')
     .map((r) => canonical(r.skill));
