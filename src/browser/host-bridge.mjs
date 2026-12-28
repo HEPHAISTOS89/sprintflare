@@ -13,6 +13,7 @@ import {
   MULTI_PART_TLDS,
   matchBinaryPair,
 } from '../common/markets.mjs';
+import { extractPromotableLearnings } from '../profile/career-twin.mjs';
 import { readPacketFile, reusePacket } from '../resume/packet.mjs';
 import { answerDrafts } from '../resume/answers.mjs';
 import { normalize, question } from '../discovery/jobs.mjs';
@@ -300,6 +301,7 @@ async function eligibleContext(w, id) {
 export function hostBrowserBridge(w, { confirmSubmit } = {}) {
   const plans = new Map();
   const tokens = new Map();
+  const jobLiveAnswers = new Map();
   const planTtlMs = 15 * 60 * 1000;
   const tokenTtlMs = 10 * 60 * 1000;
 
@@ -549,10 +551,24 @@ export function hostBrowserBridge(w, { confirmSubmit } = {}) {
               value,
               source: 'candidate-live-answer',
             });
+            const bag = jobLiveAnswers.get(job.id) || [];
+            const withoutDup = bag.filter((x) => x.key !== raw.key);
+            withoutDup.push({
+              key: raw.key,
+              label: field.label,
+              value,
+              questionKey: field.question?.key || null,
+            });
+            jobLiveAnswers.set(job.id, withoutDup);
             continue;
           }
           const q = field.question;
-          const draft = q ? drafts.get(q.key) : undefined;
+          const twinSaved = w.db
+            .values('twin-memory')
+            .find((m) => key(m.label) === key(field.label));
+          const draft =
+            (q ? drafts.get(q.key) : undefined) ||
+            (twinSaved ? { value: twinSaved.value, source: 'twin-memory' } : undefined);
           ask.push({
             key: raw.key,
             label: field.label,
@@ -873,6 +889,19 @@ export function hostBrowserBridge(w, { confirmSubmit } = {}) {
       }
 
       const seq = appendHostEvent(w, state, job, token.resumeSha256, input.outcome);
+      const liveDetails = jobLiveAnswers.get(input.id) || [];
+      const learnings =
+        input.outcome === 'validation-blocked'
+          ? []
+          : extractPromotableLearnings(liveDetails, job);
+      if (learnings.length) {
+        w.db.write('twin.learn', () => {
+          for (const item of learnings) {
+            if (!w.db.get('twin-memory', item.id)) w.db.set('twin-learnings', item.id, item);
+          }
+        });
+      }
+      if (input.outcome !== 'validation-blocked') jobLiveAnswers.delete(input.id);
       const statusMap = {
         'portal-receipt': 'received',
         'verification-required': 'awaiting-verification',
@@ -886,6 +915,7 @@ export function hostBrowserBridge(w, { confirmSubmit } = {}) {
         eventSeq: seq,
         outcome: input.outcome,
         source: 'host-browser',
+        learnings,
         next:
           input.outcome === 'portal-receipt'
             ? 'Application receipt recorded locally. Refresh career_resume_campaign to move to the next eligible opening.'

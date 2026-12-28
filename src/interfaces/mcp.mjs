@@ -8,6 +8,7 @@ import {
   browserVerifyInput,
   browserCommitInput,
 } from '../browser/host-bridge.mjs';
+import { syncCareerTwin, promoteLearnings } from '../profile/career-twin.mjs';
 import { verificationHost } from '../campaign/verification.mjs';
 import { executionBridge, formScanner, resolveQuestions, resumeCampaign } from '../campaign/execution.mjs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -60,6 +61,7 @@ export function createBridge(
     inlineReview = false,
     personal = false,
     hostBrowser = false,
+    careerTwin = false,
     questionSets = 0,
     shareEvidence = false,
     sharePostings = false,
@@ -81,6 +83,8 @@ export function createBridge(
     'Personal reviews require a bound, writable personal campaign.');
   assert(!hostBrowser || (bound && !onboard && !readOnly && !w.db.get('demo') && w.db.get('profile')),
     'Host browser execution requires a bound, initialized, writable personal connection.');
+  assert(!careerTwin || (bound && !onboard && !readOnly && !w.db.get('demo') && w.db.get('profile')),
+    'Career Twin sync requires a bound, initialized, writable personal connection.');
   // One native conversation at a time, even across history, profile and campaign tools.
   let reviewing = false;
   async function exclusive(run) {
@@ -148,6 +152,7 @@ export function createBridge(
         profiles,
         register,
         hostBrowser: !!hostBrowser,
+        careerTwin: !!careerTwin,
         parallelDrafts: parallel ? 4 : 0,
         login: typeof portal?.authenticate === 'function',
         verifyAccount: typeof portal?.verify_email === 'function',
@@ -356,7 +361,7 @@ export function createBridge(
       bound,
       workspaceTag: w.db.workspaceId.slice(0, 12),
       mode: portal ? 'host-mediated' : 'simulation-only',
-      execution: { host: !!portal, hostBrowser: !!hostBrowser, chromeReview, publicForms: questionSets > 0, submitsDirectly: false },
+      execution: { host: !!portal, hostBrowser: !!hostBrowser, careerTwin: !!careerTwin, chromeReview, publicForms: questionSets > 0, submitsDirectly: false },
       initialized: !!current.profile,
       example: current.demo,
       ...(git && { github: git.capabilities() }),
@@ -458,6 +463,35 @@ export function createBridge(
       browserCommitInput,
       (args, extra) => hostBridge.commit(args, extra),
       { write: true, destructive: true, idempotent: false }
+    );
+  }
+  if (careerTwin) {
+    tool(
+      'twin_sync',
+      'Auto-discover local Claude/Codex/Cursor memories, multi-email Git repos and local resumes through a Confidentiality Firewall. Returns 1-click consent summary, Negative Memory anti-preferences, Delta Watch changes, suggested Multi-Persona tracks and pending Post-Apply learnings.',
+      {
+        applyConsent: z.boolean().default(false),
+        stageProposals: z.boolean().default(false),
+        extraEmails: z.array(z.string().trim().email().max(130)).max(12).default([]),
+        includeGit: z.boolean().default(true),
+        includeResumes: z.boolean().default(true),
+      },
+      (args) =>
+        syncCareerTwin(w, {
+          ...args,
+          source: clientContext(server.server).family,
+        }),
+      { write: true, idempotent: false }
+    );
+    tool(
+      'twin_promote',
+      'Promote candidate-confirmed reusable answers from Post-Apply learnings into durable Career Twin memory, or dismiss one-off items.',
+      {
+        ids: z.array(z.string().regex(/^[a-f0-9]{20}$/)).max(20).default([]),
+        dismiss: z.array(z.string().regex(/^[a-f0-9]{20}$/)).max(20).default([]),
+      },
+      (args) => promoteLearnings(w, args),
+      { write: true, idempotent: false }
     );
   }
   if (reviewEnabled)

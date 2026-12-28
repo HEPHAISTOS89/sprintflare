@@ -51,6 +51,7 @@ export function validateFlags(options) {
         'inline-review',
         'personal-review',
         'host-browser',
+        'career-twin',
         'allow-import',
         'allow-refresh',
         'allow-public',
@@ -70,6 +71,7 @@ export function validateFlags(options) {
         'inline-review',
         'personal-review',
         'host-browser',
+        'career-twin',
         'allow-import',
         'allow-refresh',
         'allow-public',
@@ -115,6 +117,10 @@ export function launchConfig(client, command, args, options) {
   if (options['host-browser'] === true) {
     assert(options.bind === true, 'Host browser execution requires a bound personal workspace.');
     args.push('--host-browser');
+  }
+  if (options['career-twin'] === true) {
+    assert(options.bind === true, 'Career Twin sync requires a bound personal workspace.');
+    args.push('--career-twin');
   }
   if (options['read-only'] === true) args.push('--read-only');
   for (const flag of [

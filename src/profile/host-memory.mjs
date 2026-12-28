@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { assert, parse, hash, key, fold, guardText, within } from '../common/safety.mjs';
 import { canonical, skillCatalog, skillTerms, withheld } from '../campaign/domains.mjs';
 import { identifier } from './schema.mjs';
+import { detectLanguagePreference, extractAntiPreferences } from './career-twin.mjs';
 
 // Grant one exact document, never an application home or arbitrary glob. Reading
 // it is a separate, deliberate call. Nothing in the document is an instruction.
@@ -180,6 +181,10 @@ function hintsFor(raw, markdown) {
     )
   )
     changes = { paper: pref.includes('a4') ? 'a4' : 'letter' };
+  else {
+    const lang = detectLanguagePreference(claim);
+    if (lang) changes = { language: lang };
+  }
   return changes ? [{ kind: 'preferences', changes }] : [];
 }
 export function hostMemoryReader(w, input) {
@@ -261,10 +266,12 @@ export function hostMemoryReader(w, input) {
       for (const [id, hint] of hints) if (disputed.has(hint.skill)) hints.delete(id);
       const list = [...hints.values()];
       const conflicts = [...settings].filter(([, count]) => count > 1).map(([k]) => k);
+      const antiPreferences = extractAntiPreferences(text);
       const result = {
         source: s.id,
         kind: s.kind,
         hints: list,
+        antiPreferences,
         conflicts,
         truncated,
         review: 'Only the candidate can confirm these suggestions. A listed skill is not project evidence.',

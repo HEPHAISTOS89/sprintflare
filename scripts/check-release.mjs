@@ -73,6 +73,7 @@ try {
     'src/index.mjs',
     'src/common/markets.mjs',
     'src/browser/host-bridge.mjs',
+    'src/profile/career-twin.mjs',
     'vendor/registry/boards.json.gz',
     'vendor/registry/LICENSE',
     'vendor/registry/THIRD_PARTY_NOTICES.md',

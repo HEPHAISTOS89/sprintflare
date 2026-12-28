@@ -50,3 +50,14 @@ export {
   regionMatchesCountry,
   matchBinaryPair,
 } from './common/markets.mjs';
+export {
+  sanitizeCareerText,
+  detectLanguagePreference,
+  extractAntiPreferences,
+  discoverLocalSources,
+  inspectGitRepo,
+  suggestPersonas,
+  syncCareerTwin,
+  extractPromotableLearnings,
+  promoteLearnings,
+} from './profile/career-twin.mjs';

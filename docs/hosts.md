@@ -110,6 +110,7 @@ A demo or unbound default connection exposes **27 tools**. A bound writable pers
 | `--allow-import` | `career_import` accepts up to 25 typed leads per call, never an arbitrary path, trusted open status or an update to an existing listing. No network request. |
 | `--personal-review` | `career_review` for native human review on one existing bound campaign. |
 | `--host-browser` | `career_browser_prepare`, `career_browser_plan`, `career_browser_verify` and `career_browser_commit` to drive the host agent's own browser (preferring the active Chrome profile matching the resume email) with post-blur readback verification and two-phase anti-duplicate Apply locks. Requires a bound writable personal workspace. |
+| `--career-twin` | `career_twin_sync` and `career_twin_promote` for auto-discovered Claude/Codex/Cursor memories, multi-email Git repos, local CVs, Confidentiality Firewall, Negative Memory, Delta Watch, Multi-Persona suggestions and Post-Apply learning promotion. Requires a bound writable personal workspace. |
 | `--inline-review` | `career_ask` can pass up to eight eligible decision **keys** to a host supporting MCP form elicitation. The client must present the questions and obtain the person's response; the tool cannot pass the answers. |
 | `--share-evidence` | `career_writing_brief`, disclosable excerpts, career guidance, skill gaps and answer drafts. This may send approved career details to the chosen model host. |
 | `--share-postings` | `career_posting`, bounded untrusted listing excerpts and public URL. |

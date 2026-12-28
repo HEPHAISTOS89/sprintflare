@@ -311,6 +311,7 @@ test('the installed Skill and all four playbooks reference tools that a real MCP
       'allow-refresh': true,
       'inline-review': true,
       'host-browser': true,
+      'career-twin': true,
       boards: join(root, 'examples/boards.json'),
       'lead-list': 'graduates',
       'map-plan': write(join(dir,'roles.json'),{query:'software engineer'}),

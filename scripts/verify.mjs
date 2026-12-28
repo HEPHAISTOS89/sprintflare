@@ -8,7 +8,7 @@ import { root } from '../src/common/safety.mjs';
 
 const checks = {
   sources: ['sources', 'history', 'release-v1'],
-  knowledge: ['knowledge', 'evidence', 'questions', 'access', 'background'],
+  knowledge: ['knowledge', 'evidence', 'questions', 'access', 'background', 'career-twin'],
   campaign: ['evaluation', 'markets', 'form-wave', 'observations', 'routing', 'journey', 'environment', 'delivery', 'pilot'],
   resume: ['resume', 'links', 'adaptation', 'composition'],
   interfaces: ['cli', 'mcp', 'studio', 'execution', 'host-browser'],

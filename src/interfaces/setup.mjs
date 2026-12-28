@@ -149,6 +149,7 @@ async function probe(client, source, workspace, readOnly, cwd) {
       '--share-postings': 'posting',
       '--allow-refresh': 'refresh_projects',
       '--host-browser': 'browser_prepare',
+      '--career-twin': 'twin_sync',
     };
     for (const [flag, tool] of Object.entries(optional))
       assert(args.includes(flag) === names.includes('career_' + tool), 'Startup and tools disagree.');
@@ -292,7 +293,7 @@ export async function setupClient(client = 'all', destination, home, options = {
   }
   const workspace = bindWorkspace(path, !!options.onboard);
   assert(
-    !workspace.example || (!options['personal-review'] && !options['host-browser'] && !options.github && !options['host-memory'] && !options['allow-public'] && !options['allow-import']),
+    !workspace.example || (!options['personal-review'] && !options['host-browser'] && !options['career-twin'] && !options.github && !options['host-memory'] && !options['allow-public'] && !options['allow-import']),
     'Use a private workspace for discovery.'
   );
   const targets = client === 'all' ? Object.keys(clientTargets) : [client];

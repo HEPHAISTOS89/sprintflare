@@ -46,3 +46,11 @@ Never click Apply/Submit without explicit candidate confirmation in the conversa
    - `validation-blocked`: explicit visible field error proving the portal rejected the form without submitting.
    - `uncertain`: timeout, disconnect, or ambiguous redirect. Leave the attempt locked for manual reconciliation; never click Apply a second time automatically.
 4. If the candidate declines before clicking Apply, call `career_browser_commit` with `phase: "cancel"` so no attempt is recorded.
+
+## 5. Career Twin auto-discovery and Post-Apply Learning Loop
+
+When `career_capabilities.execution.careerTwin` is `true`:
+
+- Use `career_twin_sync` with `applyConsent: false` first to discover local Claude/Codex/Cursor memories, multi-email Git repos and local resumes behind the local Confidentiality Firewall. Show the candidate the discovered summary (including redacted secret counts, internal-org repos, Negative Memory anti-preferences and suggested Multi-Persona tracks) and call `career_twin_sync` with `applyConsent: true` once confirmed to enable incremental Delta Watch updates.
+- After `career_browser_commit` (`phase: "finish"`) returns reusable `learnings[]`, ask the candidate in one message which items to keep and call `career_twin_promote` with the approved `ids` or `dismiss` list.
+
