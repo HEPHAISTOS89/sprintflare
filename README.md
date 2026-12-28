@@ -64,8 +64,8 @@ Most job-search tools either lock your data in a paid cloud SaaS, pad your resum
 Open an empty, private local folder on macOS and paste this prompt into your agent:
 
 ```text
-Set up Sprintflare from https://github.com/HEPHAISTOS89/sprintflare using docs/plugins.md.
-Check if it is already connected first, explain any changes before applying them, and help me review my profile and compare two job postings. Do not submit anything.
+Install and set up Sprintflare from https://github.com/HEPHAISTOS89/sprintflare using docs/plugins.md.
+Then help me set up my profile and compare two job postings. Do not submit anything.
 ```
 
 Your agent checks prerequisites, previews every change before touching settings, and asks for your approval. Where supported, you review and activate your profile directly in chat.
@@ -77,8 +77,8 @@ Prefer not to register a plugin? Use the **[project-only setup](docs/install.md)
 **Either** ask your agent directly:
 
 ```text
-Set up Sprintflare from https://github.com/HEPHAISTOS89/sprintflare for this client using docs/hosts.md.
-Do not edit my global settings without asking first, and do not submit any applications.
+Install and set up Sprintflare for this client from https://github.com/HEPHAISTOS89/sprintflare using docs/hosts.md.
+Then help me set up my profile. Do not submit anything.
 ```
 
 **Or** generate a ready-to-use local kit in 3 commands (never edits your global config):
