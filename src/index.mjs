@@ -25,6 +25,7 @@ export { candidate, workHistory, eligibleFacts } from './profile/schema.mjs';
 export { inspectProject, discoverRoots } from './profile/projects.mjs';
 export { intake } from './profile/intake.mjs';
 export { writingBrief, feedback, structurePreview } from './resume/editor.mjs';
+export { directions, directionNames } from './resume/directions.mjs';
 export { compositions, layouts } from './resume/composition.mjs';
 export { renderResume, verifyDocument } from './resume/pdf.mjs';
 export { surfaces, environment, hostInventory, realm, selectRoute } from './simulation/environment.mjs';

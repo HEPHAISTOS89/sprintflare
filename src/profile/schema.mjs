@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { withheld } from '../campaign/domains.mjs';
+import { designLayers, directionNames } from '../resume/directions.mjs';
 import { layouts } from '../resume/composition.mjs';
 import { RESUME_LANGUAGES } from '../common/markets.mjs';
 import {
@@ -146,6 +147,8 @@ export const themeRule = z.discriminatedUnion('scope', [
 export const themeKey = (r) => r.scope + ':' + (r.scope === 'school' ? r.entry : key(r.company));
 export const preferencesSchema = z
   .object({
+    // Optional: existing profiles and signed snapshots stay byte-compatible.
+    ...Object.fromEntries(designLayers.map(k => [k, z.enum(['auto', ...directionNames]).optional()])),
     layout: z.enum(['auto', ...layouts]).default('auto'),
     entryStyle: z.enum(['auto', 'stacked', 'inline', 'byline']).default('auto'),
     spacing: z.enum(['auto', 'relaxed', 'compact']).default('auto'),

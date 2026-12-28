@@ -1,3 +1,4 @@
+import { designQuality, directionNames } from './directions.mjs';
 import PDFDocument from 'pdfkit';
 import { assert, fold, hash } from '../common/safety.mjs';
 import { selectContent, evidenceLedger } from './editor.mjs';
@@ -110,8 +111,8 @@ async function serialize(doc, pages) {
 // instead of rasterizing, scaling, or sending PDFs to a merge service.
 export async function comparisonBook(pages) {
   assert(
-    pages.length >= 1 && pages.length <= 6 && pages.every((p) => p.bookmark),
-    'Choose up to six named layouts.'
+    pages.length >= 1 && pages.length <= directionNames.length && pages.every((p) => p.bookmark),
+    'Choose a supported set of named layouts.'
   );
   const doc = new PDFDocument({
     autoFirstPage: false,
@@ -149,6 +150,7 @@ export async function renderPlan({ content, layout, doc }, evaluation) {
     content,
     report: {
       ...ledger,
+      quality: designQuality(content, layout, ledger),
       ...audit,
       composition: { ...layout.geometry, sections: layout.headings, entries: layout.rows },
       fillPercent: layout.fill,

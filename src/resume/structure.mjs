@@ -127,6 +127,7 @@ export function outline(c) {
     paper: c.style.paper,
     language: c.style.language || 'en',
     visual: {
+      ...(c.style.art && { art: c.style.art }),
       layout: c.style.layout,
       layoutReason: c.style.layoutReason,
       entryStyle: c.style.entryStyle,

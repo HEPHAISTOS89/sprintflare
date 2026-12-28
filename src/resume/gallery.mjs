@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { directions, directionNames, titleCase } from './directions.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { assert, atomicSave, hash, privateDir, safeMessage, parse } from '../common/safety.mjs';
@@ -8,7 +10,19 @@ import { editableResume } from './packet.mjs';
 
 // Deliberately separate from candidate and content preferences: a temporary
 // style trial cannot enable a link, rewrite a fact or undo a disclosure rule.
+export const directionSelection = z.union([
+  z.enum(['all', 'recommended']),
+  z
+    .array(z.enum(directionNames))
+    .min(1)
+    .max(directionNames.length)
+    .refine((ids) => ids.length === new Set(ids).size, 'Choose distinct directions.'),
+]);
 export const trialSchema = preferencePatch.pick({
+  headerFrom: true,
+  typeFrom: true,
+  sectionsFrom: true,
+  entriesFrom: true,
   style: true,
   entryStyle: true,
   spacing: true,
@@ -30,26 +44,32 @@ export function permitRender(state, item) {
     'This listing was set aside or duplicates another requisition.'
   );
 }
-export async function variation(state, item, layout, { monochrome = false, trial = {} } = {}) {
+export async function variation(state, item, layout, { monochrome = false, trial = {}, direction } = {}) {
   permitRender(state, item);
   assert(layouts.includes(layout), 'Unknown body layout.');
+  assert(!direction || directionNames.includes(direction), 'Unknown art direction.');
   const p = state.profile,
     role = item.evaluation.domain.code;
   const tuning = parse(trialSchema, trial, 'design trial');
   const local = {
     ...p.byRole?.[role],
     ...tuning,
-    layout,
+    layout: direction ? 'auto' : layout,
+    direction: direction || 'auto',
     ...(monochrome ? { inspiration: 'monochrome' } : {}),
   };
   // Change only this role's visual settings, never evidence or priorities.
   const person = { ...p, byRole: { ...p.byRole, [role]: local } };
   const plan = planResume(person, item.evaluation, state);
+  const saved = p.byRole?.[role]?.direction ?? p.preferences.direction;
+  if (direction && saved && saved !== 'auto') plan.content.style.art.preferred = direction === saved;
   const { pdf, content, report: r } = await renderPlan(plan, item.evaluation);
   const facts = hash([editableResume(content), r.structure.order, r.shown, r.languages, r.distinctions]);
   const details = {
-    layout,
-    description: compositions[layout].description,
+    layout: r.style.layout,
+    ...(direction && { direction, art: r.style.art }),
+    quality: r.quality,
+    description: direction ? directions[direction].description : compositions[layout].description,
     role,
     style: r.style.style,
     entryStyle: r.style.entryStyle,
@@ -69,7 +89,12 @@ export async function variation(state, item, layout, { monochrome = false, trial
     facts,
     sha256: r.sha256,
   };
-  return { pdf, details, layout: plan.layout, bookmark: compositions[layout].title };
+  return {
+    pdf,
+    details,
+    layout: plan.layout,
+    bookmark: direction ? titleCase(direction) : compositions[layout].title,
+  };
 }
 
 // Rasterize only our verified, in-memory bytes, not an uploaded file.
@@ -108,15 +133,38 @@ export async function saveGallery(db, state, item, options = {}) {
   const trial = parse(trialSchema, options.trial ?? {}, 'design trial');
   const variants = [],
     unavailable = [];
-  for (const layout of layouts) {
+  const selection =
+    options.directions === undefined ? null : parse(directionSelection, options.directions, 'directions');
+  assert(
+    selection || !Object.keys(trial).some((k) => k.endsWith('From')),
+    'Mix layers with a named direction.'
+  );
+  const ids = !selection ? layouts : Array.isArray(selection) ? selection : directionNames;
+  for (const id of ids) {
+    const direction = selection ? id : undefined;
+    const layout = direction ? directions[id].layout : id;
     try {
-      variants.push(await variation(state, item, layout, options));
+      variants.push(await variation(state, item, layout, { ...options, direction }));
     } catch (e) {
-      unavailable.push({ layout, reason: safeMessage(e) });
+      unavailable.push({ layout, direction, reason: safeMessage(e) });
     }
     assert(db.revision() === state.revision, 'Workspace changed during comparison. Start again.');
   }
   assert(variants.length, 'No readable alternative. Check the profile, evidence and space requirements.');
+  // Prefer intact evidence over aesthetics. Offer different silhouettes, not five recolors.
+  const ranked = [...variants].sort(
+    (a, b) => a.details.cuts - b.details.cuts || b.details.quality.total - a.details.quality.total
+  );
+  if (selection === 'recommended') {
+    const unique = new Set(),
+      chosen = [],
+      rest = [];
+    for (const v of ranked) {
+      (unique.has(v.details.layout) ? rest : chosen).push(v);
+      unique.add(v.details.layout);
+    }
+    variants.splice(0, variants.length, ...chosen.concat(rest).slice(0, 5));
+  }
   const book = await comparisonBook(variants);
   assert(db.revision() === state.revision, 'Workspace changed during comparison. Start again.');
   const parent = privateDir(join(db.home, 'designs'));
@@ -126,7 +174,7 @@ export async function saveGallery(db, state, item, options = {}) {
     const bookFile = 'Compare-layouts.pdf';
     atomicSave(join(dir, bookFile), book);
     const pages = variants.map(({ pdf, details }, i) => {
-      const file = details.layout + '.pdf';
+      const file = (details.direction || details.layout) + '.pdf';
       atomicSave(join(dir, file), pdf);
       return { ...details, page: i + 1, localFile: folder + '/' + file };
     });
@@ -139,6 +187,7 @@ export async function saveGallery(db, state, item, options = {}) {
       book: { localFile: folder + '/' + bookFile, sha256: hash(book), pages: pages.length },
       pages,
       unavailable,
+      suggested: ranked[0].details.direction || ranked[0].details.layout,
       matchingEvidence: new Set(pages.map((p) => p.facts)).size === 1,
       mode: 'preview-only',
       reminder:

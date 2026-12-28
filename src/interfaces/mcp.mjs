@@ -25,7 +25,7 @@ import { collectBoards } from '../discovery/collection.mjs';
 import { catalog, searchPlan, collectMap, mapPlan } from '../discovery/sources.mjs';
 import { discoverLeads, boardURL } from '../discovery/boards.mjs';
 import { jobInput, normalize, listingLink } from '../discovery/jobs.mjs';
-import { trialSchema } from '../resume/gallery.mjs';
+import { trialSchema, directionSelection } from '../resume/gallery.mjs';
 import { structurePreview } from '../resume/editor.mjs';
 import { inputSchema, schemaNames } from './schemas.mjs';
 import { askCandidate, reviewable, supportsReview } from './inline.mjs';
@@ -814,11 +814,11 @@ export function createBridge(
   );
   tool(
     'designs',
-    'Compare body layouts with optional typography, entry style, spacing, list and paper trials. Writes only private previews; no saved preference changes.',
-    { id, monochrome: z.boolean().default(false), trial: trialSchema.optional() },
-    async ({ id, monochrome, trial }) => {
+    'Compare verified private PDFs. directions: recommended for up to five different structures, all for the collection, or an ordered list of names. Mix headerFrom, typeFrom, sectionsFrom and entriesFrom in trial. Omit directions for six legacy layouts. No saved changes. Quality is a design heuristic, not an ATS score.',
+    { id, directions: directionSelection.optional(), monochrome: z.boolean().default(false), trial: trialSchema.optional() },
+    async ({ id, monochrome, trial, directions }) => {
       if (allowRefresh) w.refresh();
-      return w.designs(id, { autoRefresh: false, monochrome, trial });
+      return w.designs(id, { autoRefresh: false, monochrome, trial, directions });
     },
     { write: true, idempotent: false }
   );
@@ -844,6 +844,7 @@ export function createBridge(
         words: report.words,
         verifiedLinks: report.verifiedLinks,
         style: report.style,
+        quality: report.quality,
         structure: report.structure,
         awardsShown: report.distinctions.length,
         languagesShown: report.languages.length,

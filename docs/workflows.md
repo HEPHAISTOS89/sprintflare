@@ -116,6 +116,22 @@ sf proposals
 
 A visual reference can **suggest** some settings, not overwrite the profile. Candidates can approve distinct choices by profession. The [design guide](resumes.md) covers content-based reading order, typed honors, spoken languages, print-safe school or employer accents and short, embedded links. The engine selects authorized statements and approved rewrites. A connected agent can propose better language; a person still verifies accuracy and tone.
 
+### Art direction
+
+Ask for [a named direction](designs.md), the full collection or up to five suggestions. The default six structural studies are still available. Each named direction uses the same selection and evidence policy. If the selected content cannot fit, the direction is unavailable rather than cutting another fact. Compare the evidence digest, omissions and links **before** choosing.
+
+```sh
+sf designs JOB_ID --directions recommended
+sf designs JOB_ID --directions all
+sf designs JOB_ID --directions precision,portfolio --header-from heritage --type-from editorial --entries-from bureau
+```
+
+In MCP, use `career_designs` with `directions: "recommended"`, `"all"` or a list of lowercase IDs. A trial can mix `headerFrom`, `typeFrom`, `entriesFrom` and `sectionsFrom` using those same IDs. The base supplies the palette unless a saved color, approved theme or monochrome overrides it. An explicit entry style takes precedence over entry defaults. Use `layout: "auto"` when saving the design to keep the named structure; a fixed layout overrides it. Inspect actual entry placement in the final report: dense pages can group affiliations with titles, unless pinned explicitly. Do not send a gallery.
+
+Use an ordinary preferences proposal for the chosen combination, scoped to the profession if requested. For example: `{"kind":"preferences","source":"codex","role":"software","changes":{"direction":"precision","layout":"auto","headerFrom":"heritage","typeFrom":"editorial","entriesFrom":"bureau"}}`. Wait for review, then generate the single final PDF. Set a layer to `"auto"` to clear that override. Set direction to `"auto"` to return to content-based layout selection.
+
+Quality is a local heuristic, not a probability of passing an ATS. The weights are readability 20, hierarchy 15, profession 15, balance 15, typography 10, space 10, preference 10 and alignment 5. Neutral preferences don't penalize unfamiliar designs. Ranking prioritizes retained material before scores, then diversifies the suggested structures. Invalid geometry, text or links fail before scoring. The gallery command never approves a preference, uploads a file or submits a form.
+
 ### Continue when one case is blocked
 
 Use `sf context` to see missing capabilities, `sf screening` to separate individual checks from missing job details and possible duplicates, `sf questions` for grouped decisions and `sf preflight JOB_ID --confirm` to preview questions for a role on review without advancing it. Review answers directly in a trusted client via `career_review` with kind `answers`. For operators only, `sf answer FILE --confirm` is also available. Re-run `sf run`. A later correction invalidates affected drafts, not previously reported history. `sf batch --limit 10 --offset 0` prepares eligible packets. A dossier may still have holds.

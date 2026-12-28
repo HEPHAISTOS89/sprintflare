@@ -105,7 +105,8 @@ const help = [
   '  review ID accept|reject --confirm               Resolve a proposal locally',
   '  memory [--private]                             Review stored context',
   '  forget decisions|proposals|projects|documents|metrics|jobs|archive ID --confirm',
-  '  designs JOB_ID [--monochrome]                  Compare verified layouts in a private preview folder',
+  '  designs JOB_ID [--directions recommended|all|NAME,NAME] [--monochrome]   Compare private previews',
+  '    [--header-from NAME] [--type-from NAME] [--entries-from NAME] [--sections-from NAME]',
   '    [--style TYPE] [--entry-style TYPE] [--spacing TYPE] [--list TYPE] [--paper SIZE] [--color NAME] [--inspiration SOURCE]',
   '  outline JOB_ID                                 Explain the person- and role-specific reading order',
   '  brief JOB_ID --private                         Review supported wording and answer drafts',
@@ -136,6 +137,7 @@ const options = Object.fromEntries([
     'plugin-folder',
     'role',
     'style',
+    'directions', 'header-from', 'type-from', 'entries-from', 'sections-from',
     'entry-style',
     'spacing',
     'list',
@@ -514,11 +516,12 @@ async function main() {
         return print(w.forget(a, b, v.confirm));
       case 'designs': {
         const trial = Object.fromEntries(
-          ['style', 'entry-style', 'spacing', 'list', 'paper', 'color', 'inspiration']
+          ['header-from', 'type-from', 'entries-from', 'sections-from', 'style', 'entry-style', 'spacing', 'list', 'paper', 'color', 'inspiration']
             .filter((k) => v[k] !== undefined)
-            .map((k) => [k === 'entry-style' ? 'entryStyle' : k, v[k]])
+            .map((k) => [k.replace(/-([a-z])/g, (_, c) => c.toUpperCase()), v[k]])
         );
-        return print(await w.designs(a, { monochrome: !!v.monochrome, trial }));
+        const directions = ['all','recommended'].includes(v.directions) ? v.directions : v.directions?.split(',');
+        return print(await w.designs(a, { monochrome: !!v.monochrome, trial, directions }));
       }
       case 'outline':
         return print(w.outline(a));

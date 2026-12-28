@@ -1041,13 +1041,13 @@ export class Workspace {
       answerDrafts: answerDrafts(state.profile, item.evaluation, item.fields, state),
     };
   }
-  async designs(id, { monochrome = false, trial, autoRefresh = true } = {}) {
+  async designs(id, { monochrome = false, trial, directions, autoRefresh = true } = {}) {
     assert(!this.db.readOnly, 'Workspace opened read-only.');
     if (autoRefresh) this.continuous();
     const state = this.state(),
       item = campaign(state).results.find((r) => r.id === id);
     assert(item, 'Unknown posting.');
-    return saveGallery(this.db, state, item, { monochrome, trial });
+    return saveGallery(this.db, state, item, { monochrome, trial, directions });
   }
   async resume(id, { persist = true, autoRefresh = true, via = 'local', revision = null } = {}) {
     if (persist && autoRefresh) this.continuous();

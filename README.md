@@ -50,7 +50,24 @@ Your local workspace holds your profile, decisions and history. Information shar
 
 ## Sample Resumes
 
-One example profile, two real PDF excerpts. Compare which evidence gets the most space.
+<sub>All sample candidates, companies, and universities are fictional.</sub>
+
+### Same facts. Twenty different designs.
+
+Camille is applying for a software internship. **Precision** puts section labels in the margin, **Editorial** gives projects more room, and **Blueprint** makes the timeline easy to follow. These are renders of the actual PDFs.
+
+<a href="docs/designs.md">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/media/designs/trio-phone.webp">
+    <img width="100%" src="docs/media/designs/trio.webp" alt="Camille's resume in Precision, Editorial and Blueprint. Open the full gallery.">
+  </picture>
+</a>
+
+**[Browse all 20 designs →](docs/designs.md)** · [Precision](docs/media/designs/precision.webp) · [Editorial](docs/media/designs/editorial.webp) · [Blueprint](docs/media/designs/blueprint.webp)
+
+> Show me five designs for my resume. Keep the facts the same. Then try the header from Heritage with the section layout from Precision.
+
+Ask Claude Code or Codex to save your favorite for one kind of job. Trying a design doesn't change your profile.
 
 ### One profile, adapted to two different roles
 

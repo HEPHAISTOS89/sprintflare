@@ -102,7 +102,7 @@ export async function page(name) {
   const { pdf } = await renderPlan(planResume(who, evaluation, { at }), evaluation);
   return { evaluation, pdf };
 }
-async function picture(pdf, width) {
+export async function picture(pdf, width) {
   const task = getDocument({ data: Uint8Array.from(pdf), isEvalSupported: false, useSystemFonts: false });
   const doc = await task.promise;
   if (doc.numPages !== 1) throw new Error('A showcase resume must fit on one page.');

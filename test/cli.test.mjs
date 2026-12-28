@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { root } from '../src/common/safety.mjs';
-import { temp, write } from './support.mjs';
+import { setup, temp, write } from './support.mjs';
 import { exampleJob } from '../src/simulation/fixtures.mjs';
 
 function cli(home, args, { failure = false, text = false } = {}) {
@@ -224,4 +224,25 @@ test('form wave planning in the CLI is stateless and never schedules a submissio
   assert.equal(comparison.next[0].action, 'read-back');
   assert.equal(result.authorized, false);
   assert.equal(existsSync(home), false);
+});
+
+test('Named directions and mixed type run from CLI without altering the candidate', (t) => {
+  const { home, jobs, w } = setup(t);
+  const rev = w.db.revision();
+  const gallery = cli(home, [
+    'designs',
+    jobs[0].id,
+    '--directions',
+    'precision,atlas',
+    '--type-from',
+    'editorial',
+    '--list',
+    'dash',
+  ]);
+  assert.deepEqual(
+    gallery.pages.map((p) => p.direction),
+    ['precision', 'atlas']
+  );
+  assert.ok(gallery.pages.every((p) => p.style === 'editorial' && p.list === 'dash'));
+  assert.equal(w.db.revision(), rev);
 });

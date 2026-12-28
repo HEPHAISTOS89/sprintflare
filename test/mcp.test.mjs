@@ -1220,3 +1220,45 @@ test('agent personal review rejects overlapping requests and a cancellation befo
   }
   assert.equal((await first).saved, 0);
 });
+
+test('Design layers move from a private MCP trial to an approved role and survive switching clients', async (t) => {
+  const { comparisonCase } = await import('../scripts/compare.mjs');
+  const { person, job } = comparisonCase('student');
+  const { w, home } = setup(t, { profile: person, jobs: [job] });
+  const a = await connect(t, home, [], 'client-one');
+  const id = job.id;
+  const trial = {
+    headerFrom: 'heritage',
+    typeFrom: 'editorial',
+    entriesFrom: 'bureau',
+    sectionsFrom: 'precision',
+  };
+  const previews = await a.call('designs', { id, directions: ['portfolio', 'nordic'], trial });
+  assert.deepEqual(
+    previews.pages.map((p) => p.direction),
+    ['portfolio', 'nordic']
+  );
+  assert.equal(previews.pages[0].art.header, 'center');
+  assert.equal(previews.pages[0].layout, 'margin');
+  assert.equal(previews.matchingEvidence, true);
+  await a.call('designs', { id, directions: ['precision'], trial: { headline: 'Unverified' } }, true);
+  const changes = { direction: 'portfolio', layout: 'auto', ...trial };
+  const suggestion = await a.call('suggest', {
+    proposal: { kind: 'preferences', role: 'data', changes, source: 'claude' },
+  });
+  assert.equal(w.state().profile.byRole.data?.direction, undefined);
+  const reviewer = await privateHost(t, home, w, fixtureInputs());
+  assert.equal((await reviewer.review('proposals', [suggestion.id])).status, 'accepted');
+  for (const layer of Object.values(trial)) assert.ok(reviewer.forms.some(f => f.message.includes(layer)));
+  const b = await connect(t, home, [], 'client-two');
+  const final = await b.call('resume', { id });
+  assert.equal(final.style.art.direction, 'portfolio');
+  assert.equal(final.style.art.header, 'center');
+  assert.equal(final.style.layout, 'margin');
+  assert.equal(final.style.style, 'editorial');
+  assert.equal(final.quality.cuts, 0);
+  assert.equal(w.state().profile.preferences.direction, undefined);
+  const after = await b.call('designs', { id, directions: ['nordic', 'portfolio'] });
+  assert.equal(after.pages[0].quality.points.preference, 0);
+  assert.equal(after.pages[1].quality.points.preference, 10);
+});

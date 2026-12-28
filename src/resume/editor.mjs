@@ -5,6 +5,7 @@ import { canonical, skillTerms, withheld } from '../campaign/domains.mjs';
 
 import { arrange, sectionNames, outline } from './structure.mjs';
 import { presentation } from './presentation.mjs';
+import { direct } from './directions.mjs';
 import { composeIntent } from './composition.mjs';
 import { languageRecords, recognitionTitle } from '../profile/background.mjs';
 const starter =
@@ -226,6 +227,7 @@ export function selectContent(profile, evaluation, { snapshots = {}, at = now() 
   const style = presentation(profile, evaluation, selected);
   style.order = plan.order[0];
   Object.assign(style, composeIntent(p, evaluation.domain, selected, plan));
+  direct(style, p, evaluation.domain);
   const headings = sectionNames(style.language);
   const groups = plan.order
     .map((kind) => {

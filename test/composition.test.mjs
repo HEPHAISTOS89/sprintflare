@@ -231,3 +231,93 @@ test('preview generation cannot bypass L0, a role hold, a duplicate, or a profil
   w.track(first.id, 'skip', true);
   await assert.rejects(w.designs(first.id), /set aside/);
 });
+
+test('Twenty art directions render a verified one-page document apiece without changing facts, consent or workspace', async (t) => {
+  const { directionNames } = await import('../src/resume/directions.mjs');
+  const { person, job } = run();
+  const { w, home } = setup(t, { profile: person, jobs: [job] });
+  const rev = w.db.revision();
+  const collection = await w.designs(job.id, { directions: 'all', monochrome: true });
+  assert.deepEqual(collection.unavailable, []);
+  assert.equal(collection.book.pages, 20);
+  assert.deepEqual(
+    collection.pages.map((p) => p.direction),
+    directionNames
+  );
+  assert.equal(collection.matchingEvidence, true);
+  const masks = new Set();
+  for (const p of collection.pages) {
+    assert.equal(p.pages, 1);
+    assert.equal(p.cuts, 0);
+    assert.equal(p.links, 2);
+    assert.equal(p.statements, 8);
+    assert.equal(p.inspiration, 'monochrome');
+    assert.ok(p.body >= 10 && p.fill <= 100);
+    assert.ok(p.quality.total > 0 && p.quality.total <= 100);
+    assert.equal(Object.keys(p.quality.points).length, 8);
+    const pdf = readFileSync(join(home, p.localFile));
+    assert.equal(hash(pdf), p.sha256);
+    masks.add(hash(await silhouette(pdf)));
+  }
+  assert.ok(masks.size >= 12, 'Body variation cannot depend on palette and nameplate alone.');
+  const suggested = await w.designs(job.id, { directions: 'recommended' });
+  assert.equal(suggested.pages.length, 5);
+  assert.equal(suggested.pages[0].direction, suggested.suggested);
+  assert.equal(new Set(suggested.pages.map((p) => p.layout)).size, 5);
+  assert.equal(w.db.revision(), rev);
+  assert.deepEqual(w.proposals(), []);
+  assert.deepEqual(w.versions(job.id), []);
+  for (const directions of [['../invalid'], ['atlas', 'atlas'], []])
+    await assert.rejects(w.designs(job.id, { directions }));
+  await assert.rejects(w.designs(job.id, { trial: { headerFrom: 'canvas' } }), /named direction/);
+});
+
+test('Art direction keeps explicit themes, honors and links, never shrinks or silently cuts a dense record', async () => {
+  const { person, evaluation } = run();
+  const persona = candidate({
+    ...person,
+    themes: [{ scope: 'school', entry: 'studies', accent: '#FCAB11' }],
+  });
+  const draft = set(persona, {
+    direction: 'heritage',
+    paper: 'a4',
+    language: 'fr',
+    inspiration: 'school',
+    headerFrom: 'momentum',
+    typeFrom: 'editorial',
+    sectionsFrom: 'precision',
+    entriesFrom: 'bureau',
+    list: 'numbered',
+  });
+  const { report, text } = await renderResume(draft, evaluation, at);
+  assert.equal(report.style.sourceColor, '#FCAB11');
+  assert.ok(report.style.contrast >= 6);
+  assert.equal(report.style.art.header, 'flag');
+  assert.equal(report.style.style, 'editorial');
+  assert.equal(report.style.layout, 'margin');
+  assert.equal(report.style.entryStyle, 'inline');
+  assert.equal(report.style.paper, 'a4');
+  assert.equal(report.verifiedLinks, 2);
+  assert.match(text, /1\.\s+Studied/);
+  assert.equal(report.distinctions.length, 1);
+  assert.equal(report.languages.length, 2);
+  assert.doesNotMatch(text, /https?:/);
+  const dense = structuredClone(draft);
+  dense.entries = dense.entries.concat(
+    Array.from({ length: 22 }, (_, i) => ({
+      ...person.entries[0],
+      id: 'long' + i,
+      facts: [
+        {
+          id: 'fact' + i,
+          text: 'Measured weekly arrivals and compared the results across approved transit routes. '
+            .repeat(4)
+            .trim(),
+          skills: [],
+          source: 'Fixture',
+        },
+      ],
+    }))
+  );
+  await assert.rejects(renderResume(candidate(dense), evaluation, at), /Cannot fit essential material/);
+});

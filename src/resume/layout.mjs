@@ -45,8 +45,7 @@ function measurer(doc) {
     glyphs = new Map();
   function supports(font, char) {
     const id = font + ':' + char;
-    if (!glyphs.has(id))
-      glyphs.set(id, doc.font(font)._font.font.hasGlyphForCodePoint(char.codePointAt(0)));
+    if (!glyphs.has(id)) glyphs.set(id, doc.font(font)._font.font.hasGlyphForCodePoint(char.codePointAt(0)));
     return glyphs.get(id);
   }
   return function measure(text, font, size) {
@@ -166,24 +165,85 @@ function compose(c, r, measure) {
       y += step;
     }
   }
-  if (!classic) {
+  const art = c.style.art;
+  const header = art?.header;
+  const center = art ? ['center', 'meridian'].includes(header) : classic;
+  const bands = [];
+  const startY = y;
+  const inset = ['frame', 'rail', 'flag'].includes(header) ? 16 : 0;
+  if (header === 'bureau' || header === 'dispatch') {
+    rule(left, right, y, accent, header === 'bureau' ? 4 : 1.2);
+    y += 6;
+  } else if (header === 'atlas') {
+    band(left, startY, max * 0.18, 4, accent);
+    y += 8;
+  } else if (header === 'grid') {
+    for (let i = 0; i < 12; i++)
+      rule(left + (i * max) / 12, left + ((i + 1) * max) / 12 - 3, y, i < 3 ? accent : hair, 2.8);
+    y += 8;
+  } else if (header === 'frame') {
+    y += 8;
+  } else if (header === 'masthead') {
+    rule(left, right, y, ink, 2.4);
+    y += 5;
+  } else if (!art && !classic) {
     rule(left, right, y, editorial ? accent : hair, editorial ? 1.6 : 0.8);
     if (!editorial) rule(left, left + 66, y, accent, 3.7);
     y += 10.5;
   }
   const nameFace = classic || editorial ? 'serifStrong' : 'bold';
-  let nameSize = classic ? 29 : editorial ? 35 : 32;
-  while (nameSize > 21 && measure(c.name, nameFace, nameSize).width > max) nameSize--;
-  paragraph(c.name, nameFace, nameSize, nameSize * 1.2, ink, 0, classic);
-  if (c.headline) {
+  const displayFace = header === 'light' ? 'medium' : header === 'signature' ? 'serif' : nameFace;
+  let nameSize =
+    {
+      block: 38,
+      frame: 31,
+      signature: 40,
+      masthead: 37,
+      light: 32,
+      grid: 28,
+      flag: 34,
+      rail: 31,
+      center: 29,
+      underline: 31,
+    }[header] || (classic ? 29 : editorial ? 35 : 32);
+  if (art && r.label === 'tight') nameSize -= 5;
+  while (nameSize > 21 && measure(c.name, displayFace, nameSize).width > max - inset) nameSize--;
+  const reversed = header === 'flag';
+  const flushRight = ['signature', 'light'].includes(header);
+  const nameWidth = measure(c.name, displayFace, nameSize).width;
+  const split =
+    c.headline &&
+    ['grid', 'masthead', 'block', 'underline', 'bureau', 'dispatch', 'atlas'].includes(header) &&
+    nameWidth + 24 + measure(c.headline, 'medium', r.body + 1).width < max;
+  if (reversed) y += 3;
+  if (flushRight && nameWidth <= max)
+    rule(left, right - nameWidth - 20, y + nameSize * 0.75, accent, header === 'light' ? 0.5 : 1.6);
+  paragraph(
+    c.name,
+    displayFace,
+    nameSize,
+    nameSize * 1.2,
+    reversed ? '#FFFFFF' : header === 'signature' ? accent : ink,
+    flushRight ? Math.max(0, max - nameWidth - 0.01) : inset,
+    center
+  );
+  if (reversed) {
+    band(left, startY, max, y - startY + 5, accent);
+    y += 10;
+  }
+  if (split) {
+    add(c.headline, right, y - nameSize * 0.55, 'medium', r.body + 1, accent, 'right');
+  } else if (c.headline) {
     paragraph(
       c.headline,
       classic ? 'serif' : 'medium',
       r.body + 2,
       r.step + 3,
       themed ? ink : accent,
-      0,
-      classic
+      flushRight
+        ? Math.max(0, max - measure(c.headline, classic ? 'serif' : 'medium', r.body + 2).width - 0.01)
+        : inset,
+      center
     );
     y += 2;
   }
@@ -195,7 +255,7 @@ function compose(c, r, measure) {
   for (const contact of c.contact) {
     const font = contact.href ? 'medium' : 'sans';
     const w = measure(contact.label, font, contactSize).width;
-    if (group.items.length && group.width + sepWidth + w > max) {
+    if (group.items.length && group.width + sepWidth + w > max - inset) {
       groups.push(group);
       group = { items: [], width: 0 };
     }
@@ -205,7 +265,7 @@ function compose(c, r, measure) {
   }
   if (group.items.length) groups.push(group);
   for (const row of groups) {
-    let x = classic ? (width - row.width) / 2 : left;
+    let x = flushRight ? right - row.width : center ? (width - row.width) / 2 : left + inset;
     for (const [i, { label, href, font }] of row.items.entries()) {
       if (i) x += add(separator, x, y, 'sans', contactSize, muted);
       const w = add(label, x, y, font, contactSize, href ? (themed ? ink : accent) : muted);
@@ -214,7 +274,24 @@ function compose(c, r, measure) {
     }
     y += contactSize * 1.4;
   }
-  if (classic) {
+  if (header === 'rail') {
+    band(left, startY + 3, 3, y - startY - 4, accent);
+  } else if (header === 'frame') {
+    band(left, startY, 3, y + 7 - startY, accent);
+    band(left + 3, startY, max - 3, y + 7 - startY, c.style.monochrome ? '#F4F4F4' : '#F0F4F6');
+    y += 7;
+  } else if (header === 'block' || header === 'underline' || header === 'masthead') {
+    rule(left, right, y + 5, header === 'block' ? ink : accent, header === 'block' ? 3 : 1);
+    if (header === 'underline') rule(left, left + max * 0.23, y + 5, accent, 3);
+    y += 6;
+  } else if (['meridian', 'alpine', 'dispatch'].includes(header)) {
+    rule(left, right, y + 4, accent, header === 'dispatch' ? 3.3 : 0.6);
+    if (header === 'alpine') rule(left, right, y + 7, hair, 0.6);
+    y += 8;
+  } else if (header === 'signature') {
+    rule(right - max * 0.15, right, y + 5, accent, 1.3);
+    y += 5;
+  } else if (center) {
     rule(left, right, y + 6, ink, 1.2);
     rule(left, right, y + 8.5, ink, 0.45);
     y += 7;
@@ -224,8 +301,8 @@ function compose(c, r, measure) {
     paragraph(c.summary, body, r.body, r.step);
   }
   const design = compositions[c.style.layout];
+  const sectionStyle = art?.sections || design.sections;
   const blocks = [],
-    bands = [],
     rows = [],
     headings = [];
   const upper = (title) => (editorial ? title : title.toUpperCase());
@@ -236,7 +313,7 @@ function compose(c, r, measure) {
     ...c.groups.flatMap((g) => g.entries.map((e) => measure(e.dates || '', 'medium', dateSize).width))
   );
   const timeIndent = Math.min(126, Math.max(82, longestDate + 26));
-  const marginIndent = Math.round(max * 0.188);
+  const marginIndent = Math.round(max * (sectionStyle === 'index' ? 0.213 : 0.188));
   const ruleWidth = classic ? 0.55 : 0.68;
   function band(x, top, w, h, color) {
     if (w > 0 && h > 0) bands.push({ x, y: top, width: w, height: h, color });
@@ -246,14 +323,72 @@ function compose(c, r, measure) {
     let x = left + design.inset;
     let minY = y;
     const top = y;
-    switch (design.sections) {
+    switch (sectionStyle) {
+      case 'flank':
+      case 'smallcaps': {
+        const flank = sectionStyle === 'flank';
+        const size = flank ? 14 : 11.4;
+        const w = add(
+          flank ? title : title.toUpperCase(),
+          flank ? right : left,
+          y,
+          headFace,
+          size,
+          accent,
+          flank ? 'right' : 'left'
+        );
+        if (flank) rule(left, right - w - 12, y + size * 0.72, hair, 0.75);
+        else rule(left, right, y + size * 1.22, muted, 0.6);
+        y += size * 1.25 + r.after + 2;
+        break;
+      }
+      case 'bar':
+      case 'quiet':
+      case 'tab':
+      case 'notch': {
+        const tab = sectionStyle === 'tab';
+        const notch = sectionStyle === 'notch';
+        const size = tab ? 10 : notch ? 13 : sectionStyle === 'quiet' ? 11.6 : 11;
+        const text = notch || sectionStyle === 'quiet' ? title : title.toUpperCase();
+        const w = measure(text, headFace, size).width;
+        if (tab) {
+          band(left, y, w + 15, 16, accent);
+          rule(left + w + 15, right, y + 15.6, accent, 0.8);
+        } else if (notch) band(left, y + 2, 4, size, accent);
+        else
+          rule(
+            left,
+            right,
+            y - r.section * 0.42,
+            sectionStyle === 'bar' ? ink : hair,
+            sectionStyle === 'bar' ? 1.4 : 0.55
+          );
+        add(
+          text,
+          left + (tab ? 7.5 : notch ? 10 : 0),
+          y + (tab ? 1.6 : 0),
+          sectionStyle === 'quiet' ? 'medium' : headFace,
+          size,
+          tab ? '#FFFFFF' : notch ? ink : accent
+        );
+        y += (tab ? 16 : size * 1.24) + r.after + 1;
+        break;
+      }
+      case 'groove':
+      case 'index':
       case 'margin': {
-        rule(left, right, y - r.section * 0.43, hair, ruleWidth);
-        rule(left, left + 27, y - r.section * 0.43, accent, 1.7);
+        if (sectionStyle === 'margin') {
+          rule(left, right, y - r.section * 0.43, hair, ruleWidth);
+          rule(left, left + 27, y - r.section * 0.43, accent, 1.7);
+        } else if (sectionStyle === 'index') rule(left, left + marginIndent - 12, y - 3, accent, 0.85);
         const size = editorial ? 12.6 : classic ? 10.7 : 10;
         const lines = wrap(upper(title), marginIndent - 10, headFace, size);
         for (const [i, line] of lines.entries())
           add(line, left, y + 0.8 + i * size * 1.2, headFace, size, accent);
+        if (sectionStyle === 'groove') {
+          rule(left, left + marginIndent - 10, y + size * 1.2 * lines.length + 2, accent, 0.85);
+          rule(left + marginIndent, right, y - 3, hair);
+        }
         x = left + marginIndent;
         minY = y + lines.length * size * 1.2 + 0.8;
         break;
@@ -306,7 +441,8 @@ function compose(c, r, measure) {
   // Keep the title, affiliation and date in the same entry. On a long
   // affiliation, wrap its words; never overlay a right-aligned date.
   function entry(e, group, x, position) {
-    const row = rowPlan(c.style, group, e, r.label);
+    const keepTogether = art?.adaptiveRows && ['balanced', 'tight'].includes(r.label);
+    const row = rowPlan(keepTogether ? { ...c.style, entryStyle: 'inline' } : c.style, group, e, r.label);
     const dates = e.dates || '';
     const top = y;
     const start = x;
@@ -410,7 +546,8 @@ function compose(c, r, measure) {
       }
     }
     y = Math.max(y, minY);
-    if (design.sections === 'chapter') band(left + 2, top + 1, 1.1, y - top - 2, hair);
+    if (sectionStyle === 'index') band(x - 8, top, 0.6, y - top, hair);
+    if (sectionStyle === 'chapter') band(left + 2, top + 1, 1.1, y - top - 2, hair);
     blocks.push({ kind: group.kind, top, bottom: y });
   }
   const end = Math.max(y, ...items.map((i) => i.y + i.size * 1.28));
@@ -474,7 +611,14 @@ export function planPage(content, doc) {
       failure;
     for (const layout of choices) {
       const style = { ...content.style, layout };
-      for (const r of recipes) {
+      const options = style.art
+        ? [
+            ...recipes,
+            { label: 'balanced', body: 10.1, step: 13.45, section: 11, gap: 6.8, after: 2.6, margin: 37 },
+            { label: 'tight', body: 10, step: 12.8, section: 8, gap: 4.2, after: 2, margin: 33 },
+          ]
+        : recipes;
+      for (const r of options) {
         let page;
         try {
           page = compose({ ...content, style }, rhythm(r, style), measure);
@@ -497,7 +641,8 @@ export function planPage(content, doc) {
       }
     }
     if (!measured && failure) throw failure;
-    if (!shorten(content)) break;
+    // A requested design is never a reason to silently discard a fact.
+    if (content.style.art || !shorten(content)) break;
   }
   throw new Error('Cannot fit essential material on one readable page. Shorten or hide some entries.');
 }

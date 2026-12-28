@@ -4,6 +4,10 @@ The page is a composition of approved facts, a reading order, typography, a layo
 
 ## Try the generator
 
+[See 20 art directions on one fictional resume](designs.md) · [Combine layers by name](workflows.md#art-direction)
+
+Ask for up to five suggestions with `directions: "recommended"`, every direction with `"all"`, or a shortlist with `["precision", "heritage"]`. These opt-in designs add two dense recipes to the four standard ones; they will not drop facts to fit the page. The six underlying structures remain available separately.
+
 > Show me alternative layouts for this role. Compare the evidence each one keeps and let me review any change before saving it.
 
 Use `career_designs` for a trial, `career_suggest` for a proposed `preferences` change and `career_review` with kind `proposals` for your decision. A role-specific preference overrides the default. Regenerate the final PDF with `career_resume` after approval. Checking the actual PDF is separate from approving a style.
