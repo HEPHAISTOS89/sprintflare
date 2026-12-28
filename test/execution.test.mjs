@@ -864,7 +864,7 @@ test('workflow respects all five levels and reconciles owners across MCP, CLI, p
     const {call} = await client(t,w,portal);
     const before = w.db.revision();
     const full = await call('resume_campaign',{});
-    assert.equal(full.level,level);
+    assert.equal('level' in full,false);
     assert.equal(Object.values(full.ownership).reduce((x,y)=>x+y,0),jobs.length);
     assert.deepEqual((await call('resume_campaign',{limit:1})).ownership,full.ownership);
     assert.equal(w.db.revision(),before);

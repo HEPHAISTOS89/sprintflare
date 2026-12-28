@@ -39,5 +39,7 @@ export function inputSchema(name) {
   assert(Object.hasOwn(formats, name), 'Choose an input type: ' + Object.keys(formats).join(', ') + '.');
   // Cross-field validation, privacy checks, dates and overlap tests also run
   // on ingestion. A structural schema cannot validate those business rules.
-  return z.toJSONSchema(formats[name], { io: 'input', target: 'draft-2020-12' });
+  const schema = z.toJSONSchema(formats[name], { io: 'input', target: 'draft-2020-12' });
+  if (name === 'policy') delete schema.properties.level;
+  return schema;
 }

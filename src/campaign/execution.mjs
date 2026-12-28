@@ -1,3 +1,4 @@
+import { allowsAction, independentDispatchAllowed } from './authorization.mjs';
 import { assert, hash, now } from '../common/safety.mjs';
 import { verificationHost, matchedProof, verifyApplication } from './verification.mjs';
 import { campaign } from './engine.mjs';
@@ -148,7 +149,7 @@ export function campaignPlan(state, run, { limit = 50, offset = 0 } = {}) {
     else pending.push(item);
   }
   const items = [...pending, ...stopped, ...history];
-  return { revision: state.revision, total: items.length, totals, byLane, ownership, level: state.policy.level,
+  return { revision: state.revision, total: items.length, totals, byLane, ownership,
     order: state.policy.executionOrder, advisoryOnly: true,
     items: items.slice(offset, offset + limit), nextOffset: offset + limit < items.length ? offset + limit : null };
 }
@@ -334,8 +335,8 @@ export function browserReview(w, id, action) {
   if (write) {
     assert(job.login === 'none' && job.status === 'open' && item.band !== 'review' &&
       item.status !== 'deferred' && state.policy.level >= 2 &&
-      (action !== 'submit_application' || state.policy.level === 4),
-      'Only eligible open direct forms with the required policy level are supported.');
+      (action !== 'submit_application' || (allowsAction(state.policy,'submit') && independentDispatchAllowed(w.db))),
+      'Only eligible open direct forms with the required permissions are supported.');
   }
   return { job, revision: state.revision, stamp: executionStamp(state, job, action),
     page: write ? approvedPage(w, state, row) : null };
@@ -373,7 +374,7 @@ async function register(w, portal, state, job, t, signal) {
   const id = t.id;
   const held = { id, status: 'check-account' };
   const origin = new URL(t.url).origin;
-  if (state.policy.level < 3 || job.login !== 'new' || !t.tenant || !origin.startsWith('https://') ||
+  if (!allowsAction(state.policy,'account') || job.login !== 'new' || !t.tenant || !origin.startsWith('https://') ||
       !permitted(portal, state, job, 'account_status')) return { id, status: 'not-authorized' };
   // Never assume an absent account from a sign-in prompt. Reserve once per
   // employer tenant, not once per vacancy. A crash is not permission to retry.
@@ -456,7 +457,7 @@ export function executionBridge(w, portal) {
       if (state.demo || job.synthetic || job.warnings.length || signal?.aborted ||
           !permitted(portal, state, job, action)) return { id, status: 'not-authorized' };
       const t = target(job);
-      if (action === 'create_account' && (state.policy.level < 3 || job.login !== 'new' ||
+      if (action === 'create_account' && (!allowsAction(state.policy,'account') || job.login !== 'new' ||
           job.status !== 'open' || item.band === 'review' || item.status === 'deferred' ||
           !permitted(portal, state, job, 'account_status'))) return { id, status: 'not-authorized' };
       if (profiles || (portal.directory && ['create_account', 'verify_email'].includes(action))) {
@@ -525,7 +526,7 @@ export function executionBridge(w, portal) {
       if (job.login !== 'none' && (await portal.sessionMatches?.(t, signal)) !== true)
         return { id, status: 'check-account' };
       const submit = action === 'submit_application';
-      assert(!submit || state.policy.level === 4, 'Submission disabled.');
+      assert(!submit || (allowsAction(state.policy,'submit') && independentDispatchAllowed(w.db)), 'Submission disabled.');
       const page = approvedPage(w, state, row);
       const compare = bindFormPage(page);
       // The host must check the target and current form identity before writing.

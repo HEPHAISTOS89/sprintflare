@@ -92,7 +92,7 @@ test('stale files, changed decisions, revised policy and edited mandates cannot 
   await w.resume(plan.items[0].id);
   assert.equal(w.practiceDelivery(plan, true).results[0].state, 'ineligible-or-stale');
   w.policy({ ...w.state().policy, level: 3 }, true);
-  assert.throws(() => w.practiceDelivery(plan, true), /Level 4/);
+  assert.throws(() => w.practiceDelivery(plan, true), /requires rehearsal permission/);
   const d = setup(t);
   const input = d.w.run().questions.map((q) => ({ key: q.key, value: q.kind === 'authorization' }));
   d.w.answer(input, true);

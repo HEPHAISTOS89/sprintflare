@@ -217,7 +217,7 @@ export function replayObservations(jobs, events) {
   const tracks = Object.fromEntries(Object.entries(records).map(([id, r]) => [id, asTrack(r)]));
   return { tracks, summary: hostSummary(records), saved, duplicates };
 }
-export function importObservations(db, state, input) {
+export function importObservations(db, state, input, reserve) {
   const batch = parse(observationsSchema, input, 'host observations');
   assert(
     batch.workspace === db.workspaceId && state.profile && !state.demo,
@@ -226,6 +226,7 @@ export function importObservations(db, state, input) {
   return db.write(
     'host.reconcile',
     () => {
+      reserve?.();
       const { records, saved, duplicates } = apply(
         batch.events,
         state.jobs,

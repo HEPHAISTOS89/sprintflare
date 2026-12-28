@@ -1,3 +1,4 @@
+import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -198,7 +199,9 @@ test('Delta Watch tracks only new or modified local sources and stages Career Tw
   });
   assert.equal(preview.status, 'consent-required');
   assert.equal(preview.consentRequired, true);
-  assert.equal(preview.delta.newSources.length, 2);
+  assert.equal(preview.read,false);
+  assert.equal(preview.delta,undefined);
+  assert(!JSON.stringify(preview).includes('mini-service'));
   assert.equal(Object.keys(w.db.map('twin-watch')).length, 0);
 
   // 2. First consented sync saves watermarks and stages proposals
@@ -272,14 +275,17 @@ test('Post-Apply Learning Loop captures reusable live answers from host-browser,
 
   const { w } = setup(t, {
     jobs: [j1, j2],
-    policy: { ...demoPolicy(), level: 3, countries: ['DE'], employment: 'any', period: undefined },
+    policy: { ...demoPolicy(), level: 4, countries: ['DE'], employment: 'any', period: undefined },
   });
   await w.resume(j1.id);
   await w.resume(j2.id);
 
   const server = createBridge(w, { bound: true, hostBrowser: true, careerTwin: true });
   const [a, b] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: 'claude-host', version: '1.0' });
+  const client = new Client({ name: 'claude-host', version: '1.0' },{capabilities:{elicitation:{form:{}}}});
+  client.setRequestHandler(ElicitRequestSchema, async ({params}) => ({
+    action:'accept',content:{decision:params.requestedSchema.properties.decision.enum[1]}
+  }));
   await server.connect(b);
   await client.connect(a);
   t.after(async () => {
@@ -304,6 +310,8 @@ test('Post-Apply Learning Loop captures reusable live answers from host-browser,
     identity: { browser: 'chrome', profileEmailStatus: 'matched', sessionSource: 'active-chrome-profile' },
     authState: 'public',
     fields: [
+      {key:'name',label:'Full name',type:'text',required:true},
+      {key:'cv',label:'Resume',type:'file',required:true},
       { key: 'email', label: 'Email address', type: 'email', required: true },
       { key: 'notice', label: 'What is your notice period?', type: 'text', required: true },
       { key: 'why', label: 'Why do you want to work at ExampleCo?', type: 'long', required: true },
@@ -321,6 +329,8 @@ test('Post-Apply Learning Loop captures reusable live answers from host-browser,
     attachmentVerified: true,
     formValid: true,
     settledFields: [
+      {key:'name',value:w.db.get('profile').name},
+      {key:'cv',value:'attached',filename:'Resume.pdf',sha256:prep1.document.sha256},
       { key: 'email', value: w.db.get('profile').email },
       { key: 'notice', value: '1 month' },
       { key: 'why', value: 'Strong distributed systems team' },
@@ -360,7 +370,7 @@ test('Post-Apply Learning Loop captures reusable live answers from host-browser,
     fields: [{ key: 'notice', label: 'What is your notice period?', type: 'text', required: true }],
   });
   assert.equal(plan2.ask.length, 1);
-  assert.deepEqual(plan2.ask[0].draft, { value: '1 month', source: 'twin-memory' });
+  assert.deepEqual(plan2.ask[0].draft, { value: '1 month', source: 'twin-memory' });  const old=w.db.values('twin-memory')[0];  w.db.write('test.expire',()=>w.db.set('twin-memory',old.id,{...old,validUntil:'2020-01-01T00:00:00Z'}));  const expired=await call('browser_plan',{id:j2.id,stamp:prep2.stamp,observedUrl:prep2.target.url,    identity:{browser:'edge',profileEmailStatus:'matched',sessionSource:'active-profile'},    fields:[{key:'notice',label:'What is your notice period?',type:'text',required:true}]});  assert(!expired.ask[0].draft);
 });
 
 test('Career Twin CLI config and setup kit probe verify --career-twin and refuse read-only or onboarding', async (t) => {
@@ -377,4 +387,27 @@ test('Career Twin CLI config and setup kit probe verify --career-twin and refuse
   assert.equal(kit.checked.sampleRead, true);
   assert.ok(kit.checked.localWrites.includes('career_twin_sync'));
   assert.ok(kit.checked.localWrites.includes('career_twin_promote'));
+});
+
+import { twinScope, extractPromotableLearnings } from '../src/profile/career-twin.mjs';
+
+test('Twin draft scope separates contract, employer, country, pay basis, revisions and temporal meaning',t=>{
+  const {w}=setup(t);
+  const state=w.state();
+  const job={id:'a',version:'1',title:'Product Analyst',company:'A',country:'US',employment:'internship'};
+  const field={label:'Annual compensation',unit:'year',currency:'USD',type:'number'};
+  const stamp=twinScope(state,job,field);
+  assert(stamp);
+  for(const patch of [{employment:'contract'},{company:'B'},{country:'DE'},{version:'2'}])
+    assert.notEqual(twinScope(state,{...job,...patch},field),stamp);
+  for(const patch of [{unit:'hour'},{currency:'EUR'}])
+    assert.notEqual(twinScope(state,job,{...field,...patch}),stamp);
+  assert.equal(twinScope(state,job,{...field,unit:undefined}),null);
+  assert.notEqual(twinScope({...state, decisions:[{corrected:true}]},job,field),stamp);
+  assert.notEqual(twinScope({...state,workspaceId:'other'},job,field),stamp);
+  const facts=extractPromotableLearnings(['Do you need sponsorship now?','Do you need sponsorship in the future?']
+    .map(label=>({label,scope:stamp,value:'No'})),job);
+  assert.equal(facts.length,2);
+  assert.notEqual(facts[0].id,facts[1].id);
+  assert.equal(extractPromotableLearnings([{label:'Annual compensation',value:'50000'}],job).length,0);
 });

@@ -24,15 +24,9 @@ A host-staged lead is not a verified opening. Use `career_review` with kind `pos
 
 ### Human approval and progress
 
-| Level | Local meaning |
-| --- | --- |
-| 0 | Research only. No form or PDF generation. |
-| 1 | Prepare and prioritize documents. |
-| 2 | Assist with a simulated form and stop for joint review. |
-| 3 | Rehearse and stop for personal confirmation. |
-| 4 | Rehearse a delegated path **locally**. A fictional account also requires `allowSyntheticAccounts: true` and the applicable rehearsal grants. |
+Ask for research, a resume, form help or submission in normal conversation. A saved delegation applies only in its confirmed scope. See the [browser contract](../skills/sprintflare/references/browser.md). Rehearsals cannot send applications.
 
-At **every** level, real submissions are unavailable. A prepared state is a plan; PDFs are generated on demand. Use `resume JOB_ID` individually, including for a non-excluded role that still needs review. Batch generation omits review, closed, skipped, reported-applied, deferred, duplicate and quarantined items. Levels 2–4 may still produce a packet with a handoff or hold. Read its verdict and reasons. A waiting role does not pause the rest. Each saved PDF has a SHA-256 digest in its adjacent review ledger.
+A prepared state is a plan; PDFs are generated on demand. Use `resume JOB_ID` individually, including for a non-excluded role that still needs review. Batch generation omits review, closed, skipped, reported-applied, deferred, duplicate and quarantined items. Preparation may still produce a packet with a handoff or hold. Read its verdict and reasons. A waiting role does not pause the rest. Each saved PDF has a SHA-256 digest in its adjacent review ledger.
 
 `questions` groups equivalent phrasings with matching country, campaign period, hours, contract type, horizon, employer, destination, pay basis, currency, role, field constraints or exact posting version as appropriate. A combined present/future sponsorship question is not the same as current authorization. There is no automatic inference from nationality, education or location. Ambiguous or compound legal questions, signatures, sensitive disclosures and consents are personal. Optional checkboxes stay unselected. Optional text defaults to `required-only`, with explicit `useful-links` and `useful-evidence` choices. A link preference for the PDF does not authorize an optional form answer. Only a confirmed affirmative answer can select a supported, mandatory, non-consent checkbox. Language, location and dates are not silently extrapolated.
 

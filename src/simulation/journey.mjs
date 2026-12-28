@@ -131,7 +131,7 @@ export function journey(
   if (policy.level < 2)
     return result(
       policy.level ? 'prepared' : 'researched',
-      'No form rehearsal at this autonomy level',
+      'Form rehearsal not requested',
       'entry'
     );
   if (previous?.status === 'handoff' && previous.step === 'reconcile')

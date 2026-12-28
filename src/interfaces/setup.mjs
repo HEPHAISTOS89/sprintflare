@@ -58,6 +58,8 @@ async function probe(client, source, workspace, readOnly, cwd) {
     const { resources } = await connection.listResources();
     const { prompts } = await connection.listPrompts();
     const inChat = args.includes('--in-chat');
+    const browser = args.includes('--host-browser') || !!(inChat && workspace.initialized && workspace.intent);
+
     assert(prompts.some(p => p.name === 'sprintflare_setup') === args.includes('--onboard'),
       'Wrong first-use prompt.');
     if (args.includes('--onboard')) {
@@ -103,7 +105,7 @@ async function probe(client, source, workspace, readOnly, cwd) {
         caps.onboarding.enabled === !workspace.initialized &&
         caps.workspaceTag === workspace.id.slice(0, 12) &&
         caps.example === workspace.example &&
-        caps.mode === 'simulation-only' &&
+        caps.mode === (browser ? 'host-mediated' : 'simulation-only') &&
         caps.readOnly === readOnly,
       'Wrong connection context.'
     );
@@ -148,9 +150,12 @@ async function probe(client, source, workspace, readOnly, cwd) {
       '--share-evidence': 'writing_brief',
       '--share-postings': 'posting',
       '--allow-refresh': 'refresh_projects',
-      '--host-browser': 'browser_prepare',
+
       '--career-twin': 'twin_sync',
     };
+    assert(['browser_prepare','browser_plan','browser_verify','browser_commit','mandate']
+      .every(name=>names.includes('career_'+name) === browser), 'Browser contract differs from the bound workspace.');
+    assert(names.includes('career_session') === (inChat && workspace.initialized), 'Unexpected session permission.');
     for (const [flag, tool] of Object.entries(optional))
       assert(args.includes(flag) === names.includes('career_' + tool), 'Startup and tools disagree.');
     assert(
@@ -404,6 +409,7 @@ export async function checkInstall(client, folder, home, inChat = false, handoff
   let workspace, pending;
   try {
     workspace = bindWorkspace(data, !db.get('profile'));
+    workspace.intent = !!(db.get('intent') || db.get('dispatch'));
     pending = !!db.get('intake');
     assert(!workspace.example, 'Do not use an example for a private installation check.');
   } finally { db.close(); }

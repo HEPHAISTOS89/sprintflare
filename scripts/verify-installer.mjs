@@ -8,6 +8,8 @@ import { join, basename } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { skillFiles } from '../src/interfaces/targets.mjs';
+import { readdirSync } from 'node:fs';
 import { clientTargets } from '../src/interfaces/config.mjs';
 import { sample } from '../src/simulation/fixtures.mjs';
 import { hash } from '../src/common/safety.mjs';
@@ -34,7 +36,7 @@ try {
   assert(!plan.installationCreated && !existsSync(dest));
   assert.deepEqual(plan.targets, Object.keys(clientTargets));
   const report = run([...runner, dest, ...flags]);
-  assert(report.verification.clients.every(c => c.sampleRead && c.skillFiles === 7));
+  assert(report.verification.clients.every(c => c.sampleRead && c.skillFiles === skillFiles.length));
   assert.equal(report.verification.workspaceTag.length, 12);
   assert.equal(report.checkCommand[0], process.execPath);
   assert.equal(report.verifiedConnections, Object.keys(clientTargets).length);
@@ -84,21 +86,33 @@ try {
   assert(dry.client === 'claude' && !dry.existing && !existsSync(root) && !dry.hostSettingsChanged);
   assert(!existsSync(join(project, '.mcp.json')));
   const first = run(guided);
-  assert(first.project.verifiedFiles === 7 && first.hostSettingsChanged && !first.project.trustChanged);
+  assert(first.project.verifiedFiles === skillFiles.length + 1 && first.hostSettingsChanged && !first.project.trustChanged);
   assert(first.agent.interface === 'current-agent' && !first.resumed && first.verification.inChat);
   assert.equal(first.workspace, join(root, 'workspace'));
   assert.equal(first.open, project);
   assert.equal(first.kit, join(root, 'clients'));
   assert.equal(first.agent.state, 'needs-profile');
+  const installed = join(project, clientTargets.claude.skill, 'sprintflare');
+  assert.deepEqual(readdirSync(installed, { recursive: true, withFileTypes: true })
+    .filter(entry => !entry.isDirectory()).map(entry => join(entry.parentPath, entry.name)).sort(),
+    skillFiles.map(name => join(installed, name)).sort());
+  for (const name of skillFiles)
+    assert.deepEqual(readFileSync(join(installed, name)), readFileSync(join('skills', 'sprintflare', name)));
   const configFile = join(project, clientTargets.claude.config);
   const launch = JSON.parse(readFileSync(configFile)).mcpServers.sprintflare;
   assert(launch.args.includes('--in-chat'));
-  const connect = async (accept) => {
+  let standingId;
+  const connect = async (accept, restart = false) => {
     const client = new Client({ name: 'installer-exercise', version: 'test' },
       { capabilities: { elicitation: { form: {} } } });
     client.setRequestHandler(ElicitRequestSchema, ({ params }) => {
       assert.equal(params.mode, 'form');
       if (!accept) return { action: 'cancel' };
+      if (params.requestedSchema.properties.decision) {
+        assert(!restart && !standingId);
+        assert.match(params.message, /until you disable/);
+        return {action:'accept',content:{decision:'Enable until disabled'}};
+      }
       if (params.requestedSchema.properties.checked) return { action: 'accept', content: {
         company: 'Example Cargo', title: 'Backend Engineer', location: 'Austin, TX, United States',
         url: 'https://careers.example.org/job/4301', checked: 'Yes',
@@ -118,7 +132,13 @@ try {
       };
       const caps = await call('capabilities');
       assert.equal(caps.workspaceTag, first.verification.workspaceTag);
-      if (!accept) await call('onboard', { profile: sample(), policy: { level: 1 } });
+      if (restart) {
+        const saved = await call('mandate',{action:'status'});
+        assert(saved.standing && saved.id === standingId && saved.status === 'active' && saved.attempts === 0);
+        assert.equal((await call('mandate',{action:'revoke'})).status, 'revoked');
+        return;
+      }
+      if (!accept) await call('onboard', { profile: sample() });
       const result = await call('review_setup');
       assert.equal(result.initialized, accept);
       assert.equal(result.submitted, false);
@@ -142,6 +162,10 @@ try {
         assert.match(pdf.holds.join(' '), /No form snapshot/);
         assert.equal(readFileSync(join(first.workspace, pdf.localFile)).subarray(0, 5).toString(), '%PDF-');
         assert(!after.execution.submitsDirectly && !after.allowImport);
+        const saved = await call('mandate',{action:'remember',titles:['Backend Engineer'],
+          countries:['US'], employment:'full_time',dailyLimit:3});
+        assert(saved.standing && saved.status === 'active' && saved.attempts === 0);
+        standingId = saved.id;
       }
     } finally { await client.close(); }
   };
@@ -158,6 +182,7 @@ try {
   renameSync(offline, first.workspace);
   assert.equal(hash(readFileSync(db)), original);
   await connect(true);
+  await connect(true, true);
   const active = run(guided);
   assert(active.resumed && active.agent.state === 'active');
   assert.equal(active.verification.workspaceTag, first.verification.workspaceTag);
@@ -197,7 +222,7 @@ try {
   console.log(JSON.stringify({ guided: true, sessionDetection: true, disposableProjectLinked: true, firstResume: true, cancellationResumed: true, syntheticActivation: true, nativeCampaignReview: true,
     unavailableStoragePreserved: true, runtimeDriftRejected: true, dryRun: true, driftRejected: true, stagedChrome: stage, connections: report.verifiedConnections, restart: true, offline: true,
     overwriteRejected: true, typoRejected: true, tools: reload.checked.tools,
-    nativeCatalog: true, crossClientResume: true, pluginDriftRejected: true,
+    standingRuleRestart: true, nativeCatalog: true, crossClientResume: true, pluginDriftRejected: true,
     personalSettingsChanged: false, hostRuntimeVerified: false }));
 } finally {
   rmSync(tmp, { recursive: true, force: true });

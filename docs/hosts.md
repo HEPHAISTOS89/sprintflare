@@ -145,7 +145,7 @@ The MCP restriction is not a sandbox for agents with independent shell access. D
 
 ## Execution and recovery
 
-The standard stdio clients have no control over a browser or inbox. An advertised action without an adapter returns a hold or `host-required`; tool presence, an L4 policy and a successful rehearsal are **not** grants. The application workspace must be initialized by its owner. Check `career_capabilities.execution` and the workspace tag first.
+The standard stdio clients have no control over a browser or inbox. An advertised action without an adapter returns a hold or `host-required`; tool presence, a saved policy and a successful rehearsal are **not** grants. The application workspace must be initialized by its owner. Check `career_capabilities.execution` and the workspace tag first.
 
 | Tool | Input and boundary |
 | --- | --- |
@@ -156,7 +156,7 @@ The standard stdio clients have no control over a browser or inbox. An advertise
 | `career_learn_from_execution` | Key and proposed value only. The candidate reviews it separately. The existing correction and expiry rules apply. |
 | `career_account_status`, `career_authenticate`, `career_verify_email` | ID only. The trusted host controls any session, credentials, mail or identity verification. It must establish the intended purpose, sender, recipient and freshness before action. No raw messages, passwords or codes. |
 | `career_fill_form`, `career_validate_application` | ID only. Exact, current, reviewed packet; one resume, complete mapping, at most 30 controls. The host rereads settled values and bytes. Unsupported conditional controls, signature fields and pay tuples are held. |
-| `career_submit_application`, `career_verify_submission` | ID only. L4 and a separate short-lived approval for dispatch. Persist an attempt before calling the host. Check a receipt against identity, listing version and document. No automatic retry on lost responses. |
+| `career_submit_application`, `career_verify_submission` | ID only. A separate short-lived approval for dispatch. Persist an attempt before calling the host. Check a receipt against identity, listing version and document. No automatic retry on lost responses. |
 
 ### First check the machine, then the account
 
@@ -167,7 +167,7 @@ Three additional tools are registered only with compatible host bindings. All re
 | Companion | Contract |
 | --- | --- |
 | `career_browser_profiles` | Assign `portal.directory = browserDirectory({profiles, preferred})`. Each view has a supported `family`, dedicated `page`, exact HTTPS `url`, account-only `selector`, synchronous revocable `authorized()` and optional `primary(expected, signal)` returning matched, different or unknown. Only pair a trusted active-account header, not user content. A one-based preferred slot suppresses fallback. A unique matching view is not proof of mailbox read access or an employer login. |
-| `career_create_account` | L3 or L4. Separate grants for browser_profiles, account_status and create_account. The host proves absence on the exact company, tenant, origin, posting, version and identity. `nativeRegistration({lookup, accountStatus})` supports only prefilled email-only signup. Lookup pins the reviewed job, page, mailbox page, address, URL, action, exact visible notice and authorization function. Enforce all navigation and network restrictions outside the page. The engine durably reserves the origin and tenant before dispatch. On any uncertainty, reconcile manually; no second registration. Activation, passwords, legal notices and MFA are not covered. |
+| `career_create_account` | Separate grants for browser_profiles, account_status and create_account. The host proves absence on the exact company, tenant, origin, posting, version and identity. `nativeRegistration({lookup, accountStatus})` supports only prefilled email-only signup. Lookup pins the reviewed job, page, mailbox page, address, URL, action, exact visible notice and authorization function. Enforce all navigation and network restrictions outside the page. The engine durably reserves the origin and tenant before dispatch. On any uncertainty, reconcile manually; no second registration. Activation, passwords, legal notices and MFA are not covered. |
 | `career_fill_forms` | The native adapter uses a separate page context for each public role. A custom host must supply a stable, synchronous `isolationKey(target)` plus scan, fill and readback. Two to four IDs, separate fill_form grants. Shared contexts are held. No parallel credentials, final actions or bulk submission. |
 
 The paired view is passed only to the trusted host as the target's private `mailbox` handle for matching registration and mail steps. Revalidate it before using it. Neither a DOM header nor a selector can authenticate a sender. The host is responsible for provider authentication, permission changes, purpose, mailbox scope and preventing redirects. Reconnect and repeat preflight after any client, account or device change.
@@ -193,7 +193,7 @@ server response, journal, logs or a screenshot. Never use an email to issue its 
 1. A separately granted `verify_submission` read returns the matching posting, version, document,
    identityMatched, `received: false, verificationRequired: true, method: "link"`. This persists a
    verification requirement. Already-received submissions and follow-ups do not qualify.
-2. L4 only. Pin a fresh `verify_email` grant to the new state. Its private `application` object has
+2. Pin a fresh `verify_email` grant to the new state. Its private `application` object has
    `purpose: "application-confirmation"`, sender, recipient, employer, document, sequence (the requirement's
    seq), path and linkDigest (SHA-256 of the complete privately reviewed destination). Require the same
    HTTPS origin as the listing, an exact path ending in verify or confirm, optionally suffixed with
@@ -253,3 +253,10 @@ For an audit without ingestion, call `career_discover` or `career_leads` with `a
 The example format is in [expanded boards](../examples/boards-expanded.json). Confirm each employer and site. See [keyless discovery](discovery.md). The operator chooses up to 500 authorized boards, 25 per wave, 1–10 pages per paginated provider (default 1 on MCP), up to 10 shared detail reads and a separate budget for Greenhouse questions. Workday needs a positive detail budget and reads only explicitly published sitemaps and matching public job pages. Never guess an employer API. A Workday listing remains unverified until reviewed. A Workday site can consume the detail budget before SmartRecruiters enrichment; split large sets. A 429, unsupported response or missing sitemap is not an empty board.
 
 Use career_capabilities to check discoveryBudget. With career_discover, query matches titles, keywords matches titles or descriptions, and | separates alternatives. Both filters are local. The MCP result caps the selected rows at 1,000 per call. Report partial boards, incomplete descriptions, rejected rows and truncation. A public list is not an application or proof of eligibility. Cross-client inspection of the first-use installation is described in [installation](install.md).
+
+
+## Agent-directed browser access
+
+After a new profile is activated, a trusted in-chat connection can request `career_session` for selected postings or Career Twin. Check discovery again after activation. A bound standalone client can opt into `--host-browser` and/or `--career-twin`. Do not edit installed client files behind the candidate's back. Older preparation-only workspaces retain their restrictions. Native forms must be supported for new approvals.
+
+[Browser contract and examples](../skills/sprintflare/references/browser.md). `career_mandate` controls only host-browser dispatch. It does not grant an embedded adapter, Chrome popup, mail or account access. The host supplies observed form data, including the digest of the selected file, and performs the actual action. The MCP server cannot verify a dishonest browser client or run a campaign after the agent stops.

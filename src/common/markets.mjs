@@ -45,7 +45,7 @@ const US_STATES =
 const US_STATE_RX = new RegExp(',\\s*(?:' + US_STATES.join('|') + ')(?:\\b|$)');
 
 const COUNTRY_PATTERNS = [
-  [/\b(?:united states|usa|u\.s\.a?|texas|california|illinois|massachusetts|washington dc|pennsylvania|florida)\b/i, 'US'],
+  [/\b(?:united states|usa|u\.s\.a?|texas|california|delaware|illinois|massachusetts|washington dc|pennsylvania|florida)\b/i, 'US'],
   [/\b(?:canada|ontario|quebec|québec|british columbia|alberta)\b/i, 'CA'],
   [/\b(?:united kingdom|uk|great britain|(?<!new )england|scotland|northern ireland|(?<!new south )wales)\b/i, 'GB'],
   [/\bfrance\b/i, 'FR'],
@@ -102,7 +102,18 @@ export function detectCountries(job) {
   const loc = (code ? '' : job.country || '') + ' ' + (job.location || '');
   // A different explicit market in the location is a conflict, not a
   // reason to reuse sensitive answers for the first country field.
-  if (/\bUS\b/.test(loc) || US_STATE_RX.test(loc)) c.push('US');
+  // ISO codes can also be US states. Resolve each location separately,
+  // retaining both candidates when there is no disambiguating evidence.
+  const states = loc.replace(/([^,;|/]*),\s*(CA|DE|WA)\b/g, (match, city, abbr) => {
+    const market = abbr === 'WA' ? 'AU' : abbr;
+    const hint = CITY_PATTERNS.some(([rx, id]) => id === market && rx.test(city));
+    const american = /\b(?:los angeles|san (?:francisco|diego|jose)|sacramento|oakland|irvine|palo alto|mountain view|wilmington|dover|newark|seattle|vancouver|redmond|bellevue)\b/i.test(city);
+    if (hint || code === market) c.push(market);
+    else if (american || code === 'US' || /\b(?:USA|United States)\b/i.test(loc)) c.push('US');
+    else c.push('US', market);
+    return city;
+  });
+  if (/\bUS\b/.test(loc) || US_STATE_RX.test(states)) c.push('US');
   if (/,\s*(?:ON|BC|QC|AB|NS|MB|SK)\b/.test(loc)) c.push('CA');
   if (/,\s*(?:NSW|VIC|QLD|ACT|TAS)\b/.test(loc)) c.push('AU');
   for (const [rx, id] of COUNTRY_PATTERNS) if (rx.test(loc)) c.push(id);

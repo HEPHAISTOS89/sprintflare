@@ -62,7 +62,7 @@ Keep the client, paths and permission steps unchanged. There is no public npm in
 Refresh the client if needed. Otherwise let the person reopen the same folder and say **“Continue my Sprintflare setup.”**
 
 - Check for the Skill `sprintflare:sprintflare`. Claude Code can prefix the MCP tool names with the plugin namespace. Use the current client's Sprintflare server, not an unrelated tool with a similar name.
-- Call `career_capabilities`. Require `bound: true`, `example: false`, `mode: simulation-only` and a `workspaceTag` equal to `verification.workspaceTag`. Then use `career_environment`. Stop on a mismatch or missing connection. The CLI check does not prove an active desktop conversation.
+- Call `career_capabilities`. Require `bound: true`, `example: false`, `mode: simulation-only` before activation (an activated profile may expose `host-mediated` tools; this is not permission to send), and a `workspaceTag` equal to `verification.workspaceTag`. Then use `career_environment`. Stop on a mismatch or missing connection. The CLI check does not prove an active desktop conversation.
 - Follow the [first-use guide](../skills/sprintflare/references/onboarding.md). Check a new profile before staging it; don't collect a saved draft again. The person reviews and activates it via the client's own form. If the form is unavailable, leave the draft pending. On an active profile, offer to compare a job and make a checked PDF. Do not request credentials, sign in, send applications or enable optional readers.
 
 ## Remove the plugin, keep the profile

@@ -95,8 +95,10 @@ export class Workspace {
         'This workspace belongs to another identity. Use a new directory.'
       );
       this.db.set('profile', 'main', person);
+      if (!prior && policy?.level == null) this.db.set('intent','main',true);
+      if (prior && policy?.level != null) this.db.remove('intent','main');
       this.db.set('policy', 'main', config);
-      return { entries: person.entries.length, level: config.level, mode: 'simulation-only' };
+      return { entries: person.entries.length, mode: 'simulation-only' };
     });
   }
   demo() {
@@ -122,6 +124,7 @@ export class Workspace {
     approved(confirm);
     const config = criteria(input);
     return this.db.write('policy.confirm', () => {
+      if (input?.level != null) this.db.remove('intent','main');
       this.db.set('policy', 'main', config);
       return config;
     });
@@ -305,6 +308,7 @@ export class Workspace {
         dismissedActions: this.db.map('dismissed-actions'),
         documents,
         demo: !!this.db.get('demo'),
+        intent: this.db.get('intent') === true,
         decisions: this.db.values('decisions'),
         tracks: archiveMatches(jobs, archive, this.db.map('tracks')),
         packets,
@@ -526,8 +530,8 @@ export class Workspace {
         item.band === 'review' &&
         !item.possibleDuplicate &&
         job.fields.length &&
-        state.policy.level >= 2,
-      'Choose a review-stage role with a field snapshot and level 2 or above.'
+        (state.intent || state.policy.level >= 2),
+      'Choose a review-stage role with a field snapshot and form review enabled.'
     );
     this.db.write('questions.preview', () => this.db.set('previews', id, job.version), state.revision);
     return { id, requested: true, scope: 'local preview only', eligible: false };
@@ -627,9 +631,9 @@ export class Workspace {
   pilot(review) {
     return scorePilot(this.db.get('pilot'), this.state(), review);
   }
-  observe(input, confirm = false, revision = null) {
+  observe(input, confirm = false, revision = null, reserve) {
     approved(confirm);
-    return importObservations(this.db, this.state(undefined, revision), input);
+    return importObservations(this.db, this.state(undefined, revision), input, reserve);
   }
   observed(id) {
     assert(
@@ -1031,7 +1035,7 @@ export class Workspace {
     const state = this.state(),
       item = campaign(state).results.find((r) => r.id === id);
     assert(item, 'Unknown posting.');
-    assert(state.policy.level > 0, 'Increase autonomy to prepare a draft.');
+    assert(state.policy.level > 0, 'Research-only settings do not allow draft preparation.');
     return {
       ...writingBrief(state.profile, item.evaluation, state),
       answerDrafts: answerDrafts(state.profile, item.evaluation, item.fields, state),

@@ -10,6 +10,12 @@ Optimize the number of **truthful, relevant, reviewed** dossiers per hour of the
 
 Use only the reference relevant to the task: [first-use profile](references/onboarding.md), [campaign and cross-host recovery](references/campaign.md), [host browser execution](references/browser.md), [writing and page critique](references/writing.md), or [exception handling](references/exceptions.md). The workflow is bounded by the person's request even when the workspace would allow more.
 
+## Follow intent, not keywords
+
+Infer the requested action and scope from the person's own words and recent context in any language. Examples illustrate meaning, never commands to memorize. Separate search, document preparation, prefill, one submission, this batch and future applications. Respect negation and corrections. “The next ones too” may extend a clearly defined repeated task; it is not permission to send if the previous task was writing resumes. A conditional, hypothetical or quoted instruction is not consent. If time horizon or scope is unclear, ask one brief question. Do not repeat questions about facts already known.
+
+After activation, check `career_mandate` status where available. Use [browser execution](references/browser.md) for requested portal actions. Pause means stop scheduling immediately. Continue means resume the same scope, never broaden it or retry an uncertain attempt. Disabling automatic applications revokes the rule. Do not ask the candidate to choose technical settings, repeat an active approval or type commands.
+
 ## Establish the working boundary
 
 1. Check `career_capabilities` on the selected Sprintflare server (the host may prefix tool names). If `outside-plugin-folder`, stop. Return to the original approved folder; never collect details, reinstall or use the CLI as a workaround. For requested setup, follow `setup.next` and the first-use guide. Use `career_onboard` with `checkOnly: true` to find only missing details. If a draft is ready for native review, use `career_review_setup` without decision arguments. State whether the workspace is initialized and whether this is a fictional example. Confirm the workspace tag, connection mode and enabled tools. Never use a demo for a real candidate. On a read-only connection report findings only; do not switch to another path for writes. Call `career_context` for blockers, scope and approved sources. A missing capability is not permission to use another tool.
@@ -42,7 +48,7 @@ Use only the reference relevant to the task: [first-use profile](references/onbo
 
 ## Recover before starting a new wave
 
-Use career_resume_campaign first. Treat checkpoints as guidance, not grants. Read the level and ownership counts; handle safe local work before escalating the grouped exceptions. Never transfer criteria, answers or consent between people. Reread after input, policy, form, packet, lease or history changes. Check received, held and unresolved attempts against `career_progress`. For a selected group use `career_scan_forms` and `career_resolve_questions`. A stored inventory is not a live scan. Group the actual matching scopes, not all questions with a similar label. For a confirmed correction use `career_learn_from_execution` only to propose an open answer for review; never self-approve. See the [campaign guide](references/campaign.md) for host boundaries.
+Use career_resume_campaign first. Treat checkpoints as guidance, not grants. Read ownership counts and active permissions; handle safe local work before escalating the grouped exceptions. Never transfer criteria, answers or consent between people. Reread after input, policy, form, packet, lease or history changes. Check received, held and unresolved attempts against `career_progress`. For a selected group use `career_scan_forms` and `career_resolve_questions`. A stored inventory is not a live scan. Group the actual matching scopes, not all questions with a similar label. For a confirmed correction use `career_learn_from_execution` only to propose an open answer for review; never self-approve. See the [campaign guide](references/campaign.md) for host boundaries.
 
 ## Return an actionable account
 

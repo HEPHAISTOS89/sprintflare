@@ -1,3 +1,4 @@
+import { skillFiles as manifestSkills } from '../src/interfaces/targets.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -334,6 +335,15 @@ test('the installed Skill and all four playbooks reference tools that a real MCP
   await pairedClient.connect(a);
   t.after(async () => { await pairedClient.close(); await paired.close(); fixture.close(); });
   for (const tool of (await pairedClient.listTools()).tools) names.add(tool.name);
+  // Session tools belong to an activated in-chat plugin, never the empty onboarding server.
+  const activated = createBridge(fixture, {bound:true, onboard:true, inChat:true});
+  const [clientSide,serverSide] = InMemoryTransport.createLinkedPair();
+  const activatedClient = new Client({name:'activated-client', version:'1'});
+  await activated.connect(serverSide);
+  await activatedClient.connect(clientSide);
+  for (const tool of (await activatedClient.listTools()).tools) names.add(tool.name);
+  await activatedClient.close();
+  await activated.close();
   const skill = join(root, 'skills', 'sprintflare'),
     main = readFileSync(join(skill, 'SKILL.md'), 'utf8');
   const refs = [...main.matchAll(/\]\((references\/[a-z]+\.md)\)/g)].map((m) => m[1]);
@@ -405,7 +415,7 @@ test('First-use installation recheck detects modified commands, Skills and misma
   const result = local(dir, ...args);
   assert.equal(result.state, 'needs-profile');
   assert.equal(result.clients[0].tools, 28);
-  assert(result.clients[0].sampleRead && result.clients[0].skillFiles === 7);
+  assert(result.clients[0].sampleRead && result.clients[0].skillFiles === manifestSkills.length);
   assert(!result.hostSettingsChanged && !result.hostRuntimeVerified && !result.externalActions);
   const config = join(kit, '.cursor/mcp.json'), saved = readFileSync(config);
   const altered = json(config);

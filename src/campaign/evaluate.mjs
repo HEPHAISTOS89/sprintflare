@@ -14,7 +14,7 @@ import {
   employmentOf,
 } from './constraints.mjs';
 import { assert, fold, key, parse, guardText, distinct, isoDate } from '../common/safety.mjs';
-import { detectCountries, currencyUnit } from '../common/markets.mjs';
+import { detectCountries, currencyUnit, regionMatchesCountry } from '../common/markets.mjs';
 import { eligibleFacts, forProfession } from '../profile/schema.mjs';
 import { canonical, domainSummary, skillTerms, withheld } from './domains.mjs';
 
@@ -147,7 +147,7 @@ function conflictingPay(text) {
 function parseCompensation(job) {
   // Parse only explicitly stated units. No conversion, assumption about
   // the length of a work year or silent selection among regional bands.
-  const text = job.description || '';
+  const text = (job.description || '').replace(/\u202f/g, ' ');
   const countries = countriesOf(job);
   const unit = (u) => currencyUnit(u, countries);
   const amount = (value) => {
@@ -161,16 +161,16 @@ function parseCompensation(job) {
   };
   const prefix = [
     ...text.matchAll(
-      /(?<![a-z])((?:US|CA|AU|NZ|A)?\$|USD|CAD|AUD|NZD|EUR|GBP|CHF|SEK|DKK|NOK|PLN|£|€)\s?(\d[\d,.'’]*(?:\.\d+)?k?)\s*(?:(?:-|–|—|to)\s*((?:US|CA|AU|NZ|A)?\$|USD|CAD|AUD|NZD|EUR|GBP|CHF|SEK|DKK|NOK|PLN|£|€)?\s*(\d[\d,.'’]*(?:\.\d+)?k?))?\s*(?:\/\s*|per\s+|an?\s+|pro\s+|par\s+)?(hour(?:ly)?|hr|year(?:ly)?|annum|annually|month(?:ly)?|jahr|monat|stunde)\b/gi
+      /(?<![a-z])((?:US|CA|AU|NZ|A)?\$|USD|CAD|AUD|NZD|EUR|GBP|CHF|SEK|DKK|NOK|PLN|£|€)\s?(\d[\d,.'’]*(?:[ \u00a0]\d{3})*(?:\.\d+)?k?)\s*(?:(?:-|–|—|to|à|bis)\s*((?:US|CA|AU|NZ|A)?\$|USD|CAD|AUD|NZD|EUR|GBP|CHF|SEK|DKK|NOK|PLN|£|€)?\s*(\d[\d,.'’]*(?:[ \u00a0]\d{3})*(?:\.\d+)?k?))?\s*(?:\/\s*|per\s+|an?\s+|pro\s+|par\s+)?(hour(?:ly)?|hr|year(?:ly)?|annum|annually|month(?:ly)?|jahr|monat|stunde|an|mois|heure)\b/gi
     ),
   ];
   const suffix = [
     ...text.matchAll(
-      /(?<![\d.,$£€])(\d[\d,.'’]*(?:\s\d{3})*(?:[.,]\d+)?k?)\s*(?:(?:-|–|—|to|à|bis|a)\s*(\d[\d,.'’]*(?:\s\d{3})*(?:[.,]\d+)?k?))?\s*(€|£|zł|EUR|USD|CAD|AUD|NZD|GBP|CHF|SEK|DKK|NOK|PLN|kr)\s*(?:\/\s*|par\s+|per\s+|pro\s+|al\s+|all['’])(heure|hour|hr|h|stunde|an|année|year|jahr|año|anno|jaar|mois|month|monat|maand|mes|mese)(?!\p{L})/giu
+      /(?<![\d.,$£€])(\d[\d,.'’]*(?:\s\d{3})*(?:[.,]\d+)?k?)\s*(?:(?:(€|£|zł|EUR|USD|CAD|AUD|NZD|GBP|CHF|SEK|DKK|NOK|PLN|kr)\s*)?(?:-|–|—|to|à|bis|a)\s*(\d[\d,.'’]*(?:\s\d{3})*(?:[.,]\d+)?k?))?\s*(€|£|zł|EUR|USD|CAD|AUD|NZD|GBP|CHF|SEK|DKK|NOK|PLN|kr)\s*(?:\/\s*|par\s+|per\s+|pro\s+|al\s+|all['’])(heure|hour|hr|h|stunde|an|année|year|jahr|año|anno|jaar|mois|month|monat|maand|mes|mese)(?!\p{L})/giu
     ),
   ].map((match) => {
-    const [full, lo, hi, curr, freq] = match;
-    return Object.assign([full, curr, lo, undefined, hi, freq], { index: match.index });
+    const [full, lo, firstUnit, hi, curr, freq] = match;
+    return Object.assign([full, curr, lo, firstUnit, hi, freq], { index: match.index });
   });
   const bands = [...prefix, ...suffix];
   if (conflictingPay(text)) return { pay: null, conflict: true };
@@ -184,13 +184,9 @@ function parseCompensation(job) {
   const [, currencyLabel, low, highUnit, high, period] = band;
   const currency = unit(currencyLabel);
   const left = text.slice(Math.max(0, band.index - 55), band.index);
-  if (
-    /\b(?:up to|at most|maximum(?: of)?|at least|starting (?:at|from)|from|jusqu['’]à|bis zu|ab|minimum(?: of)?|more than|less than)\s*:?\s*$/i.test(
-      left
-    ) &&
-    !high
-  )
-    return { pay: null, uncertain: true };
+  const bound = high ? null :
+    /(?:^|\s)(?:up to|at most|maximum(?: of)?|jusqu['’]à|bis zu|höchstens|au maximum|less than)\s*:?\s*$/iu.test(left) ? 'max' :
+    /(?:^|\s)(?:at least|starting (?:at|from)|from|à partir de|au moins|mindestens|ab|minimum(?: of)?|more than)\s*:?\s*$/iu.test(left) ? 'min' : null;
   if (
     /\b(?:not|instead of|bonus|stipend|reimbursement|allowance|overtime|differential|premium)(?: of| is| pay)?\s*:?\s*$/i.test(
       left
@@ -215,6 +211,7 @@ function parseCompensation(job) {
     currency,
     period: /^(?:h|stunde)/i.test(period) ? 'hour' : /^(?:m)/i.test(period) ? 'month' : 'year',
   };
+  if (bound) return { pay: null, uncertain: true, payBound: { [bound]: min, currency, period: parsed.period } };
   if (job.pay && Object.keys(parsed).some((k) => parsed[k] !== job.pay[k]))
     return { pay: null, conflict: true };
   return { pay: parsed };
@@ -536,7 +533,7 @@ export function evaluate(
     flag('chooseLocation', 'Choose among multiple countries');
   if (policy.countries.length) {
     if (!countries.length) flag('location', 'Confirm location');
-    else if (!countries.some((c) => policy.countries.includes(c))) blocks.push('Outside selected countries');
+    else if (!countries.some((c) => policy.countries.some(r => regionMatchesCountry(r,c)))) blocks.push('Outside selected countries');
     else if (countries.length > 1) flag('chooseLocation', 'Choose among multiple countries');
   }
   const place = key(job.location);
@@ -644,7 +641,7 @@ export function evaluate(
     else if (!known.some((d) => d.value === false && d.horizon === 'both'))
       flag('sponsorship', 'Verify sponsorship restriction');
   }
-  const { pay, conflict: payConflict } = parseCompensation(job),
+  const { pay, conflict: payConflict, payBound } = parseCompensation(job),
     floor = policy.floor;
   if (payConflict) flag('pay', 'Conflicting compensation figures; verify the unit and amount');
   if (floor && !payConflict) {
@@ -655,7 +652,7 @@ export function evaluate(
     else if (pay.min < floor.value) uncertain('Range straddles requested pay');
   }
   if (blocks.length)
-    return { ...blank, decision:'ineligible', band: 'excluded', checks, pay, graduationWindow: window, depth: 'constraints' };
+    return { ...blank, decision:'ineligible', band: 'excluded', checks, pay, ...(payBound && {payBound}), graduationWindow: window, depth: 'constraints' };
   // Second pass: a listed skill is not the same as a concrete example.
   const role = roleCheck(job, policy);
   if (role.conflict) flag('role', 'Check occupation, duties and level before relying on shared skills');
@@ -797,6 +794,7 @@ export function evaluate(
     issueCodes,
     notes,
     pay,
+    ...(payBound && {payBound}),
     requirements,
     matched,
     missing,

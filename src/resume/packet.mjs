@@ -126,7 +126,7 @@ export function dependencies(state, item, job) {
   // A reported attempt is frozen: its past answers never go back into the
   // live queue. Recompute them solely for a discrepancy warning.
   const fields =
-    policy.level >= 2
+    state.intent || policy.level >= 2
       ? resolveFields(job, profile, policy, { decisions, today: at.slice(0, 10), snapshots })
       : [];
   const form = hash([
@@ -186,7 +186,7 @@ function assemble(state, item, job, output, version, changes) {
   const holds = [...item.evaluation.review];
   if (handoff(item)) holds.push(handoff(item));
   if (!job.fields.length) holds.push('No form snapshot; check the employer requirements.');
-  else if (state.policy.level < 2) holds.push('Form rehearsal is not authorized at this level.');
+  else if (!state.intent && state.policy.level < 2) holds.push('Form review is not authorized.');
   if (answers.some((a) => a.required !== false && ['manual', 'ask'].includes(a.state)))
     holds.push('Unresolved required answers or personal decisions.');
   if (letter?.missing)

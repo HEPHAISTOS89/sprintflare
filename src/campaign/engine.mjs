@@ -14,6 +14,7 @@ const precedence = ['priority', 'consider', 'stretch', 'review', 'excluded', 'qu
 export const skipBands = ['quarantine', 'excluded', 'review'];
 const count = (out, k) => (out[k] = (out[k] || 0) + 1);
 export function campaign({
+  intent = false,
   profile,
   policy,
   jobs,
@@ -195,7 +196,7 @@ export function campaign({
       !item.evaluation.issueCodes.some(code =>
         ['requiredField','references','restrictedForm','personalSubmission'].includes(code)) &&
       previews[job.id] === job.version &&
-      policy.level >= 2 &&
+      (intent || policy.level >= 2) &&
       !!job.fields.length;
     if (item.band === 'review' && !preview) continue;
     if (policy.level === 0) {
@@ -207,7 +208,7 @@ export function campaign({
       continue;
     }
     const fields =
-      policy.level >= 2 ? resolveFields(job, profile, policy, { decisions, today, snapshots }) : [];
+      (intent || policy.level >= 2) ? resolveFields(job, profile, policy, { decisions, today, snapshots }) : [];
     const pending = distinct(
       fields.filter((f) => f.state === 'ask' && !queue.has(f.question.key)).map((f) => f.question.key)
     );
@@ -258,7 +259,7 @@ export function campaign({
   for (const item of results) {
     count(stats.byStatus, item.status);
     item.packet = packetState(
-      { profile, policy, decisions, at, snapshots, tracks },
+      { profile, policy, decisions, at, snapshots, tracks, intent },
       item,
       index.get(item.id),
       packets[item.id]

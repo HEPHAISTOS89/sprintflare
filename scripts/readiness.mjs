@@ -46,7 +46,7 @@ export function trace(cases) {
     assert(witnesses.length, id + ' has no executable witness.');
     return { id, boundary, claim, files, witnesses };
   });
-  assert.equal(map.length, 74, 'The reviewed requirement set changed. Reconcile it before release.');
+  assert.equal(map.length, 77, 'The reviewed requirement set changed. Reconcile it before release.');
   assert.deepEqual(
     [...new Set(map.flatMap((r) => r.witnesses.map((w) => w.file)))].sort(),
     [...new Set(cases.map((c) => c.file))].sort(),

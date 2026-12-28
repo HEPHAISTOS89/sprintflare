@@ -54,7 +54,6 @@ function summary(draft) {
     created: draft.created,
     entries: draft.profile.entries.length,
     statements: draft.profile.entries.reduce((n, e) => n + e.facts.length, 0),
-    level: draft.policy.level,
     pending: true,
     note: 'An unapproved draft is not a profile. The person must review it in a trusted client. No applications were sent.',
   };
@@ -113,7 +112,7 @@ export function proposeProfile(db, input, source) {
       );
       return summary(prior);
     }
-    const draft = { ...next, id: randomBytes(12).toString('hex'), created: now(), source };
+    const draft = { ...next, intent:input.policy?.level == null, id: randomBytes(12).toString('hex'), created: now(), source };
     db.set('intake', 'main', draft);
     return summary(draft);
   });
@@ -198,6 +197,7 @@ export function decideProfile(db, id, action, confirmed, revision = null, review
         assert(!db.get('intake-date'), 'Review the pending date correction before activating this draft.');
         const { profile, policy } = draftInputs(draft.profile, draft.policy);
         assert(reviewed === null || hash({ profile, policy }) === reviewed, 'Profile changed. Start a new review.');
+        if (draft.intent) db.set('intent','main',true);
         db.set('profile', 'main', profile);
         db.set('policy', 'main', policy);
         db.remove('onboarding', 'main');
@@ -258,7 +258,7 @@ export function checkFirstProfile(db, input) {
   const { profile, policy } = draftInputs(p, input.policy);
   return {
     saved: false, status: 'ready-to-stage', missing: [],
-    entries: profile.entries.length, level: policy.level,
+    entries: profile.entries.length,
     next: 'Summarize the draft and its limits in plain language. Stage it once if requested.',
   };
 }

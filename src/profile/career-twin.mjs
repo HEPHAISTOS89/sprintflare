@@ -1,3 +1,4 @@
+import { detectCountries } from '../common/markets.mjs';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -730,6 +731,12 @@ export function syncCareerTwin(w, options = {}) {
   const state = w.state();
   assert(state.profile && !state.demo, 'Use an initialized, non-demo personal workspace.');
 
+  if (options.applyConsent !== true) return {
+    status:'consent-required', consentRequired:true, read:false,
+    sources:['agent-memory', ...(options.includeGit === false ? [] : ['git']),
+      ...(options.includeResumes === false ? [] : ['resume-metadata'])],
+    next:'Review local sources before reading files.',
+  };
   const discovery = discoverLocalSources({
     ...options,
     workspaceHome: w.db.home,
@@ -913,6 +920,21 @@ const REUSABLE_LIVE_PATTERNS = [
 const ONE_OFF_OR_UNSAFE_RX =
   /\b(?:why do you want|why us|cover letter|tell us about|describe a time|password|otp|ssn|iban|consent|agree|terms|privacy|waiver|arbitration|signature)\b/i;
 
+// Conservative fallback for drafts only. Exact question decisions remain
+// authoritative; unknown or contradictory scopes never become suggestions.
+export function twinScope(state, job, field) {
+  const markets = detectCountries(job);
+  if (markets.length !== 1 || !job.employment || job.employment === 'unknown' ||
+      (field.country && field.country !== markets[0])) return null;
+  const label = key(field.label);
+  if (/salary|compensation|gehalt|pay|rémunération/.test(label) &&
+      (!field.currency || !field.unit || !job.title)) return null;
+  const portable = /notice period|préavis|kündigungsfrist/.test(label);
+  return hash([state.workspaceId,state.profile,state.decisions,state.policy,
+    markets[0],job.employment,job.title,field.currency,field.unit,field.type,field.options,
+    ...(portable ? [] : [job.id,job.version,job.company,job.location])]);
+}
+
 export function extractPromotableLearnings(liveAnswerDetails = [], job = null) {
   const learnings = [];
   for (const item of liveAnswerDetails) {
@@ -921,11 +943,11 @@ export function extractPromotableLearnings(liveAnswerDetails = [], job = null) {
     if (!label || value === undefined || value === null || value === '') continue;
     if (ONE_OFF_OR_UNSAFE_RX.test(label) || guardText(String(value)).length) continue;
     const matched = REUSABLE_LIVE_PATTERNS.find((p) => p.rx.test(label));
-    if (!matched) continue;
-    const id = hash([matched.kind, key(label), value]).slice(0, 20);
+    if (!matched || !item.scope) continue;
+    const id = hash([matched.kind, key(label), item.scope, value]).slice(0, 20);
     learnings.push({
       id,
-      kind: matched.kind,
+      kind: matched.kind, scope:item.scope, validUntil:new Date(Date.now()+30*86400000).toISOString(),
       label,
       value,
       questionKey: item.questionKey || null,
@@ -938,7 +960,7 @@ export function extractPromotableLearnings(liveAnswerDetails = [], job = null) {
   return learnings;
 }
 
-export function promoteLearnings(w, { ids = [], dismiss = [] } = {}) {
+export function promoteLearnings(w, { ids = [], dismiss = [] } = {}, revision = null) {
   assert(!w.db.readOnly, 'Promoting learnings requires a writable personal workspace.');
   const state = w.state();
   assert(state.profile && !state.demo, 'Use an initialized, non-demo personal workspace.');
@@ -951,20 +973,23 @@ export function promoteLearnings(w, { ids = [], dismiss = [] } = {}) {
   }
   for (const id of ids) {
     const entry = pending[id];
-    assert(entry, 'Unknown pending learning ID: ' + id);
+    assert(entry?.scope && Date.parse(entry.validUntil) > Date.now(), 'Expired or unknown pending learning ID: ' + id);
     promoted.push(entry);
   }
 
   w.db.write('twin.promote', () => {
     for (const id of dismissed) w.db.remove('twin-learnings', id);
     for (const entry of promoted) {
+      for (const old of w.db.values('twin-memory')) {
+        if (old.scope === entry.scope && key(old.label) === key(entry.label)) w.db.remove('twin-memory',old.id);
+      }
       w.db.set('twin-memory', entry.id, {
         ...entry,
         confirmedAt: now(),
       });
       w.db.remove('twin-learnings', entry.id);
     }
-  });
+  },revision);
 
   return {
     promoted: promoted.map(({ id, kind, label, value }) => ({ id, kind, label, value })),

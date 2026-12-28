@@ -53,7 +53,7 @@ function eligible(state, job, row) {
   };
 }
 function setup(db, state) {
-  assert(state.policy?.level === 4, 'Level 4 is required for the fictional delivery exercise.');
+  assert(state.policy?.level === 4, 'The fictional delivery exercise requires rehearsal permission.');
   const rows = campaign(state).results;
   const jobs = new Map(state.jobs.map((j) => [j.id, j]));
   const pending = db.values('practice-delivery');

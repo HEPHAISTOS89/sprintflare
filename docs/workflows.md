@@ -33,7 +33,7 @@ sf schema profile
 ```
 
 1. Prepare your own **English** profile, using `examples/candidate.json` as a shape, not as your content. A text PDF or exported profile in TXT/Markdown can be inspected locally. Add `--private` only in a trusted terminal to see extracted text. Intake is a hint, never approval. Do not include confidential material, secrets or a fabricated metric.
-2. Review `examples/campaign.json`. A new policy defaults to level 1; this fictional example explicitly exercises level 4. Set preferred titles, location, period, work mode, comparable pay floor and review budget. `sf schema policy` prints all fields.
+2. Review `examples/campaign.json`. The example includes simulation-only controls. Do not copy those into personal setup. Set preferred titles, location, period, work mode, comparable pay floor and review budget. `sf schema policy` prints all fields.
 3. Approve the reviewed inputs locally. One directory belongs to one candidate. Repeating init with that identity updates the profile. The source files remain yours.
 
 ```sh

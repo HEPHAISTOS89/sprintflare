@@ -296,10 +296,10 @@ test('European ATS detection, tenant isolation and Western European Chrome Revie
     compatibleDestination('https://acme.recruitee.com/o/role', 'https://other.recruitee.com/o/role').ok,
     false
   );
-  // Multi-part Oceania TLD (.co.nz) works on same company subdomain redirect
+  // Do not trust an unverified host change on a multi-part TLD
   assert.equal(
     compatibleDestination('https://careers.acme.co.nz/jobs/1', 'https://apply.acme.co.nz/jobs/1').ok,
-    true
+    false
   );
 
   // Playwright check on Chrome Review inspect.js with French ("Postuler") and German ("Jetzt bewerben") pages
@@ -334,4 +334,28 @@ test('European ATS detection, tenant isolation and Western European Chrome Revie
     frHtml.replace('</form>', '<label for="ib">IBAN</label><input id="ib" name="iban" required></form>')
   );
   await assert.rejects(page.evaluate(pageOperation, { step: 'shape', urlKey: hash(frUrl) }));
+});
+
+test('Repeated currencies keep both bounds; ambiguous locations and mixed currencies do not silently pass',()=>{
+  for(const [description,min,max] of [
+    ['60 000 € à 70 000 € par an',60000,70000],['60.000 € bis 75.000 € pro Jahr',60000,75000],
+    ['60 000 EUR – 70 000 EUR par an',60000,70000],['€60 000 à €70 000 par an',60000,70000]]) {
+    const posting=job({description,location:'Berlin, DE'});
+    assert.deepEqual(postedPay(posting),{min,max,currency:'EUR',period:'year'});
+    const fit=evaluate(posting,sample(),{...demoPolicy(),countries:['EU'],employment:'any',period:undefined,
+      floor:{value:65000,period:'year',currency:'EUR',hard:true}});
+    assert(fit.review.includes('Range straddles requested pay'));
+    assert(!fit.blocks.includes('Outside selected countries'));
+  }
+  for (const [description,bound] of [['À partir de 70 000 € par an','min'],['Jusqu’à 70 000 € par an','max']]) {
+    const result = evaluate(job({description,location:'Berlin, DE'}),sample(),
+      {...demoPolicy(),countries:['DE'],employment:'any',period:undefined});
+    assert.equal(result.pay,null);
+    assert.deepEqual(result.payBound,{[bound]:70000,currency:'EUR',period:'year'});
+  }
+  assert.deepEqual(countriesOf(job({location:'Dover, Delaware'})),['US']);
+  assert.equal(postedPay(job({description:'60 000 EUR à 70 000 USD par an'})),null);
+  for(const [location,id] of [['Berlin, DE','DE'],['Toronto, CA','CA'],['Los Angeles, CA','US'],
+    ['Wilmington, DE','US'],['Perth, WA','AU']]) assert.deepEqual(countriesOf(job({location})),[id]);
+  assert.equal(countriesOf(job({location:'Unknown, CA'})).length,2);
 });

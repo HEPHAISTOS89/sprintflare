@@ -2240,7 +2240,7 @@ function firstProfile() {
     el(
       'p',
       'intro',
-      pending.entries + ' career entries · ' + pending.statements + ' statements · Level ' + pending.level
+      pending.entries + ' career entries · ' + pending.statements + ' statements'
     ),
     el(
       'p',

@@ -20,7 +20,7 @@ If starting from scratch, say something like:
 If a resume and goal are already present, summarize the proposed scope and ask only about genuine gaps. Example: “I found your education and target roles. Which email should go on your applications?” Examples are not candidate facts. Do not ask for a GitHub account, salary or employer history when not needed.
 
 1. Read `sprintflare://schema/profile` and `sprintflare://schema/policy`. A draft needs the person's resume name, application email and at least one real entry with a title, organization and kind. Assign stable short IDs yourself. Keep projects, research, education, paid work, languages and distinctions separate. A fact needs a source. Do not invent accomplishments, dates, proficiency, authorship, work eligibility or permission to publish.
-2. Distinguish preferences from hard constraints. A pay floor needs currency, period and strictness. Prefer document preparation (level 1) unless the person wants a different scope. No level grants external access.
+2. Distinguish preferences from hard constraints. A pay floor needs currency, period and strictness. Omit legacy execution settings. Ask about goals, not internal permissions. Setup never grants submission.
 3. Call `career_onboard` with a partial `profile`, `policy` and `checkOnly: true`. This saves nothing. Resolve correctable formatting and ID issues yourself. Ask for only remaining facts together. Adapt `exampleReply` to the person’s language, using only unresolved fields. Never save the example or its placeholders. Omit unavailable optional details. Once ready and requested, stage exactly once without `checkOnly`. Recheck the same workspace after a lost reply.
 
 ## Let the person decide here

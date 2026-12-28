@@ -30,8 +30,8 @@ assert.deepEqual(
     .sort(),
   'The release matrix must cover every test suite exactly once.'
 );
-function run(args, name) {
-  const r = spawnSync(process.execPath, args, {
+function run(args, name, executable = process.execPath, quiet = false) {
+  const r = spawnSync(executable, args, {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 8_000_000,
@@ -40,7 +40,7 @@ function run(args, name) {
   if (r.error?.code === 'ETIMEDOUT')
     throw new Error('Verification timed out in ' + name + '. No pass recorded; rerun that group in isolation.');
   if (r.error) throw r.error;
-  if (!json && r.status === 0) process.stdout.write(r.stdout);
+  if (!quiet && !json && r.status === 0) process.stdout.write(r.stdout);
   if (r.stderr) process.stderr.write(r.stderr);
   if (r.status !== 0) {
     process.stderr.write(r.stdout);
@@ -84,12 +84,24 @@ try {
   const requirements = chosen === 'all' ? trace(cases) : undefined;
   const release =
     chosen === 'all' || chosen === 'verification' ? run(['scripts/check-release.mjs'], 'package') : undefined;
+  let installer;
+  if (release) {
+    const npm = (script, ...args) => {
+      const cli = ['--silent', 'run', script, '--', ...args];
+      const path = process.env.npm_execpath;
+      return JSON.parse(run(path ? [path, ...cli] : cli, script, path ? process.execPath : 'npm', true));
+    };
+    const bundle = npm('bundle', temp);
+    installer = npm('verify:installer', bundle.output, bundle.sha256);
+    assert(installer.nativeCatalog && installer.crossClientResume && !installer.personalSettingsChanged);
+    if (!json) console.log('Offline installer and native plugin verification passed.');
+  }
   const scope =
     'Local tests and synthetic form exercises. No live application, account action or email sent.';
   if (json)
     console.log(
       JSON.stringify(
-        { chosen, scope, release, files: tests.length, passed: cases.length, requirements, cases },
+        { chosen, scope, release, installer, files: tests.length, passed: cases.length, requirements, cases },
         null,
         2
       )

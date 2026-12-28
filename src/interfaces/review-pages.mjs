@@ -13,7 +13,6 @@ export function plain(value) {
     .replaceAll('@', '@\u200b')
     .replace(/([\\`*_<>[\]~|])/g, '\\$1');
 }
-const levelName = ['Research only', 'Prepare documents', 'Assist', 'Supervised', 'Delegated'];
 const describe = (value) => (typeof value === 'boolean' ? (value ? 'yes' : 'no') : plain(value));
 
 // A human review, not a JSON dump. Group defaults, keep sources next to their
@@ -113,11 +112,7 @@ export function pagesFor({ profile, policy }) {
   line('\nSearch   ·   ' + plain(search));
   visit(terms, ['policy']);
   line(
-    'Level ' +
-      level +
-      ' · ' +
-      levelName[level] +
-      ' · ' +
+    'No submission authorized by setup · ' +
       maxDrafts +
       ' drafts · ' +
       humanMinutes +
