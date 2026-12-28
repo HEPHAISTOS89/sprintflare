@@ -57,23 +57,43 @@ Most job-search tools either lock your data in a paid cloud SaaS, pad your resum
 
 ## Get started
 
-**Prerequisites:** Node.js `24.14+` and `npm`. Sprintflare has no separate account or API key; your existing agent and model provider keep their own billing and settings.
+**Prerequisites:** Node.js `24.14+` and `npm`. No Sprintflare account, subscription, or extra API key required; your existing agent keeps its own settings and billing.
 
-### 1. Connect to Claude Code or Codex (recommended)
+### Option 1: Claude Code or Codex (fastest)
 
-Open an empty, private local folder in **Claude Code** or **Codex** on macOS, then ask:
+Open an empty, private local folder on macOS and paste this prompt into your agent:
 
-> Install Sprintflare from HEPHAISTOS89/sprintflare using [the native plugin guide](docs/plugins.md). Check for an existing connection first. Help me review my profile here, then compare two job listings. Don't send anything.
+```text
+Set up Sprintflare from https://github.com/HEPHAISTOS89/sprintflare using docs/plugins.md.
+Check if it is already connected first, explain any changes before applying them, and help me review my profile and compare two job postings. Do not submit anything.
+```
 
-Your agent checks prerequisites, previews every setting it intends to change, and asks for permission before connecting. Where your client supports native forms, you review and activate your profile directly in chat.
+Your agent checks prerequisites, previews every change before touching settings, and asks for your approval. Where supported, you review and activate your profile directly in chat.
 
-Other setups:
-- **[Project-only setup](docs/install.md)** (no user-level plugin registration)
-- **[Cursor, Claude Desktop, Gemini CLI, VS Code, OpenCode & other MCP clients](docs/hosts.md)**
+Prefer not to register a plugin? Use the **[project-only setup](docs/install.md)** instead.
 
-### 2. Try the offline demo locally (30 seconds)
+### Option 2: Cursor, Claude Desktop, Gemini CLI, VS Code, OpenCode & other MCP clients
 
-Want to inspect the resume engine and PDF output first without connecting an agent or using personal data?
+**Either** ask your agent directly:
+
+```text
+Set up Sprintflare from https://github.com/HEPHAISTOS89/sprintflare for this client using docs/hosts.md.
+Do not edit my global settings without asking first, and do not submit any applications.
+```
+
+**Or** generate a ready-to-use local kit in 3 commands (never edits your global config):
+
+```sh
+git clone https://github.com/HEPHAISTOS89/sprintflare.git
+cd sprintflare && npm ci --ignore-scripts
+npm run setup -- cursor   # or: claude-desktop, gemini, vscode, copilot, opencode, json, all
+```
+
+This creates a verified private folder with the matching MCP config, local Skill, and a short `CONNECT.md` walkthrough. See **[all supported clients](docs/hosts.md)** for details.
+
+### Option 3: Try the offline demo in 30 seconds (no agent needed)
+
+Want to test the one-page PDF engine locally without connecting an agent or using personal data?
 
 ```sh
 git clone https://github.com/HEPHAISTOS89/sprintflare.git
