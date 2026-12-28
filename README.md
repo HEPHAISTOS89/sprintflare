@@ -6,7 +6,7 @@
 
 An open-source, local-first career workspace for **Claude Code**, **Codex**, and MCP clients.
 
-[Why Sprintflare](#why-sprintflare) · [Sample resumes](#sample-resumes) · [Get started](#get-started) · [What to ask](#what-to-ask) · [Safety & privacy](#safety--privacy) · [Roadmap](#status--roadmap) · [Contributing](#contributing)
+[Why Sprintflare](#why-sprintflare) · [Features](#features) · [Get started](#get-started) · [What to ask](#what-to-ask) · [Safety & privacy](#safety--privacy) · [Sample resumes](#sample-resumes) · [Roadmap](#status--roadmap) · [Contributing](#contributing)
 
 </div>
 
@@ -14,7 +14,7 @@ An open-source, local-first career workspace for **Claude Code**, **Codex**, and
 
 Job hunting with general-purpose AI usually means copy-pasting the same resume into dozens of chats, fixing hallucinated skills, and answering the same portal questions over and over.
 
-**Sprintflare** gives your existing coding agent a structured, local SQLite workspace. Bring a resume and a few job links: your agent compares posted requirements against work you have actually done, flags missing evidence, composes a verified one-page PDF for each role, groups repeated form questions, and keeps your approved facts and application history portable across agents.
+**Sprintflare** gives your existing coding agent a structured, local SQLite workspace. Search and filter thousands of listings across your approved boards, tailor a verified one-page PDF for each role, reuse answers across applications, prepare browser forms with strict approval gates, and keep your entire career history portable across agents.
 
 - **Local-first and private:** runs on your machine with Node.js 24.14+. No Sprintflare account, cloud database, subscription, or extra API key.
 - **Zero fabricated skills:** requirements without approved evidence are flagged as gaps, never silently added to your PDF.
@@ -23,52 +23,37 @@ Job hunting with general-purpose AI usually means copy-pasting the same resume i
 
 ## Why Sprintflare
 
-| Capability | How it works |
-| --- | --- |
-| **Evidence-grounded resumes** | Every bullet traces back to approved facts from your profile, resumes, or opt-in local project discovery. |
-| **20 composable one-page designs** | Native PDFKit vector rendering verified page by page (text extraction, clickable links, printable margins, Letter & A4). |
-| **Deduplicated portal questions** | Groups recurring application questions across roles so you decide once per genuinely distinct question. |
-| **Host-mediated browser preview** | Prepares forms in your browser with destination, answer, and PDF fingerprint checks before any Apply click. |
-| **Verified engineering discipline** | Offline test suite, clean-install packaging checks, and a documented [verification ledger](docs/readiness.md). |
+Most job-search tools either lock your data in a paid cloud SaaS, pad your resume with unverified buzzwords, or spam hundreds of generic applications. Sprintflare treats your job search like a disciplined local engineering workflow: **verified facts in, transparent ranking, tailored one-page PDFs out, and human approval before anything leaves your machine.**
 
-## Sample Resumes
+## Features
 
-<sub>All sample candidates, companies, and universities are fictional.</sub>
+### 1. Search, filter, and rank across thousands of jobs
+- Discover and normalize opportunities across configured public job boards, exports, and company portals (supporting Western and European markets, currencies, and ATS formats).
+- Filter by your exact criteria: role titles, countries and cities, internship or full-time period, remote/hybrid/on-site work mode, pay floor, eligibility rules, and companies or skills to avoid.
+- Deduplicate cross-posted listings and rank the best matches transparently, explaining why the top roles fit and why the rest were ruled out.
 
-### Same facts. Twenty different designs.
+### 2. Evidence-grounded resume tailoring (20 composable designs)
+- Compare each posting against work you have actually done and approved, highlighting missing requirements as honest evidence gaps instead of inventing skills.
+- Render crisp, single-page vector PDFs with native PDFKit (Letter and A4 auto-selected by market), verified page by page for text extraction, clickable links, and printable margins.
+- Choose from **20 distinct art directions** or mix layers (header, typography, section layout, entry style, monochrome or contrast-checked accent color) without changing your facts. See [Sample resumes](#sample-resumes) below.
 
-Camille is applying for a software internship. **Precision** puts section labels in the margin, **Editorial** gives projects more room, and **Blueprint** makes the timeline easy to follow. These are renders of the actual PDFs.
+### 3. Local Career Twin and portable memory
+- Store your approved profile, projects, decisions, negative preferences, and application history in one local SQLite workspace.
+- Optionally scan local Git repositories and resumes to surface new work and project updates for your review, with built-in privacy redaction for secrets and internal code.
+- Switch freely between Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI, VS Code, OpenCode, or the standalone CLI without starting over.
 
-<a href="docs/designs.md">
-  <picture>
-    <source media="(max-width: 600px)" srcset="docs/media/designs/trio-phone.webp">
-    <img width="100%" src="docs/media/designs/trio.webp" alt="Camille's resume in Precision, Editorial and Blueprint. Open the full gallery.">
-  </picture>
-</a>
+### 4. Smart question deduplication
+- Detect and group repeated screening questions across applications (work authorization, sponsorship, start dates, relocation, compensation expectations).
+- Answer once for each genuinely distinct decision and reuse approved answers consistently across portals.
 
-**[Browse all 20 designs →](docs/designs.md)** · [Precision](docs/media/designs/precision.webp) · [Editorial](docs/media/designs/editorial.webp) · [Blueprint](docs/media/designs/blueprint.webp)
+### 5. Browser form preparation and approval gates (preview)
+- Fill application forms and attach the exact tailored resume inside your browser while checking the reported destination, answers, and PDF SHA-256 fingerprint before authorizing an Apply click.
+- Pause automatically for CAPTCHAs, MFA, missing evidence, new legal terms, or uncertain outcomes.
+- Choose your level of control: single application review, a fixed pre-approved batch with caps, or an explicit standing rule that can be paused or removed anytime.
 
-> Show me five designs for my resume. Keep the facts the same. Then try the header from Heritage with the section layout from Precision.
-
-Ask Claude Code or Codex to save your favorite for one kind of job. Trying a design never modifies your profile.
-
-### One profile, adapted to two different roles
-
-<picture>
-  <source media="(max-width: 600px)" srcset="docs/media/two-jobs-phone.svg">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/two-jobs-still.svg">
-  <img width="100%" src="docs/media/two-jobs.svg" alt="Two real resume excerpts. The software internship leads with a TypeScript course planner. The data internship leads with a Python study of bus delays.">
-</picture>
-
-Camille's **[software resume](docs/media/resumes/camille-software.webp)** leads with a TypeScript course planner. The **[data resume](docs/media/resumes/camille-data.webp)** leads with a Python study of bus delays. Even though the job postings mention Docker and Tableau, neither appears on either PDF because Camille never approved them.
-
-### Across professions and layouts
-
-| [Marketing](docs/media/resumes/marketing.webp) | [Finance](docs/media/resumes/finance.webp) | [Civil engineering](docs/media/resumes/civil.webp) |
-| :---: | :---: | :---: |
-| [![Marketing resume](docs/media/resumes/marketing.webp)](docs/media/resumes/marketing.webp) | [![Finance resume](docs/media/resumes/finance.webp)](docs/media/resumes/finance.webp) | [![Civil engineering resume](docs/media/resumes/civil.webp)](docs/media/resumes/civil.webp) |
-| **[Product](docs/media/resumes/product.webp)** | **[Research](docs/media/resumes/research.webp)** | **[Backend](docs/media/resumes/backend.webp)** |
-| [![Product resume](docs/media/resumes/product.webp)](docs/media/resumes/product.webp) | [![Research resume](docs/media/resumes/research.webp)](docs/media/resumes/research.webp) | [![Backend resume](docs/media/resumes/backend.webp)](docs/media/resumes/backend.webp) |
+### 6. End-to-end campaign tracking
+- Track every opportunity across its full lifecycle: shortlisted, missing evidence, ready to review, prepared, awaiting confirmation, or receipt logged.
+- Keep attempts clearly separated from confirmed receipts so you always know which applications succeeded, which are uncertain, and which need your attention.
 
 ## Get started
 
@@ -110,7 +95,7 @@ See [Working with Sprintflare](docs/workflows.md) for the full CLI and workspace
 
 | Your goal | Try asking your agent |
 | --- | --- |
-| **Find opportunities** | "Find summer engineering internships in Canada on my approved boards. Explain the best five and why you ruled out the rest." |
+| **Find & filter jobs** | "Find summer engineering internships in Canada on my approved boards. Explain the best five and why you ruled out the rest." |
 | **Tailor a resume** | "Use my approved projects to tailor a one-page resume to this role. Show me which requirements still lack evidence." |
 | **Explore designs** | "Show me five designs for this role keeping the exact same facts. Let me compare them before saving a preference." |
 | **Reuse answers** | "Group repeated questions across these applications. Ask me once for each genuinely different decision." |
@@ -133,6 +118,45 @@ Automatic applications are a **browser preview**, not a background daemon. Your 
 
 Your local workspace holds your profile, decisions, and history. Data you share in chat remains subject to your AI client's settings. Automatic submission does not grant email inbox access or permission to create accounts.
 
+## Sample Resumes
+
+<sub>All sample candidates, companies, and universities are fictional.</sub>
+
+### Same facts. Twenty different designs.
+
+Camille is applying for a software internship. **Precision** puts section labels in the margin, **Editorial** gives projects more room, and **Blueprint** makes the timeline easy to follow. These are renders of the actual PDFs.
+
+<a href="docs/designs.md">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/media/designs/trio-phone.webp">
+    <img width="100%" src="docs/media/designs/trio.webp" alt="Camille's resume in Precision, Editorial and Blueprint. Open the full gallery.">
+  </picture>
+</a>
+
+**[Browse all 20 designs →](docs/designs.md)** · [Precision](docs/media/designs/precision.webp) · [Editorial](docs/media/designs/editorial.webp) · [Blueprint](docs/media/designs/blueprint.webp)
+
+> Show me five designs for my resume. Keep the facts the same. Then try the header from Heritage with the section layout from Precision.
+
+Ask Claude Code or Codex to save your favorite for one kind of job. Trying a design never modifies your profile.
+
+### One profile, adapted to two different roles
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/media/two-jobs-phone.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/two-jobs-still.svg">
+  <img width="100%" src="docs/media/two-jobs.svg" alt="Two real resume excerpts. The software internship leads with a TypeScript course planner. The data internship leads with a Python study of bus delays.">
+</picture>
+
+Camille's **[software resume](docs/media/resumes/camille-software.webp)** leads with a TypeScript course planner. The **[data resume](docs/media/resumes/camille-data.webp)** leads with a Python study of bus delays. Even though the job postings mention Docker and Tableau, neither appears on either PDF because Camille never approved them.
+
+### Across professions and layouts
+
+| [Marketing](docs/media/resumes/marketing.webp) | [Finance](docs/media/resumes/finance.webp) | [Civil engineering](docs/media/resumes/civil.webp) |
+| :---: | :---: | :---: |
+| [![Marketing resume](docs/media/resumes/marketing.webp)](docs/media/resumes/marketing.webp) | [![Finance resume](docs/media/resumes/finance.webp)](docs/media/resumes/finance.webp) | [![Civil engineering resume](docs/media/resumes/civil.webp)](docs/media/resumes/civil.webp) |
+| **[Product](docs/media/resumes/product.webp)** | **[Research](docs/media/resumes/research.webp)** | **[Backend](docs/media/resumes/backend.webp)** |
+| [![Product resume](docs/media/resumes/product.webp)](docs/media/resumes/product.webp) | [![Research resume](docs/media/resumes/research.webp)](docs/media/resumes/research.webp) | [![Backend resume](docs/media/resumes/backend.webp)](docs/media/resumes/backend.webp) |
+
 ## Status & Roadmap
 
 Sprintflare is in **active public preview** and is being improved in the open.
@@ -140,7 +164,7 @@ Sprintflare is in **active public preview** and is being improved in the open.
 **Solid today:**
 - Deterministic, evidence-grounded one-page PDF engine with 20 composable art directions (Letter and A4)
 - Local SQLite workspace, approval inbox, question deduplication, and cross-agent handoff (Claude Code, Codex, Cursor, MCP, CLI)
-- Opt-in local Git/project discovery with privacy redaction and western/European market support
+- Opt-in local Git/project discovery with privacy redaction and Western/European market support
 - Automated test suite, clean-install verification, and readiness checks
 
 **Actively improving (feedback welcome):**
