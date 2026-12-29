@@ -1,0 +1,4 @@
+# Exact historical findings only: two synthetic test strings and the vendored URL helper's verified digest.
+f0becc38f0394da818ffdcf73e18e56436342641:test/career-twin.test.mjs:generic-api-key:78
+58fbf3c682497266bf19af9d1c8739081a22756f:test/mcp.test.mjs:generic-api-key:669
+39182a4273bc8ed150cd39146dccfb2e810d014d:vendor/manifest.json:generic-api-key:18

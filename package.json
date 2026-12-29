@@ -28,6 +28,9 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
+    "privacy": "node scripts/privacy.mjs",
+    "prepack": "node scripts/privacy.mjs --pack",
+    "prebundle": "node scripts/privacy.mjs --pack",
     "test": "node --test --test-concurrency=3 test/*.test.mjs",
     "check": "node scripts/verify.mjs all",
     "demo": "node bin/sprintflare.mjs demo",

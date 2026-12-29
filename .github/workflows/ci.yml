@@ -21,6 +21,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -38,6 +41,18 @@ jobs:
             }
             console.log("Node version:", process.versions.node);
           '
+
+      - name: Check Git history, reviewed samples and npm payload
+        run: npm run privacy
+
+      - name: Scan full history with Gitleaks (redacted)
+        run: |
+          set -euo pipefail
+          scanner="$(mktemp -d)"
+          curl -fsSL --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz -o "$scanner/tool.tgz"
+          echo "79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e  $scanner/tool.tgz" | sha256sum -c -
+          tar -xzf "$scanner/tool.tgz" -C "$scanner" gitleaks
+          "$scanner/gitleaks" git --no-banner --ignore-gitleaks-allow --redact=100 --log-opts="--all --full-history" .
 
       - name: Install locked dependencies
         run: npm ci --ignore-scripts

@@ -14,7 +14,7 @@ const checks = {
   interfaces: ['cli', 'mcp', 'studio', 'execution', 'host-browser'],
   harness: ['harness', 'hosts', 'plugins', 'onboarding', 'first-use'],
   simulation: ['adversarial', 'browser-forms', 'scale'],
-  verification: ['integration'],
+  verification: ['integration', 'privacy'],
 };
 const chosen = process.argv[2] || 'all';
 const json = process.argv[3] === '--json';
