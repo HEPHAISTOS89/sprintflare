@@ -1,5 +1,6 @@
 import { mkdtempSync } from 'node:fs';
 import { resolve, join } from 'node:path';
+import { isSupportedNode, nodeVersionMessage } from '../src/common/node-version.mjs';
 import { root, loadJson, atomicSave, privateDir } from '../src/common/safety.mjs';
 import { normalize } from '../src/discovery/jobs.mjs';
 import { candidate } from '../src/profile/schema.mjs';
@@ -57,5 +58,10 @@ export async function compare(output) {
     })),
   };
 }
-if (import.meta.main)
+if (import.meta.main) {
+  if (!isSupportedNode()) {
+    console.error('Sprintflare: ' + nodeVersionMessage());
+    process.exit(1);
+  }
   console.log(JSON.stringify(await compare(process.argv[2] || '.sprintflare/examples'), null, 2));
+}

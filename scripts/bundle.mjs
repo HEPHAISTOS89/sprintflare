@@ -20,8 +20,8 @@ try {
   // launch file, workspace ID, client path or host settings enter this archive.
   const packaged = [
     'LICENSE', 'THIRD_PARTY_NOTICES.md', 'scripts/agent-install.mjs', 'scripts/project-install.mjs',
-    'scripts/native-plugin.mjs', 'scripts/register-plugin.mjs', 'src/interfaces/plugin-scope.mjs',
-    'src/interfaces/targets.mjs',
+    'scripts/native-plugin.mjs', 'scripts/register-plugin.mjs', 'src/common/node-version.mjs',
+    'src/interfaces/plugin-scope.mjs', 'src/interfaces/targets.mjs',
     'plugins/claude/.claude-plugin/plugin.json', 'plugins/codex/.codex-plugin/plugin.json',
     'plugins/README.md', 'plugins/icon.png', 'plugins/marketplaces/claude.json', 'plugins/marketplaces/codex.json',
     ...pluginPreviews.map(path => 'plugins/' + path),

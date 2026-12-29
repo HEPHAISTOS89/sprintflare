@@ -246,3 +246,21 @@ test('Named directions and mixed type run from CLI without altering the candidat
   assert.ok(gallery.pages.every((p) => p.style === 'editorial' && p.list === 'dash'));
   assert.equal(w.db.revision(), rev);
 });
+
+test('Node version guard checks 24.14+ floor and prints actionable guidance for humans and AI agents', async () => {
+  const { isSupportedNode, nodeVersionMessage, assertSupportedNode } = await import(
+    '../src/common/node-version.mjs'
+  );
+  assert.equal(isSupportedNode('20.18.0'), false);
+  assert.equal(isSupportedNode('22.12.0'), false);
+  assert.equal(isSupportedNode('24.13.9'), false);
+  assert.equal(isSupportedNode('24.14.0'), true);
+  assert.equal(isSupportedNode('24.14.1'), true);
+  assert.equal(isSupportedNode('25.0.0'), true);
+  const msg = nodeVersionMessage('20.18.0');
+  assert.match(msg, /Use Node 24\.14 or newer \(detected Node v20\.18\.0\)/);
+  assert.match(msg, /node:sqlite/);
+  assert.match(msg, /Do not install third-party sqlite packages/);
+  assert.match(msg, /ask the user for permission before installing Node 24/);
+  assert.throws(() => assertSupportedNode('22.0.0'), (err) => err.code === 'ERR_UNSUPPORTED_NODE_VERSION');
+});

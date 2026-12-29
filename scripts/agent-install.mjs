@@ -12,6 +12,7 @@ import { parseArgs } from 'node:util';
 import { registerPlugin, checkHost } from './register-plugin.mjs';
 import { nativePlan } from './native-plugin.mjs';
 import { projectPlan, selectClient } from './project-install.mjs';
+import { isSupportedNode, nodeVersionMessage } from '../src/common/node-version.mjs';
 
 const checksum = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export function destinationFor(destination, resume = false) {
@@ -127,8 +128,7 @@ export function install(argv, load = archive) {
   const flags = guided ? ['--in-chat'] : [];
   assert(!guided || (client !== 'all' && !chrome), 'Choose one trusted client. Browser access is separate.');
   const supported = ['darwin', 'linux'].includes(process.platform);
-  const [major, minor] = process.versions.node.split('.').map(Number);
-  assert(major > 24 || (major === 24 && minor >= 14), 'Use Node 24.14 or newer.');
+  assert(isSupportedNode(), nodeVersionMessage());
   assert(['install','plan','start'].includes(command) && !extra.length && destination,
     'Use sprintflare start [CLIENT] [PRIVATE_DIRECTORY] [(--project|--plugin) FOLDER (--dry-run|--confirm)] [--register-with ABSOLUTE_CLI] or plan|install [CLIENT|all] PRIVATE_DIRECTORY [--chrome-kit].');
   assert(!chrome || supported, 'Chrome staging requires macOS or Linux. Omit --chrome-kit for the local engine.');
