@@ -14,7 +14,7 @@ An open-source, local-first career workspace for **Claude Code**, **Codex**, and
 
 Job hunting with general-purpose AI usually means copy-pasting the same resume into dozens of chats, fixing hallucinated skills, and answering the same portal questions over and over.
 
-**Sprintflare** gives your existing coding agent a structured, local SQLite workspace. Search and filter thousands of listings across your approved boards, tailor a verified one-page PDF for each role, reuse answers across applications, prepare browser forms with strict approval gates, and keep your entire career history portable across agents.
+**Sprintflare** gives your existing coding agent a structured, local SQLite workspace for **full-time roles, internships, contracts, and career transitions across tech and non-tech fields**. Search and filter thousands of listings across your approved boards, tailor a verified one-page PDF for each role, reuse answers across applications, prepare browser forms with strict approval gates, and keep your entire career history portable across agents.
 
 - **Local-first and private:** runs on your machine with Node.js 24.14+. No Sprintflare account, cloud database, subscription, or extra API key.
 - **Zero fabricated skills:** requirements without approved evidence are flagged as gaps, never silently added to your PDF.
@@ -29,7 +29,7 @@ Most job-search tools either lock your data in a paid cloud SaaS, pad your resum
 
 ### 1. Search, filter, and rank across thousands of jobs
 - Discover and normalize opportunities across configured public job boards, exports, and company portals (supporting Western and European markets, currencies, and ATS formats).
-- Filter by your exact criteria: role titles, countries and cities, internship or full-time period, remote/hybrid/on-site work mode, pay floor, eligibility rules, and companies or skills to avoid.
+- Filter by your exact criteria: role titles, seniority and contract type (full-time, senior, mid-level, new grad, contract, or internship), countries and cities, remote/hybrid/on-site work mode, pay floor, eligibility rules, and companies or skills to avoid.
 - Deduplicate cross-posted listings and rank the best matches transparently, explaining why the top roles fit and why the rest were ruled out.
 
 ### 2. Evidence-grounded resume tailoring (20 composable designs)
@@ -115,13 +115,13 @@ See [Working with Sprintflare](docs/workflows.md) for the full CLI and workspace
 
 | Your goal | Try asking your agent |
 | --- | --- |
-| **Find & filter jobs** | "Find summer engineering internships in Canada on my approved boards. Explain the best five and why you ruled out the rest." |
-| **Tailor a resume** | "Use my approved projects to tailor a one-page resume to this role. Show me which requirements still lack evidence." |
+| **Find & filter jobs** | "Find full-time backend or product roles in Europe or remote above my salary floor. Explain the best five and why you ruled out the rest." |
+| **Tailor a resume** | "Use my approved experience and projects to tailor a one-page resume to this role. Show me which requirements still lack evidence." |
 | **Explore designs** | "Show me five designs for this role keeping the exact same facts. Let me compare them before saving a preference." |
 | **Reuse answers** | "Group repeated questions across these applications. Ask me once for each genuinely different decision." |
 | **Sync local projects** | "Check my local projects for changes. Show me what you found before adding it to my profile." |
 | **Prepare forms** | "Fill these three forms, check the attachments and leave them for me to review." |
-| **Delegate safely** | "Keep applying to matching US backend internships, up to ten per day, until I tell you to stop." |
+| **Delegate safely** | "Keep applying to matching full-time roles or internships on my approved boards, up to ten per day, until I tell you to stop." |
 | **Check progress** | "Which applications have receipts, which are uncertain, and which need my help?" |
 
 Use your own words, in your own language. Search coverage depends on configured public sources. Local project and host memory discovery are strictly opt-in.
@@ -169,7 +169,9 @@ Ask Claude Code or Codex to save your favorite for one kind of job. Trying a des
 
 Camille's **[software resume](docs/media/resumes/camille-software.webp)** leads with a TypeScript course planner. The **[data resume](docs/media/resumes/camille-data.webp)** leads with a Python study of bus delays. Even though the job postings mention Docker and Tableau, neither appears on either PDF because Camille never approved them.
 
-### Across professions and layouts
+### Across professions, seniority levels, and layouts
+
+Sprintflare works across full-time roles, internships, and career changes in both technical and non-technical fields:
 
 | [Marketing](docs/media/resumes/marketing.webp) | [Finance](docs/media/resumes/finance.webp) | [Civil engineering](docs/media/resumes/civil.webp) |
 | :---: | :---: | :---: |
@@ -191,11 +193,11 @@ Sprintflare is in **active public preview** and is being improved in the open.
 - Expanding real-world ATS portal coverage and edge-case form handling in the browser preview
 - Broadening guided native-plugin setup beyond macOS (smoother Linux and Windows flows)
 - Adding more localized resume conventions, market rules, and user-requested design presets
-- Tightening onboarding friction based on real job-search and internship-search runs
+- Tightening onboarding friction based on real full-time, contract, and internship job-search runs
 
 ## Contributing
 
-Sprintflare is built to get sharper with real-world job search feedback. If you are looking for an internship or role and hit a rough edge, you can help directly by:
+Sprintflare is built to get sharper with real-world job search feedback. Whether you are applying for full-time roles, contracts, or internships, you can help directly by:
 
 - **Opening an issue** with broken ATS form patterns, layout bugs, missing market/currency rules, or rough onboarding moments
 - **Suggesting design directions** or sharing where a one-page PDF layout struggled with your real career history
