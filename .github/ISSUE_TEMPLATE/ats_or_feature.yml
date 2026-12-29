@@ -1,0 +1,28 @@
+name: ATS Portal / Feature / Design Idea
+description: Request support for an ATS portal, market/currency rule, resume design, or workflow improvement.
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - ATS / Job portal form handling
+        - Resume design or layout
+        - Market / country / currency / language support
+        - Setup / onboarding / new client support
+        - Other feature idea
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What friction did you run into or what would you like to see?
+      description: Share the portal name (e.g. Greenhouse, Workday, Welcome to the Jungle), country, or resume layout scenario.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Proposed behavior (optional)
+      description: Describe how you would ideally like Sprintflare to handle it.

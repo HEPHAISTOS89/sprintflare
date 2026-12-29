@@ -1,0 +1,41 @@
+name: Bug Report
+description: Report an installation error, crash, resume layout bug, or unexpected behavior.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for helping improve Sprintflare! Please do not paste personal credentials, tokens, or private resume files here.
+  - type: dropdown
+    id: client
+    attributes:
+      label: Client / Interface
+      options:
+        - Claude Code
+        - Codex
+        - Cursor
+        - Claude Desktop
+        - Gemini CLI / VS Code / OpenCode
+        - Standalone CLI
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS and Node.js version
+      placeholder: e.g. macOS 15.3, Node v24.14.1
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce / error output
+      description: Paste the command, prompt, or sanitized error message.
+      render: text
