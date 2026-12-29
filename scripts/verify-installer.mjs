@@ -9,6 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { skillFiles } from '../src/interfaces/targets.mjs';
+import { pluginPreviews } from './native-plugin.mjs';
 import { readdirSync } from 'node:fs';
 import { clientTargets } from '../src/interfaces/config.mjs';
 import { sample } from '../src/simulation/fixtures.mjs';
@@ -200,16 +201,32 @@ try {
   assert.equal(staged.kitClient, 'claude');
   assert.equal(staged.verification.workspaceTag, active.verification.workspaceTag);
   assert.equal(staged.agent.state, 'active');
-  const pkg = join(staged.plugin.catalog, 'plugins/sprintflare');
-  const manifest = JSON.parse(readFileSync(join(pkg, '.codex-plugin/plugin.json')));
-  assert.equal(manifest.version, staged.version);
-  const servers = readFileSync(join(pkg, 'servers.json'));
-  assert.equal(hash(servers), staged.verification.clients[0].nativeDigest);
+  // Claude already has a project connection in the first fixture. Use a
+  // separate empty install here rather than stacking a plugin on that kit.
+  const folder = join(tmp, 'Claude native test');
+  mkdirSync(folder, { mode: 0o700 });
+  const claude = run([...runner.slice(0, -1), 'start', 'claude', join(tmp, 'Claude native install'),
+    '--plugin', folder, '--confirm']);
+  assert.deepEqual([staged.client, claude.client], ['codex', 'claude']);
+  for (const kit of [staged, claude]) {
+    const catalog = join(kit.plugin.catalog, 'plugins/sprintflare');
+    const manifest = JSON.parse(readFileSync(join(catalog, '.' + kit.client + '-plugin/plugin.json')));
+    assert.equal(manifest.version, kit.version);
+    assert(!kit.plugin.registrationPerformed && !kit.hostSettingsChanged);
+    assert.equal(hash(readFileSync(join(catalog, 'servers.json'))), kit.verification.clients[0].nativeDigest);
+    for (const path of pluginPreviews)
+      assert(readFileSync(join(catalog, path)).equals(readFileSync(join('plugins', path))), path);
+    for (const name of skillFiles) {
+      const path = join('skills/sprintflare', name);
+      assert(readFileSync(join(catalog, path)).equals(readFileSync(path)), path);
+    }
+  }
+  assert.deepEqual(readdirSync(folder), []);
   assert(!existsSync(join(search, '.codex')));
   const repeated = run([...plugin, '--confirm']);
   assert(repeated.plugin.reused && !repeated.hostSettingsChanged);
   assert.equal(hash(readFileSync(db)), database);
-  const target = join(pkg, 'hooks');
+  const target = join(staged.plugin.catalog, 'plugins/sprintflare/hooks');
   mkdirSync(target);
   writeFileSync(join(target, 'hooks.json'), '{}');
   const additional = spawnSync(process.execPath, [...plugin, '--dry-run'], options);
@@ -222,7 +239,8 @@ try {
   console.log(JSON.stringify({ guided: true, sessionDetection: true, disposableProjectLinked: true, firstResume: true, cancellationResumed: true, syntheticActivation: true, nativeCampaignReview: true,
     unavailableStoragePreserved: true, runtimeDriftRejected: true, dryRun: true, driftRejected: true, stagedChrome: stage, connections: report.verifiedConnections, restart: true, offline: true,
     overwriteRejected: true, typoRejected: true, tools: reload.checked.tools,
-    standingRuleRestart: true, nativeCatalog: true, crossClientResume: true, pluginDriftRejected: true,
+    standingRuleRestart: true, nativeCatalog: true, nativeGallery: ['codex', 'claude'],
+    crossClientResume: true, pluginDriftRejected: true,
     personalSettingsChanged: false, hostRuntimeVerified: false }));
 } finally {
   rmSync(tmp, { recursive: true, force: true });

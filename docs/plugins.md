@@ -9,12 +9,17 @@ Use the [install message](../README.md#get-started) in a new, private folder on 
 
 Prefer **no user-level plugin registration**? Ask for the [project connection](install.md) instead. Other agents can use the [MCP kits](hosts.md). Pick **one** route per client. None of these routes submits applications.
 
+See the [plugin gallery](https://github.com/HEPHAISTOS89/sprintflare/blob/main/plugins/README.md#plugin-gallery) for four examples with fictional data. Both generated plugins include the same images in their README. Codex also receives them through its plugin manifest. They illustrate the workflow, not an additional interface.
+
+**Already using Sprintflare?** Ask: “Check my current Sprintflare connection and Skill against this checkout. Report any missing or changed guides. Don't change my settings or profile.” A direct MCP connection is not a native plugin. A working setup should not be replaced just to get the previews.
+
 ## For the installing agent
 
 ### 1. Find the right environment
 
 - First check for the Sprintflare Skill, plugin and server in **this client**. Prefer a working connection. Compare the selected workspace tag, then resume the saved state. If the client reports `outside-plugin-folder`, return to the original folder. Do not collect information, add a second connection, change directories behind the person's back or reset a profile.
 - If a previous installation, an unavailable drive, a custom `SPRINTFLARE_HOME`, a disabled plugin or a different client is involved, [check before resuming](install.md#resume-dont-reset). This is not an upgrade or migration tool. A new install on another drive is not a recovery procedure.
+- For a requested read-only check, compare the active Skill with `skills/sprintflare/`: `SKILL.md`, `agents/openai.yaml`, and the five guides in `references/` (onboarding, campaign, browser, writing, exceptions). Distinguish a missing file from a locally edited one. Report the difference, not personal configuration values. If the catalog, cached plugin or Skill differs, stop before replacing it. Preserve the existing profile and any local changes; do not add a second binding.
 - Use a trusted, clean checkout of `HEPHAISTOS89/sprintflare` (at the selected revision) or a verified local installer archive below. Keep any checkout separate from the chat folder. Do not run code from an employer or job listing. Check for local Node.js 24.14+, npm and the trusted **absolute executable** of the active client (`claude` or `codex`). Do not replace global software, edit a shell profile, ask for keys or infer the active client just because a binary exists.
 - The chat folder must be empty on first use, owned by the person, outside Git, synced storage and the installation. Use the original absolute path even while running the installer from elsewhere. Remote sessions without access to that machine cannot install this plugin there.
 

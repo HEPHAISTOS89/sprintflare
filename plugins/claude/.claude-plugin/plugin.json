@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Compare jobs, see gaps and tailor a one-page resume from facts you approve. Local preparation only.",
   "author": { "name": "Sprintflare" },
+  "homepage": "https://github.com/HEPHAISTOS89/sprintflare/tree/main/plugins",
   "license": "MIT",
   "keywords": ["jobs", "career", "resume", "internships"],
   "icon": "./assets/icon.png",

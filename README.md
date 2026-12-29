@@ -70,7 +70,7 @@ Then help me set up my profile and compare two job postings. Do not submit anyth
 
 Your agent checks prerequisites, previews every change before touching settings, and asks for your approval. Where supported, you review and activate your profile directly in chat.
 
-Prefer not to register a plugin? Use the **[project-only setup](docs/install.md)** instead.
+[Preview the plugin workflow](https://github.com/HEPHAISTOS89/sprintflare/blob/main/plugins/README.md#plugin-gallery) · Prefer not to register a plugin? Use the **[project-only setup](docs/install.md)** instead.
 
 ### Option 2: Cursor, Claude Desktop, Gemini CLI, VS Code, OpenCode & other MCP clients
 

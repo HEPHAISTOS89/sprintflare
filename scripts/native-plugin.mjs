@@ -15,6 +15,12 @@ const template = path => connectionBytes(fileURLToPath(new URL('../plugins/' + p
 const id = 'sprintflare@sprintflare-private';
 const mismatch = 'Plugin catalog differs or belongs to another folder. Preserve it; do not install or overwrite it.';
 
+// Only these local files may enter the gallery. Never resolve paths supplied
+// by a manifest or copy arbitrary files from a developer's assets directory.
+export const pluginPreviews = Object.freeze([
+  'assets/01-search.png', 'assets/02-shortlist.png', 'assets/03-resume.png', 'assets/04-memory.png',
+]);
+
 // Native clients also load convention-based hooks, commands and servers.
 // Compare the entire directory including unknown entries, not just plugin.json.
 function verify(dir, files) {
@@ -71,6 +77,9 @@ export function nativePlan(client, requested, out, bundle, kitClient) {
   ]);
   const metadata = JSON.parse(files.get(prefix + manifest));
   assert(metadata.version === bundle.version && metadata.name === 'sprintflare', 'Plugin release mismatch.');
+  if (!claude) assert.deepEqual(metadata.interface?.screenshots, pluginPreviews.map(path => './' + path),
+    'Codex preview paths do not match the packaged gallery.');
+  for (const path of pluginPreviews) files.set(prefix + path, template(path));
   for (const name of ['LICENSE', ...skillFiles.map(f => 'skills/sprintflare/' + f)]) {
     const item = bundle.files.find(f => f.path === name);
     assert(item, 'Release is missing the Skill or license.');

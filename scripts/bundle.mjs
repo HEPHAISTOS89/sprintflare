@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { root } from '../src/common/safety.mjs';
 import { pack, sourceBundle } from './source-bundle.mjs';
+import { pluginPreviews } from './native-plugin.mjs';
 
 const destination = realpathSync(process.argv[2] || '.');
 const payload = sourceBundle();
@@ -23,6 +24,7 @@ try {
     'src/interfaces/targets.mjs',
     'plugins/claude/.claude-plugin/plugin.json', 'plugins/codex/.codex-plugin/plugin.json',
     'plugins/README.md', 'plugins/icon.png', 'plugins/marketplaces/claude.json', 'plugins/marketplaces/codex.json',
+    ...pluginPreviews.map(path => 'plugins/' + path),
   ];
   for (const f of packaged) {
     mkdirSync(dirname(join(stage, f)), { recursive: true });

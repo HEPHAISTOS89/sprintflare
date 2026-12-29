@@ -18,6 +18,7 @@ const json = path => JSON.parse(readFileSync(path));
 const { version } = json(join(root, 'package.json'));
 const binding = '01'.repeat(16);
 const tag = binding.slice(0, 12);
+const gallery = ['01-search.png', '02-shortlist.png', '03-resume.png', '04-memory.png'];
 
 function fixture(t, client = 'codex') {
   const dir = realpathSync(temp(t));
@@ -81,6 +82,20 @@ for (const client of ['claude', 'codex']) {
     const manifest = json(join(pkg, '.' + client + '-plugin/plugin.json'));
     assert.equal(manifest.version, version);
     assert.equal(manifest.mcpServers, './servers.json');
+    assert.deepEqual(readdirSync(join(pkg, 'assets')).sort(), [...gallery, 'icon.png']);
+    if (client === 'codex') assert.deepEqual(manifest.interface.screenshots, gallery.map(name => './assets/' + name));
+    else assert(!('screenshots' in manifest) && !manifest.interface?.screenshots);
+    const readme = readFileSync(join(pkg, 'README.md'), 'utf8');
+    let previous = -1;
+    for (const name of gallery) {
+      const path = 'assets/' + name;
+      const image = readFileSync(join(pkg, path));
+      assert.equal(image.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+      assert(image.equals(readFileSync(join(root, 'plugins', path))), path);
+      const index = readme.indexOf(path);
+      assert(index > previous, 'Missing or out-of-order README preview: ' + path);
+      previous = index;
+    }
     assert.equal(result.skill, 'sprintflare:sprintflare');
     assert.deepEqual(json(join(pkg, manifest.mcpServers)), {
       mcpServers: { sprintflare: { command: process.execPath, args } },
@@ -98,6 +113,22 @@ for (const client of ['claude', 'codex']) {
     assert.throws(plan, /catalog differs/);
     assert.throws(() => p.verifyCache(pkg), /catalog differs/);
     assert(existsSync(join(pkg, 'hooks/hooks.json')));
+  });
+
+  test(client + ' preserves missing or edited gallery files instead of repairing a stale install', t => {
+    const { dir, plan, digest } = fixture(t, client);
+    const p = plan();
+    p.stage(tag, digest);
+    const pkg = join(p.catalog, 'plugins/sprintflare');
+    const image = join(pkg, 'assets', gallery[0]);
+    renameSync(image, join(dir, 'original.png'));
+    assert.throws(plan, /catalog differs/);
+    assert.throws(() => p.verifyCache(pkg), /catalog differs/);
+    assert(!existsSync(image));
+    write(image, 'changed');
+    assert.throws(plan, /catalog differs/);
+    assert.throws(() => p.verifyCache(pkg), /catalog differs/);
+    assert.equal(readFileSync(image, 'utf8'), 'changed');
   });
 }
 

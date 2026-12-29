@@ -22,6 +22,12 @@
     ],
     "brandColor": "#FF693B",
     "composerIcon": "./assets/icon.png",
-    "logo": "./assets/icon.png"
+    "logo": "./assets/icon.png",
+    "screenshots": [
+      "./assets/01-search.png",
+      "./assets/02-shortlist.png",
+      "./assets/03-resume.png",
+      "./assets/04-memory.png"
+    ]
   }
 }
