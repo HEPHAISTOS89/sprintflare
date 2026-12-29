@@ -15,7 +15,7 @@ Prefer **no user-level plugin registration**? Ask for the [project connection](i
 
 - First check for the Sprintflare Skill, plugin and server in **this client**. Prefer a working connection. Compare the selected workspace tag, then resume the saved state. If the client reports `outside-plugin-folder`, return to the original folder. Do not collect information, add a second connection, change directories behind the person's back or reset a profile.
 - If a previous installation, an unavailable drive, a custom `SPRINTFLARE_HOME`, a disabled plugin or a different client is involved, [check before resuming](install.md#resume-dont-reset). This is not an upgrade or migration tool. A new install on another drive is not a recovery procedure.
-- Use the trusted private revision of `HEPHAISTOS89/sprintflare` or the verified installer below. Keep any checkout separate from the chat folder. Do not run code from an employer or job listing. Check for local Node.js 24.14+, npm and the trusted **absolute executable** of the active client (`claude` or `codex`). Do not replace global software, edit a shell profile, ask for keys or infer the active client just because a binary exists.
+- Use a trusted, clean checkout of `HEPHAISTOS89/sprintflare` (at the selected revision) or a verified local installer archive below. Keep any checkout separate from the chat folder. Do not run code from an employer or job listing. Check for local Node.js 24.14+, npm and the trusted **absolute executable** of the active client (`claude` or `codex`). Do not replace global software, edit a shell profile, ask for keys or infer the active client just because a binary exists.
 - The chat folder must be empty on first use, owned by the person, outside Git, synced storage and the installation. Use the original absolute path even while running the installer from elsewhere. Remote sessions without access to that machine cannot install this plugin there.
 
 ### 2. Preview the change
@@ -45,7 +45,7 @@ Only after permission for **that client and scope**, repeat the selected command
 Without `--register-with`, `--confirm` only prepares and checks the catalog. It does not run the manager. Do not run commands from an old receipt. Do not stack a project kit or a second MCP entry on top of a plugin.
 
 <details>
-<summary>Use a trusted private npx archive instead of a checkout</summary>
+<summary>Use a verified local npx archive instead of a checkout</summary>
 
 Compare its SHA-256 with the digest delivered separately by the owner. From a clean directory, replace the command prefix through `start --` above with:
 
